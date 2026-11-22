@@ -1,0 +1,22 @@
+.home-page { max-width: 920px; }
+.home-overview { margin-top: 24px; border-top: 1px solid var(--line); }
+.home-overview-row { display: grid; grid-template-columns: 34px minmax(0,1fr) auto 16px; align-items: center; gap: 12px; min-height: 78px; padding: 12px 4px; border-bottom: 1px solid var(--line); text-decoration: none; }
+.home-overview-row:hover .home-overview-copy strong { color: var(--accent); }
+.home-overview-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #285442; background: #eaf1ed; }
+.home-overview-copy { display: grid; gap: 4px; min-width: 0; }
+.home-overview-copy strong { font-size: 13px; font-weight: 620; }
+.home-overview-copy small { color: var(--muted); font-size: 12px; }
+.home-overview-value { color: #43534a; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.home-overview-row > svg:last-child { color: #85918a; }
+.home-error { padding: 10px 12px; border: 1px solid #ecc9c4; border-radius: 8px; background: #fff5f3; color: #8f3028; font-size: 12px; }
+.home-actions { margin-top: 31px; }
+.home-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.home-section-heading h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+.home-section-heading > a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12px; font-weight: 600; text-decoration: none; }
+.home-action-list { border-top: 1px solid var(--line); }
+.home-action-list a { display: grid; grid-template-columns: 22px minmax(0,1fr) 16px; align-items: center; gap: 11px; min-height: 61px; padding: 9px 4px; border-bottom: 1px solid var(--line); color: #345348; text-decoration: none; }
+.home-action-list a:hover { background: #f1f4f0; }
+.home-action-list span { display: grid; gap: 3px; color: var(--ink); }
+.home-action-list strong { font-size: 12px; font-weight: 600; }
+.home-action-list small { color: var(--muted); font-size: 11px; }
+@media (max-width: 600px) { .home-overview-row { grid-template-columns: 32px minmax(0,1fr) 16px; gap: 9px; } .home-overview-value { grid-column: 2; grid-row: 2; text-align: left; margin-top: -8px; } .home-overview-row > svg:last-child { grid-column: 3; grid-row: 1 / span 2; } }

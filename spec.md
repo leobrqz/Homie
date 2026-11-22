@@ -4,10 +4,11 @@ O OurHome é um aplicativo web para organizar uma casa compartilhada. Reúne o q
 
 ## Casa, pessoas e cadastros
 
-- Moradores com acesso autenticado consultam e atualizam os mesmos dados da casa em seus dispositivos. Quem administra a casa cadastra moradores e convida quem terá acesso. Um morador pode ser associado a registros mesmo sem conta de acesso.
-- Todo lançamento guarda quem o cadastrou e quando. Compras, faltas manuais, pagamentos, atividades e movimentos de estoque identificam também quem realizou a ação. Sugira o morador conectado e permita registrar em nome de outra pessoa.
+- O aplicativo funciona localmente, sem contas de usuário, senhas, login, convites ou sessões autenticadas. Na configuração inicial, cadastre o nome da casa e o primeiro morador. Cadastre outros moradores nas configurações e escolha globalmente quem está realizando as ações; essa seleção define o ator sugerido nos formulários.
+- Se a seleção local apontar para um morador arquivado ou inexistente, use o primeiro morador ativo e atualize a seleção. Toda gravação valida que o ator informado identifica um morador ativo da casa.
+- Todo lançamento guarda quem o cadastrou e quando. Compras, faltas manuais, pagamentos, atividades e movimentos de estoque identificam também quem realizou a ação. Permita atribuir cada ação a qualquer morador ativo da casa.
 - Guarde a data efetiva de compras, pagamentos, atividades e movimentos, com lançamento retroativo. Permita consultar a data da ocorrência e a data de cadastro de forma independente. A interface usa português do Brasil, valores em reais e fuso horário configurável para a casa.
-- Pessoas, categorias, etiquetas, unidades, locais de estoque, lojas, meios de pagamento e instrumentos são cadastros editáveis. Ofereça sugestões opcionais, como categorias de alimentação, higiene e limpeza. Permita criar, renomear e arquivar opções preservando vínculos com registros existentes.
+- Pessoas, categorias, etiquetas, unidades, locais de estoque, lojas, meios de pagamento e instrumentos são cadastros editáveis. Ofereça sugestões opcionais, como categorias de alimentação, higiene e limpeza. Permita criar, renomear e arquivar opções preservando vínculos com registros existentes. Cadastros e dados pertencem à casa local; a API aceita somente conexões loopback e protege gravações contra requisições cross-origin.
 - Permita criar e renomear campos adicionais em itens, compras, tarefas e contas. Use tipos como texto, número, data, seleção com opções editáveis e sim ou não. O tipo determina os filtros e agrupamentos disponíveis. Arquivar um campo preserva seus valores.
 
 ## Visão geral e avisos
@@ -56,8 +57,8 @@ O OurHome é um aplicativo web para organizar uma casa compartilhada. Reúne o q
 ## Consistência e experiência de uso
 
 - Preserve os vínculos ao renomear ou arquivar cadastros. Registre autoria e data das correções e cancelamentos. Reflita essas operações no saldo, nas pendências e nos relatórios de forma consistente. Se uma correção deixar o saldo negativo, solicite conciliação com os movimentos que explicam a diferença.
-- Confirmações com efeitos em estoque, lista e finanças aplicam todos os efeitos juntos e produzem um único resultado por lançamento mesmo em caso de reenvio. Use precisão de centavos para valores e precisão decimal para quantidades fracionárias. Registros e comprovantes ficam disponíveis a pessoas autorizadas da casa.
-- Use uma interface sóbria, com identidade própria e referência à clareza visual do Linear. Priorize navegação previsível, densidade legível e ações frequentes bem posicionadas. Otimize lista de compras e registro rápido para celular. Garanta foco visível, uso por teclado, contraste e mensagens que orientem a próxima ação.
+- Confirmações com efeitos em estoque, lista e finanças aplicam todos os efeitos juntos e produzem um único resultado por lançamento mesmo em caso de reenvio. Use precisão de centavos para valores e precisão decimal para quantidades fracionárias. Registros e comprovantes ficam disponíveis no ambiente local da casa.
+- Use uma interface sóbria, com identidade própria e referência à clareza visual do Linear. Priorize navegação previsível, densidade legível e ações frequentes bem posicionadas. Otimize lista de compras e registro rápido para celular. Garanta foco visível, uso por teclado, contraste e mensagens que orientem a próxima ação. Não exiba telas ou textos de login, credenciais, convites, contas de acesso ou perfis de autenticação.
 
 ## Critérios de aceite essenciais
 

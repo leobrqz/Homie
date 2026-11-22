@@ -1,0 +1,116 @@
+.pantry-nav button {
+  color: inherit;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.pantry-nav button.is-current {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.task-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.task-row h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.task-row p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.task-row.is-overdue h2::after {
+  content: "Atrasada";
+  margin-left: 9px;
+  padding: 3px 7px;
+  color: #852f27;
+  background: #fae8e5;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: 2px;
+}
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+.pantry-form {
+  margin-top: 20px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.pantry-form h2 {
+  margin: 0 0 18px;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.pantry-form .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.pantry-form .field {
+  min-width: 0;
+}
+.pantry-form .field:has(textarea) {
+  grid-column: 1 / -1;
+}
+.pantry-form .field-hint {
+  display: block;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pantry-form .form-actions {
+  display: flex;
+  gap: 9px;
+  margin-top: 18px;
+}
+.task-list .pantry-empty {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+@media (max-width: 650px) {
+  .task-row {
+    flex-direction: column;
+  }
+  .task-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .pantry-form {
+    padding: 16px;
+  }
+  .pantry-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pantry-form .field:has(textarea) {
+    grid-column: auto;
+  }
+}
