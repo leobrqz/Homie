@@ -18,8 +18,9 @@ import {
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { HouseholdContext } from "../shared/core";
-import { getActiveMemberId, setActiveMemberId } from "./lib/api";
+import { getActiveMemberId, isNativeApp, setActiveMemberId } from "./lib/api";
 import { useLocalContext, useMembers } from "./features/local-context/hooks";
+import { MobileConnectionGate } from "./features/mobile/MobileConnectionGate";
 import { Button } from "./components/ui/Button";
 import { Brand, LocalSetup } from "./features/local-context/LocalSetup";
 
@@ -67,6 +68,11 @@ const ReportsPage = lazy(() =>
 );
 
 function App() {
+  const application = <ConnectedApp />;
+  return isNativeApp() ? <MobileConnectionGate>{application}</MobileConnectionGate> : application;
+}
+
+function ConnectedApp() {
   const { data, isLoading, error } = useLocalContext();
   const [actorReady, setActorReady] = useState(false);
 

@@ -286,7 +286,7 @@ export function ShortagesPage() {
             <h2>Faltas e alertas</h2>
             <ShortageCountSummary
               shortageCount={data?.shortages.length ?? 0}
-              alertCount={(data?.items ?? []).filter((item) => item.alert).length}
+              alertCount={(data?.items ?? []).filter((item) => item.tracked && item.alert).length}
             />
           </div>
         </div>
@@ -324,12 +324,12 @@ export function ShortagesPage() {
         ) : query.isLoading ? (
           <p className="empty-line">Carregando faltas…</p>
         ) : data &&
-          (data.shortages.length || data.items.some((item) => item.alert)) ? (
+          (data.shortages.length || data.items.some((item) => item.tracked && item.alert)) ? (
           <div className="pantry-shortages">
             {data.items
               .filter(
                 (item) =>
-                  item.alert ||
+                  (item.tracked && item.alert) ||
                   data.shortages.some((row) => row.itemId === item.id),
               )
               .map((item) => {
@@ -347,10 +347,13 @@ export function ShortagesPage() {
                     <div className="pantry-shortage-copy">
                       <h3>{item.name}</h3>
                       <p>
-                        Saldo {formatQuantity(item.balance)}{" "}
-                        {catalog.find((row) => row.id === item.unitId)?.name ??
-                          ""}
-                        {item.alert && (
+                        {item.tracked && item.balance != null ? (
+                          <>Saldo {formatQuantity(item.balance)}{" "}
+                            {catalog.find((row) => row.id === item.unitId)?.name ?? ""}</>
+                        ) : (
+                          "Saldo não controlado"
+                        )}
+                        {item.tracked && item.alert && (
                           <span className={`pantry-alert ${item.alert}`}>
                             {item.alert === "out"
                               ? "Sem estoque"
@@ -407,7 +410,7 @@ export function ShortagesPage() {
                           </div>
                         );
                       })}
-                      {item.alert && (
+                      {item.tracked && item.alert && item.unitId && (
                         <div className="pantry-shortage-detail">
                           <span>
                             Reposição sugerida:{" "}

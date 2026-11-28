@@ -1,7 +1,10 @@
-import { ArrowRight, CalendarDays, CircleAlert, Plus, ShoppingBasket, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CalendarDays, CircleAlert, LoaderCircle, Plus, ShoppingBasket, Sparkles } from "lucide-react";
 import { Link } from "react-router";
 import { useFinance } from "../finance/hooks";
-import { usePantry } from "../pantry/hooks";
+import { pantryKey, usePantry } from "../pantry/hooks";
+import { createQuickShopping } from "./quick-shopping-capture-contract";
 import { useTasks } from "../tasks/hooks";
 import "./home.css";
 
@@ -14,7 +17,7 @@ export function HomePage() {
   const openCharges = finance.data?.charges.filter(row => ["open", "partial"].includes(row.status)) ?? [];
   const overdueCharges = openCharges.filter(row => row.overdue).length;
   const openShortages = pantry.data?.shortages.filter(row => !row.resolvedAt).length ?? 0;
-  const stockAlerts = pantry.data?.items.filter(row => row.alert).length ?? 0;
+  const stockAlerts = pantry.data?.items.filter(row => row.tracked && row.alert).length ?? 0;
   const openShopping = pantry.data?.shopping.filter(row => row.status === "open").length ?? 0;
   const sections = [
     { title: "Faltas e estoque", value: pantry.isLoading ? "…" : `${openShortages} faltas · ${stockAlerts} alertas`, detail: "Reponha o que está em falta ou com saldo baixo.", to: "/faltas", icon: CircleAlert, error: pantry.isError },
@@ -25,6 +28,7 @@ export function HomePage() {
   return <div className="content-wrap home-page">
     <header className="page-heading"><h1>Visão geral</h1><p>O que precisa de atenção na casa hoje.</p></header>
     {(pantry.isError || tasks.isError || finance.isError) && <p className="home-error" role="alert">Alguns dados não carregaram. Atualize a página para tentar novamente.</p>}
+    <QuickShoppingCapture />
     <section className="home-overview" aria-label="Pendências da casa">
       {sections.map(({ title, value, detail, to, icon: Icon, error }) => <Link className="home-overview-row" to={to} key={title}>
         <span className="home-overview-icon"><Icon size={17}/></span><span className="home-overview-copy"><strong>{title}</strong><small>{error ? "Indisponível" : detail}</small></span><span className="home-overview-value">{error ? "—" : value}</span><ArrowRight size={15}/>
@@ -40,4 +44,93 @@ export function HomePage() {
       </div>
     </section>
   </div>;
+}
+
+export function QuickShoppingCapture() {
+  const [name, setName] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const client = useQueryClient();
+  const add = useMutation({
+    mutationFn: (description: string) => createQuickShopping(description),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: pantryKey });
+    },
+  });
+
+  useEffect(() => {
+    if ((notice || error) && !add.isPending) inputRef.current?.focus();
+  }, [notice, error, add.isPending]);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const description = name.trim();
+    if (!description || add.isPending) return;
+    setNotice("");
+    setError("");
+    try {
+      await add.mutateAsync(description);
+      setName("");
+      setNotice("Adicionado à lista.");
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Não foi possível adicionar. Tente novamente.",
+      );
+    }
+  }
+
+  return (
+    <section className="quick-shopping" aria-labelledby="quick-shopping-title">
+      <div className="quick-shopping-heading">
+        <h2 id="quick-shopping-title">Está faltando alguma coisa?</h2>
+        <p>Adicione pelo nome. Você pode completar os detalhes depois.</p>
+      </div>
+      <form className="quick-shopping-form" onSubmit={submit}>
+        <label className="sr-only" htmlFor="quick-shopping-name">
+          Nome do item
+        </label>
+        <input
+          ref={inputRef}
+          id="quick-shopping-name"
+          className="input quick-shopping-input"
+          autoComplete="off"
+          maxLength={300}
+          placeholder="Ex.: detergente, arroz…"
+          value={name}
+          onChange={(event) => {
+            setName(event.target.value);
+            setError("");
+            setNotice("");
+          }}
+          disabled={add.isPending}
+        />
+        <button
+          className="button button-primary quick-shopping-submit"
+          type="submit"
+          disabled={!name.trim() || add.isPending}
+        >
+          {add.isPending ? (
+            <>
+              <LoaderCircle size={16} className="spin" aria-hidden="true" />
+              Adicionando…
+            </>
+          ) : (
+            <>
+              Adicionar à lista <ArrowRight size={16} aria-hidden="true" />
+            </>
+          )}
+        </button>
+      </form>
+      <p
+        className="quick-shopping-feedback"
+        role={error ? "alert" : "status"}
+        aria-live={error ? "assertive" : "polite"}
+      >
+        {error || notice}
+      </p>
+    </section>
+  );
 }

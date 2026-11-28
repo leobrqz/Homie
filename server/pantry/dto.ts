@@ -20,13 +20,13 @@ export function itemDto(
       "SELECT COALESCE(SUM(CASE WHEN kind='in' THEN base_quantity WHEN kind='adjustment' THEN base_quantity ELSE -base_quantity END),0) value FROM pantry_movements WHERE household_id=? AND item_id=? AND cancelled_at IS NULL",
     )
     .get(householdId, row.id) as { value: number };
-  const balance = BigInt(balanceRow.value);
+  const balance = row.tracked ? BigInt(balanceRow.value) : null;
   const threshold =
     row.low_threshold === null ? null : BigInt(row.low_threshold);
   const target =
     row.target_quantity === null ? null : BigInt(row.target_quantity);
-  const out = balance <= 0n;
-  const low = !out && threshold !== null && balance <= threshold;
+  const out = balance !== null && balance <= 0n;
+  const low = balance !== null && !out && threshold !== null && balance <= threshold;
   const conversions = context.db
     .prepare(
       "SELECT unit_id, factor FROM pantry_conversions WHERE household_id=? AND item_id=?",
@@ -45,7 +45,7 @@ export function itemDto(
     lowThreshold: decimal(threshold),
     targetQuantity: decimal(target),
     archivedAt: row.archived_at,
-    balance: decimal(balance)!,
+    balance: balance === null ? null : decimal(balance)!,
     alert:
       row.tracked &&
       ((out && (row.essential || row.occasional_zero_alert)) || low)
@@ -54,7 +54,9 @@ export function itemDto(
           : "low"
         : null,
     suggestedQuantity:
-      target !== null && target > balance ? decimal(target - balance) : null,
+      balance !== null && target !== null && target > balance
+        ? decimal(target - balance)
+        : null,
     conversions: conversions.map((item) => ({
       unitId: item.unit_id,
       factor: decimal(BigInt(item.factor))!,

@@ -1,17 +1,18 @@
 ﻿import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, Check, House, Plus, Tag, Users } from "lucide-react";
+import { Archive, Check, House, Plus, Smartphone, Tag, Users } from "lucide-react";
 import type {
   CatalogEntryView,
   CatalogKind,
   LocalContextResponse,
   MemberView,
 } from "../../../shared/core";
-import { api } from "../../lib/api";
+import { api, isNativeApp } from "../../lib/api";
 import { useCatalog, useLocalContext, useMembers } from "../local-context/hooks";
 import { Button } from "../../components/ui/Button";
 import { Field, Input, Select } from "../../components/ui/Field";
 import { FieldsSettingsPanel } from "../fields/FieldsSettingsPanel";
+import { MobileSharingPanel } from "../mobile/MobileSharingPanel";
 
 const CATALOG_LABELS: Record<CatalogKind, string> = {
   category: "Categorias",
@@ -30,7 +31,7 @@ const SUGGESTIONS: Partial<Record<CatalogKind, string[]>> = {
 };
 
 export function SettingsPage() {
-  const [section, setSection] = useState<"household" | "members" | "fields" | CatalogKind>("household");
+  const [section, setSection] = useState<"household" | "members" | "fields" | "mobile" | CatalogKind>("household");
 
   return (
     <div className="content-wrap">
@@ -45,9 +46,10 @@ export function SettingsPage() {
           <div className="settings-nav-label"><Tag size={14} />Cadastros</div>
           {KINDS.map((kind) => <button key={kind} className={section === kind ? "selected" : ""} onClick={() => setSection(kind)}>{CATALOG_LABELS[kind]}</button>)}
           <button className={section === "fields" ? "selected" : ""} onClick={() => setSection("fields")}>Campos adicionais</button>
+          {!isNativeApp() && <button className={section === "mobile" ? "selected" : ""} onClick={() => setSection("mobile")}><Smartphone size={16} />Acesso pelo celular</button>}
         </nav>
         <section className="settings-content">
-          {section === "household" ? <HouseholdPanel /> : section === "members" ? <MembersPanel /> : section === "fields" ? <FieldsSettingsPanel /> : <CatalogPanel kind={section} />}
+          {section === "household" ? <HouseholdPanel /> : section === "members" ? <MembersPanel /> : section === "fields" ? <FieldsSettingsPanel /> : section === "mobile" ? <MobileSharingPanel /> : <CatalogPanel kind={section} />}
         </section>
       </div>
     </div>

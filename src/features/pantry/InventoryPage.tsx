@@ -23,6 +23,7 @@ import {
 } from "./common";
 import type { PantryItem } from "./types";
 import type { PantryItemHistory } from "../../../shared/pantry";
+import type { CatalogEntryView } from "../../../shared/core";
 import { EntityFieldsPanel } from "../fields";
 import "./pantry.css";
 
@@ -48,6 +49,13 @@ export function PantryInventoryPage() {
   const locations = catalogEntries("location", active);
   const [editing, setEditing] = useState<PantryItem | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [tracked, setTracked] = useState(false);
+  const [unitId, setUnitId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [unitName, setUnitName] = useState("");
+  const currentUnit = editing?.unitId
+    ? catalog.find((entry) => entry.id === editing.unitId)
+    : undefined;
   const [movementItem, setMovementItem] = useState<PantryItem | null>(null);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
@@ -55,10 +63,32 @@ export function PantryInventoryPage() {
     import("./types").Movement | null
   >(null);
   const [correctionReason, setCorrectionReason] = useState("");
+  const createUnit = useMutation({
+    mutationFn: (name: string) =>
+      api<CatalogEntryView>("/api/catalog", { body: { kind: "unit", name } }),
+    onSuccess: async (entry) => {
+      setUnitId(entry.id);
+      setUnitName("");
+      await client.invalidateQueries({ queryKey: ["catalog"] });
+    },
+  });
+  const reactivateUnit = useMutation({
+    mutationFn: (id: string) =>
+      api<CatalogEntryView>(`/api/catalog/${id}`, {
+        method: "PATCH",
+        body: { archived: false },
+      }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["catalog"] });
+    },
+  });
   const [selectedItem, setSelectedItem] = useState<string | null>(
     params.get("id"),
   );
   const selected = data?.items.find((item) => item.id === selectedItem) ?? null;
+  const editingHasMovements = Boolean(
+    editing && data?.movements.some((movement) => movement.itemId === editing.id),
+  );
   const historyFilter = (key: string, value: string) =>
     setParams(
       (p) => {
@@ -158,6 +188,10 @@ export function PantryInventoryPage() {
   );
   const openNew = () => {
     setEditing(null);
+    setTracked(false);
+    setUnitId("");
+    setCategoryId("");
+    setUnitName("");
     setShowForm(true);
   };
   const submitItem = (event: React.FormEvent<HTMLFormElement>) => {
@@ -169,18 +203,29 @@ export function PantryInventoryPage() {
       conversionUnitId && conversionFactor
         ? [{ unitId: conversionUnitId, factor: conversionFactor }]
         : (editing?.conversions ?? []);
+    const preserveMovementLinks = Boolean(editing && editingHasMovements && !tracked);
     const body = {
       name: String(form.get("name")).trim(),
-      categoryId: String(form.get("categoryId")),
-      unitId: String(form.get("unitId")),
+      categoryId: categoryId || null,
       locationId: String(form.get("locationId")) || null,
       notes: String(form.get("notes")) || null,
-      tracked: form.get("tracked") === "on",
-      essential: form.get("essential") === "on",
-      occasionalZeroAlert: form.get("occasionalZeroAlert") === "on",
-      lowThreshold: String(form.get("lowThreshold")) || null,
-      targetQuantity: String(form.get("targetQuantity")) || null,
-      conversions,
+      tracked,
+      essential: tracked
+        ? form.get("essential") === "on"
+        : editing?.essential ?? false,
+      occasionalZeroAlert: tracked
+        ? form.get("occasionalZeroAlert") === "on"
+        : editing?.occasionalZeroAlert ?? false,
+      lowThreshold: tracked
+        ? String(form.get("lowThreshold")) || null
+        : editing?.lowThreshold ?? null,
+      targetQuantity: tracked
+        ? String(form.get("targetQuantity")) || null
+        : editing?.targetQuantity ?? null,
+      ...(!preserveMovementLinks && {
+        unitId: tracked ? unitId || null : editing?.unitId ?? null,
+        conversions: tracked ? conversions : editing?.conversions ?? [],
+      }),
     };
     save.mutate({ id: editing?.id, body });
   };
@@ -223,8 +268,8 @@ export function PantryInventoryPage() {
             <div>
               <h2>{editing ? "Editar item" : "Novo item"}</h2>
               <p>
-                Categoria e unidade definem como o item aparece e como o saldo é
-                contado.
+                Cadastre pelo nome. Categoria é opcional; controle de saldo pode
+                ser ativado quando você precisar acompanhar quantidades.
               </p>
             </div>
             <Button
@@ -232,6 +277,10 @@ export function PantryInventoryPage() {
               onClick={() => {
                 setShowForm(false);
                 setEditing(null);
+                setTracked(false);
+                setUnitId("");
+                setCategoryId("");
+                setUnitName("");
               }}
             >
               Fechar
@@ -250,10 +299,16 @@ export function PantryInventoryPage() {
             <Field label="Categoria">
               <Select
                 name="categoryId"
-                defaultValue={editing?.categoryId ?? ""}
-                required
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
               >
-                <option value="">Escolha</option>
+                <option value="">Sem categoria</option>
+                {editing?.categoryId &&
+                  !categories.some((row) => row.id === editing.categoryId) && (
+                    <option value={editing.categoryId} disabled>
+                      {catalog.find((row) => row.id === editing.categoryId)?.name ?? "Categoria"} (arquivada)
+                    </option>
+                  )}
                 {categories.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
@@ -261,20 +316,45 @@ export function PantryInventoryPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Unidade de controle">
-              <Select
-                name="unitId"
-                defaultValue={editing?.unitId ?? ""}
-                required
-              >
-                <option value="">Escolha</option>
-                {units.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            {tracked && (
+              <Field label="Unidade de controle">
+                <Select
+                  name="unitId"
+                  value={unitId}
+                  onChange={(event) => setUnitId(event.target.value)}
+                  required
+                >
+                  <option value="">Escolha uma unidade</option>
+                  {editing?.unitId &&
+                    !units.some((row) => row.id === editing.unitId) && (
+                      <option value={editing.unitId} disabled>
+                        {catalog.find((row) => row.id === editing.unitId)?.name ?? "Unidade"} (arquivada)
+                      </option>
+                    )}
+                  {units.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {tracked && currentUnit?.archivedAt && (
+              <div className="pantry-archived-unit" role="group" aria-label="Unidade arquivada">
+                <p>
+                  A unidade “{currentUnit.name}” está arquivada. Reative a mesma
+                  unidade para voltar a controlar o saldo sem alterar o histórico.
+                </p>
+                {reactivateUnit.error && <ErrorMessage error={reactivateUnit.error} />}
+                <Button
+                  variant="secondary"
+                  busy={reactivateUnit.isPending}
+                  onClick={() => reactivateUnit.mutate(currentUnit.id)}
+                >
+                  Reativar unidade “{currentUnit.name}”
+                </Button>
+              </div>
+            )}
             <Field label="Local (opcional)">
               <Select
                 name="locationId"
@@ -288,6 +368,8 @@ export function PantryInventoryPage() {
                 ))}
               </Select>
             </Field>
+            {tracked && (
+              <>
             <Field
               label="Limite de estoque baixo"
               hint="Avise quando o saldo chegar a este valor."
@@ -309,36 +391,66 @@ export function PantryInventoryPage() {
                 defaultValue={editing?.targetQuantity ?? ""}
               />
             </Field>
+              </>
+            )}
           </div>
           <div className="pantry-checks">
             <label>
               <input
-                name="tracked"
                 type="checkbox"
-                defaultChecked={editing?.tracked ?? true}
+                checked={tracked}
+                onChange={(event) => setTracked(event.target.checked)}
               />{" "}
               Controlar saldo
             </label>
-            <label>
+            {tracked && <label>
               <input
                 name="essential"
                 type="checkbox"
                 defaultChecked={editing?.essential ?? false}
               />{" "}
               Essencial
-            </label>
-            <label>
+            </label>}
+            {tracked && <label>
               <input
                 name="occasionalZeroAlert"
                 type="checkbox"
                 defaultChecked={editing?.occasionalZeroAlert ?? false}
               />{" "}
               Avisar se ocasional zerar
-            </label>
+            </label>}
           </div>
+          {!tracked && editingHasMovements && (
+            <p className="pantry-message" role="status">
+              O saldo ficará oculto. A unidade e as conversões serão mantidas
+              para preservar o histórico e permitir reativar o controle depois.
+            </p>
+          )}
+          {tracked && !editingHasMovements && (
+            <div className="pantry-inline-unit">
+              {createUnit.error && <ErrorMessage error={createUnit.error} />}
+              <Field label="Criar unidade sem sair do formulário">
+                <Input
+                  value={unitName}
+                  onChange={(event) => setUnitName(event.target.value)}
+                  maxLength={120}
+                  placeholder="Ex.: pacote, litro, unidade"
+                />
+              </Field>
+              <Button
+                variant="secondary"
+                disabled={!unitName.trim() || createUnit.isPending}
+                busy={createUnit.isPending}
+                onClick={() => createUnit.mutate(unitName.trim())}
+              >
+                Criar unidade
+              </Button>
+            </div>
+          )}
           <details className="pantry-advanced">
             <summary>Conversão de unidade e observações</summary>
             <div className="pantry-form-grid">
+              {tracked && <>
               <Field label="Unidade alternativa">
                 <Select
                   name="conversionUnitId"
@@ -366,6 +478,7 @@ export function PantryInventoryPage() {
                   defaultValue={editing?.conversions[0]?.factor ?? ""}
                 />
               </Field>
+              </>}
               <Field label="Observações">
                 <Textarea
                   name="notes"
@@ -376,7 +489,7 @@ export function PantryInventoryPage() {
             </div>
           </details>
           <Button type="submit" busy={save.isPending}>
-            {editing ? "Salvar item" : "Adicionar ao estoque"}
+            {editing ? "Salvar item" : tracked ? "Adicionar ao estoque" : "Cadastrar item"}
           </Button>
         </form>
       )}
@@ -389,7 +502,7 @@ export function PantryInventoryPage() {
             <div>
               <h2>Movimento · {movementItem.name}</h2>
               <p>
-                Saldo atual: {formatQuantity(movementItem.balance)}{" "}
+                Saldo atual: {movementItem.balance == null ? "—" : formatQuantity(movementItem.balance)}{" "}
                 {catalog.find((row) => row.id === movementItem.unitId)?.name}
               </p>
             </div>
@@ -432,11 +545,11 @@ export function PantryInventoryPage() {
               />
             </Field>
             <Field label="Unidade">
-              <Select name="unitId" defaultValue={movementItem.unitId}>
+              <Select name="unitId" defaultValue={movementItem.unitId ?? ""}>
                 {[
                   movementItem.unitId,
                   ...movementItem.conversions.map((x) => x.unitId),
-                ].map((id) => (
+                ].filter((id): id is string => id !== null).map((id) => (
                   <option key={id} value={id}>
                     {catalog.find((row) => row.id === id)?.name ?? "Unidade"}
                   </option>
@@ -590,8 +703,18 @@ export function PantryInventoryPage() {
             <div>
               <h2 id="item-detail-title">{selected.name}</h2>
               <p>
-                Saldo {formatQuantity(selected.balance)}{" "}
-                {catalog.find((x) => x.id === selected.unitId)?.name} ·{" "}
+                {selected.tracked ? (
+                  <>
+                    {selected.balance == null
+                      ? "Saldo indisponível"
+                      : `Saldo ${formatQuantity(selected.balance)}`}{" "}
+                    {selected.balance != null
+                      ? catalog.find((x) => x.id === selected.unitId)?.name
+                      : ""} ·{" "}
+                  </>
+                ) : (
+                  "Saldo não controlado · "
+                )}
                 {catalog.find((x) => x.id === selected.categoryId)?.name ??
                   "Sem categoria"}
               </p>
@@ -793,12 +916,12 @@ export function PantryInventoryPage() {
               return (
                 <article
                   key={item.id}
-                  className={`pantry-item ${item.alert ? "has-alert" : ""}`}
+                  className={`pantry-item ${item.tracked && item.alert ? "has-alert" : ""}`}
                 >
                   <div className="pantry-item-main">
                     <div className="pantry-item-title">
                       <h3>{item.name}</h3>
-                      {item.alert && (
+                      {item.tracked && item.alert && (
                         <span className={`pantry-alert ${item.alert}`}>
                           {item.alert === "out"
                             ? "Sem estoque"
@@ -811,17 +934,21 @@ export function PantryInventoryPage() {
                       {item.locationId
                         ? ` · ${catalog.find((row) => row.id === item.locationId)?.name ?? "Local arquivado"}`
                         : ""}{" "}
-                      · {item.essential ? "Essencial" : "Ocasional"}
+                      {item.tracked
+                        ? ` · ${item.essential ? "Essencial" : "Ocasional"}`
+                        : ""}
                       {list.length ? ` · ${list.length} na lista` : ""}
                     </p>
                   </div>
                   <div className="pantry-balance">
                     <strong>
-                      {item.tracked
-                        ? formatQuantity(item.balance)
-                        : "Não controlado"}
+                      {!item.tracked
+                        ? "Saldo não controlado"
+                        : item.balance == null
+                          ? "Saldo indisponível"
+                          : formatQuantity(item.balance)}
                     </strong>
-                    {item.tracked && <span>{unit}</span>}
+                    {item.tracked && item.balance != null && item.unitId && <span>{unit}</span>}
                   </div>
                   <div className="pantry-item-actions">
                     <Button
@@ -840,21 +967,27 @@ export function PantryInventoryPage() {
                     >
                       Detalhes
                     </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setMovementKind("in");
-                        setMovementItem(item);
-                      }}
-                      aria-label={`Registrar movimento para ${item.name}`}
-                    >
-                      <ArrowDownToLine size={14} />
-                      Movimento
-                    </Button>
+                    {item.tracked && item.unitId && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setMovementKind("in");
+                          setMovementItem(item);
+                        }}
+                        aria-label={`Registrar movimento para ${item.name}`}
+                      >
+                        <ArrowDownToLine size={14} />
+                        Movimento
+                      </Button>
+                    )}
                     <Button
                       variant="quiet"
                       onClick={() => {
                         setEditing(item);
+                        setTracked(item.tracked);
+                        setUnitId(item.unitId ?? "");
+                        setCategoryId(item.categoryId ?? "");
+                        setUnitName("");
                         setShowForm(true);
                       }}
                       aria-label={`Editar ${item.name}`}

@@ -1,0 +1,12 @@
+package com.ourhome.household;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+  @Override
+  protected void onCreate(Bundle savedInstanceState) {
+    registerPlugin(OurHomeApiPlugin.class);
+    super.onCreate(savedInstanceState);
+  }
+}

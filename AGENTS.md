@@ -6,6 +6,8 @@
 - Mantenha `spec.md` como fonte de verdade do produto. Atualize a seção correspondente sempre que o usuário solicitar a inclusão, alteração ou remoção de um requisito.
 - Todo arquivo `.md` descreve exclusivamente o estado vigente. Atualize os trechos afetados no lugar, retire o conteúdo substituído e mantenha o histórico de alterações no Git.
 - Inicie a implementação do aplicativo somente com ordem explícita do usuário.
+- Antes de interagir com a API do aplicativo ou mantê-la, leia `instructions.md`. Mantenha esse roteiro atualizado sempre que rotas, schemas ou convenções da API mudarem.
+- Faça checkpoints focados de commit e push em `main` para evitar perda de trabalho. Faça stage somente dos arquivos intencionais do projeto; exclua SQLite, `.env` e segredos. Evite cerimônia excessiva de branches e diffs. Uma instrução explícita para não fazer commit/push em uma tarefa específica prevalece para essa tarefa.
 
 ## Orquestração de código
 
@@ -22,3 +24,12 @@
 - Valide dados nas fronteiras e mantenha migrações versionadas. Preserve dados existentes, garanta consistência nas operações que afetam vários registros e trate reenvios e concorrência nos fluxos que possam duplicar efeitos.
 - Trabalhe com diligência até concluir o escopo. Investigue falhas até a causa, implemente correções sustentáveis e rejeite gambiarras e validações superficiais.
 - Mantenha a interface profissional, limpa e acessível, com a clareza do Linear como referência e identidade visual própria. Inclua textos e estados que apoiem a navegação, a decisão ou a execução de uma tarefa. Elimine ornamentos gratuitos, textos genéricos e mensagens de infraestrutura como `Servidor ligado`.
+
+## Versionamento e releases
+
+- Siga o procedimento atual em `docs/releasing.md` para gerar e publicar releases Android no GitHub.
+- Use a versão SemVer estável de `package.json` como fonte do `versionName`; mantenha a fórmula e os limites de `versionCode` descritos no guia de release.
+- Distribua somente o APK universal `release`, assinado com keystore externa ao repositório. Nunca inclua senhas ou keystore no Git, logs, notas ou artefatos.
+- O publicador deve validar a árvore limpa em `main`, a versão/tag, assinatura, continuidade do certificado, checksum e os bytes baixados antes de tornar uma release pública.
+- A validação e simulação são o padrão. Use a opção explícita `-Publish` somente quando o usuário solicitar a publicação da release.
+- Mantenha as notas de lançamento fora do repositório; arquivos Markdown versionados descrevem apenas o procedimento e estado vigentes.

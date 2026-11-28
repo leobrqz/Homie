@@ -1,0 +1,98 @@
+apply plugin: 'com.android.application'
+
+def releaseSigning = [
+    storeFile: System.getenv('OURHOME_ANDROID_KEYSTORE'),
+    storePassword: System.getenv('OURHOME_ANDROID_STORE_PASSWORD'),
+    keyAlias: System.getenv('OURHOME_ANDROID_KEY_ALIAS'),
+    keyPassword: System.getenv('OURHOME_ANDROID_KEY_PASSWORD'),
+]
+def hasReleaseSigning = releaseSigning.values().any { it != null && !it.isBlank() }
+if (hasReleaseSigning && releaseSigning.values().any { it == null || it.isBlank() }) {
+    throw new GradleException('Configure OURHOME_ANDROID_KEYSTORE, OURHOME_ANDROID_KEY_ALIAS, OURHOME_ANDROID_STORE_PASSWORD e OURHOME_ANDROID_KEY_PASSWORD para assinar o APK de release.')
+}
+def requestsRelease = gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }
+if (requestsRelease && !hasReleaseSigning) {
+    throw new GradleException('Build de release exige as quatro variáveis OURHOME_ANDROID_* de assinatura.')
+}
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version.toString()
+def semver = appVersion =~ /^(\d+)\.(\d+)\.(\d+)$/
+if (!semver.matches()) {
+    throw new GradleException("A versão do package.json deve usar SemVer estável MAJOR.MINOR.PATCH: ${appVersion}")
+}
+def versionMajor = semver[0][1].toInteger()
+def versionMinor = semver[0][2].toInteger()
+def versionPatch = semver[0][3].toInteger()
+if (versionMajor > 2099 || versionMinor > 999 || versionPatch > 999) {
+    throw new GradleException('A versão excede os componentes aceitos pela fórmula determinística do versionCode.')
+}
+def appVersionCode = versionMajor * 1_000_000 + versionMinor * 1_000 + versionPatch + 1
+
+android {
+    namespace = "com.ourhome.household"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.ourhome.household"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode appVersionCode
+        versionName appVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    splits {
+        abi {
+            enable false
+        }
+    }
+    if (hasReleaseSigning) {
+        signingConfigs {
+            release {
+                storeFile file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) signingConfig signingConfigs.release
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

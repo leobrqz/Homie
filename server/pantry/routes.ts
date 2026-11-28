@@ -5,6 +5,7 @@ import type { RouteContext } from "../core/context.js";
 import { ApiError } from "../core/errors.js";
 import {
   pantryItemInput,
+  pantryItemPatchInput,
   movementInput,
   shortageInput,
   shoppingInput,
@@ -53,13 +54,14 @@ function catalog(
   id: string | null | undefined,
   kind: string,
   optional = false,
+  activeOnly = true,
 ): void {
   if (!id && optional) return;
   if (
     !id ||
     !ctx.db
       .prepare(
-        "SELECT id FROM catalog_entries WHERE id=? AND household_id=? AND kind=?",
+        `SELECT id FROM catalog_entries WHERE id=? AND household_id=? AND kind=?${activeOnly ? " AND archived_at IS NULL" : ""}`,
       )
       .get(id, householdId, kind)
   ) {
@@ -194,10 +196,17 @@ export function registerPantryRoutes(
       d = parse(pantryItemInput, request.body),
       id = randomUUID(),
       t = now();
-    catalog(context, s.householdId, d.categoryId, "category");
-    catalog(context, s.householdId, d.unitId, "unit");
+    catalog(context, s.householdId, d.categoryId, "category", true);
+    const tracked = d.tracked ?? Boolean(d.unitId);
+    if (tracked && !d.unitId)
+      throw new ApiError(
+        400,
+        "tracked_unit_required",
+        "Um item com estoque acompanhado precisa de uma unidade ativa",
+      );
+    catalog(context, s.householdId, d.unitId, "unit", true);
     catalog(context, s.householdId, d.locationId, "location", true);
-    for (const c of d.conversions)
+    for (const c of d.conversions ?? [])
       catalog(context, s.householdId, c.unitId, "unit");
     context.db.transaction(() => {
       context.db
@@ -209,19 +218,19 @@ export function registerPantryRoutes(
           s.householdId,
           d.name,
           d.categoryId ?? null,
-          d.unitId,
+          d.unitId ?? null,
           d.locationId ?? null,
           d.notes ?? null,
-          +d.tracked,
-          +d.essential,
-          +d.occasionalZeroAlert,
+          +tracked,
+      +Boolean(d.essential),
+      +Boolean(d.occasionalZeroAlert),
           d.lowThreshold ? q(d.lowThreshold) : null,
           d.targetQuantity ? q(d.targetQuantity) : null,
           null,
           t,
           s.memberId,
         );
-      for (const c of d.conversions)
+      for (const c of d.conversions ?? [])
         context.db
           .prepare("INSERT INTO pantry_conversions VALUES(?,?,?,?)")
           .run(s.householdId, id, c.unitId, q(c.factor));
@@ -236,13 +245,34 @@ export function registerPantryRoutes(
   app.patch("/api/pantry/items/:id", async (request) => {
     const actor = scoped(context, request);
     const { id } = request.params as { id: string };
-    const data = parse(pantryItemInput.partial(), request.body);
+    const data = parse(pantryItemPatchInput, request.body);
     const update = context.db.transaction(() => {
       const current = itemOwned(context, actor.householdId, id);
+      const hasMovements = Boolean(
+        context.db
+          .prepare(
+            "SELECT 1 FROM pantry_movements WHERE household_id=? AND item_id=? LIMIT 1",
+          )
+          .get(actor.householdId, id),
+      );
       if (data.categoryId !== undefined)
-        catalog(context, actor.householdId, data.categoryId, "category");
-      if (data.unitId)
-        catalog(context, actor.householdId, data.unitId, "unit");
+        catalog(
+          context,
+          actor.householdId,
+          data.categoryId,
+          "category",
+          true,
+          data.categoryId !== current.category_id,
+        );
+      if (data.unitId !== undefined)
+        catalog(
+          context,
+          actor.householdId,
+          data.unitId,
+          "unit",
+          true,
+          data.unitId !== current.unit_id,
+        );
       if (data.locationId !== undefined)
         catalog(
           context,
@@ -252,13 +282,9 @@ export function registerPantryRoutes(
           true,
         );
       if (
-        data.unitId &&
+        data.unitId !== undefined &&
         data.unitId !== current.unit_id &&
-        context.db
-          .prepare(
-            "SELECT 1 FROM pantry_movements WHERE household_id=? AND item_id=? LIMIT 1",
-          )
-          .get(actor.householdId, id)
+        hasMovements
       ) {
         throw new ApiError(
           409,
@@ -266,8 +292,47 @@ export function registerPantryRoutes(
           "Não é possível alterar a unidade base após registrar movimentos",
         );
       }
-      for (const conversion of data.conversions ?? []) {
-        catalog(context, actor.householdId, conversion.unitId, "unit");
+      if (data.conversions !== undefined) {
+        const existingConversions = context.db
+          .prepare(
+            "SELECT unit_id, factor FROM pantry_conversions WHERE household_id=? AND item_id=? ORDER BY unit_id",
+          )
+          .all(actor.householdId, id) as Array<{
+          unit_id: string;
+          factor: number;
+        }>;
+        const requestedConversions = [...data.conversions]
+          .map((conversion) => ({
+            unit_id: conversion.unitId,
+            factor: q(conversion.factor),
+          }))
+          .sort((left, right) => left.unit_id.localeCompare(right.unit_id));
+        const conversionsUnchanged =
+          existingConversions.length === requestedConversions.length &&
+          existingConversions.every(
+            (conversion, index) =>
+              conversion.unit_id === requestedConversions[index]?.unit_id &&
+              conversion.factor === requestedConversions[index]?.factor,
+          );
+        if (hasMovements && !conversionsUnchanged)
+          throw new ApiError(
+            409,
+            "conversions_in_use",
+            "Não é possível alterar ou remover conversões após registrar movimentos",
+          );
+        for (const conversion of data.conversions) {
+          const existing = existingConversions.find(
+            (candidate) => candidate.unit_id === conversion.unitId,
+          );
+          catalog(
+            context,
+            actor.householdId,
+            conversion.unitId,
+            "unit",
+            false,
+            !existing || existing.factor !== q(conversion.factor),
+          );
+        }
       }
       const updates: Array<[string, string | number | null | undefined]> = [
         ["name", data.name],
@@ -307,6 +372,23 @@ export function registerPantryRoutes(
         ],
         ["archived_at", data.archivedAt],
       ];
+      const nextUnitId = data.unitId === undefined ? current.unit_id : data.unitId;
+      const nextTracked = data.tracked === undefined ? Boolean(current.tracked) : data.tracked;
+      if (nextTracked && !nextUnitId)
+        throw new ApiError(
+          400,
+          "tracked_unit_required",
+          "Um item com estoque acompanhado precisa de uma unidade ativa",
+        );
+      if (nextTracked)
+        catalog(
+          context,
+          actor.householdId,
+          nextUnitId,
+          "unit",
+          false,
+          !current.tracked || nextUnitId !== current.unit_id,
+        );
       for (const [column, value] of updates) {
         if (value !== undefined)
           context.db
@@ -340,6 +422,12 @@ export function registerPantryRoutes(
     const s = scoped(context, request),
       d = parse(movementInput, request.body);
     const it = itemOwned(context, s.householdId, d.itemId);
+    if (!it.tracked || !it.unit_id)
+      throw new ApiError(
+        409,
+        "untracked_item",
+        "Este item não acompanha estoque e não aceita movimentos",
+      );
     member(context, s.householdId, d.memberId);
     const original = scaled(d.quantity);
     let baseQuantity = toBase(
@@ -412,6 +500,12 @@ export function registerPantryRoutes(
     const s = scoped(context, request), { id } = request.params as { id: string };
     const { reason, replacement } = parse(movementCorrectionInput, request.body);
     const item = itemOwned(context, s.householdId, replacement.itemId);
+    if (!item.tracked || !item.unit_id)
+      throw new ApiError(
+        409,
+        "untracked_item",
+        "Este item não acompanha estoque e não aceita movimentos",
+      );
     member(context, s.householdId, replacement.memberId);
     const original = scaled(replacement.quantity);
     const baseTarget = toBase(context, s.householdId, replacement.itemId, replacement.unitId, original, item.unit_id);
@@ -811,37 +905,48 @@ export function registerPantryRoutes(
           (shopping?.unit_id as string | undefined) ??
           (item?.unit_id as string | undefined) ??
           null;
-        if (!item && shopping?.unit_id && chosenUnitId !== shopping.unit_id) {
+        const stockTracked = Boolean(item?.tracked && item.unit_id);
+        if (
+          shopping &&
+          !stockTracked &&
+          chosenUnitId !== (shopping.unit_id as string | null)
+        ) {
           throw new ApiError(
             400,
             "shopping_unit_mismatch",
-            "A unidade da compra precisa corresponder à unidade da pendência",
+            "A unidade da compra precisa corresponder exatamente à unidade da pendência quando o item não acompanha estoque",
           );
         }
         const originalQuantity = scaled(line.quantity);
         const baseQuantity =
-          item && chosenUnitId
+          stockTracked && item && chosenUnitId
             ? toBase(
                 context,
                 actor.householdId,
                 line.itemId!,
                 chosenUnitId,
                 originalQuantity,
-                item.unit_id,
+                item.unit_id!,
               )
             : originalQuantity;
         let deductedQuantity: bigint | null = shopping ? 0n : null;
         if (shopping?.remaining_quantity != null) {
           let deducted = originalQuantity;
-          if (item && chosenUnitId && shopping.unit_id) {
-            deducted = fromBase(
-              context,
-              actor.householdId,
-              line.itemId!,
-              shopping.unit_id as string,
-              baseQuantity,
-              item.unit_id,
-            );
+          if (stockTracked && item) {
+            if (!shopping.unit_id) {
+              // The pending quantity has no unit, so its value cannot be
+              // compared with a tracked purchase in any unit.
+              deducted = 0n;
+            } else if (chosenUnitId) {
+              deducted = fromBase(
+                context,
+                actor.householdId,
+                line.itemId!,
+                shopping.unit_id as string,
+                baseQuantity,
+                item.unit_id!,
+              );
+            }
           }
           if (BigInt(shopping.remaining_quantity as number) < deducted) {
             throw new ApiError(
@@ -867,12 +972,12 @@ export function registerPantryRoutes(
             chosenUnitId,
             line.lineCents ?? null,
             line.shoppingId ?? null,
-            item ? toSqlInteger(baseQuantity) : null,
-            item?.unit_id ?? null,
+            stockTracked ? toSqlInteger(baseQuantity) : null,
+            stockTracked ? item?.unit_id ?? null : null,
             deductedQuantity === null ? null : toSqlInteger(deductedQuantity),
             shopping ? shopping.status : null,
           );
-        if (item?.tracked && chosenUnitId) {
+        if (stockTracked && item && chosenUnitId) {
           context.db
             .prepare(
             "INSERT INTO pantry_movements (id,household_id,item_id,kind,quantity,base_quantity,unit_id,occurred_on,member_id,notes,created_at,created_by_member_id,purchase_id,cancelled_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -903,15 +1008,19 @@ export function registerPantryRoutes(
               .run(line.shoppingId, actor.householdId);
           } else {
             let deducted = originalQuantity;
-            if (item && chosenUnitId && shopping.unit_id) {
-              deducted = fromBase(
-                context,
-                actor.householdId,
-                line.itemId!,
-                shopping.unit_id as string,
-                baseQuantity,
-                item.unit_id,
-              );
+            if (stockTracked && item) {
+              if (!shopping.unit_id) {
+                deducted = 0n;
+              } else if (chosenUnitId) {
+                deducted = fromBase(
+                  context,
+                  actor.householdId,
+                  line.itemId!,
+                  shopping.unit_id as string,
+                  baseQuantity,
+                  item.unit_id!,
+                );
+              }
             }
             const remaining =
               BigInt(shopping.remaining_quantity as number) - deducted;

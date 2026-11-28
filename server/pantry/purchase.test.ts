@@ -140,6 +140,132 @@ describe("pantry purchase confirmation", () => {
     expect(snapshot.json().movements[0].baseQuantity).toBe("1.25");
   });
 
+  it("deducts an untracked purchase only in the matching shopping unit and restores it on cancellation", async () => {
+    seedHousehold();
+    db.prepare("UPDATE pantry_items SET tracked=0,unit_id=NULL WHERE id=?").run(itemId);
+
+    const purchase = await app.inject({
+      method: "POST",
+      url: "/api/pantry/purchases",
+      payload: makePurchase("untracked-matching-unit", [
+        { itemId, quantity: "1", unitId, shoppingId },
+      ]),
+    });
+    expect(purchase.statusCode).toBe(201);
+    expect(purchase.json().lines[0]).toMatchObject({ unitId, baseQuantity: null, baseUnitId: null });
+    expect(db.prepare("SELECT remaining_quantity,status FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 2_000_000, status: "open" });
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_movements").get()).toEqual({ count: 0 });
+
+    const cancelled = await app.inject({
+      method: "POST",
+      url: `/api/pantry/purchases/${purchase.json().id}/cancel`,
+      payload: { reason: "Compra registrada por engano" },
+    });
+    expect(cancelled.statusCode).toBe(200);
+    expect(db.prepare("SELECT remaining_quantity,status FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 3_000_000, status: "open" });
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_movements").get()).toEqual({ count: 0 });
+
+    db.prepare("UPDATE pantry_shopping SET unit_id=NULL WHERE id=?").run(shoppingId);
+    const unitlessPurchase = await app.inject({
+      method: "POST",
+      url: "/api/pantry/purchases",
+      payload: makePurchase("untracked-both-units-null", [
+        { itemId, quantity: "1", shoppingId },
+      ]),
+    });
+    expect(unitlessPurchase.statusCode).toBe(201);
+    expect(unitlessPurchase.json().lines[0]).toMatchObject({ unitId: null, baseQuantity: null, baseUnitId: null });
+    expect(db.prepare("SELECT remaining_quantity FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 2_000_000 });
+    const unitlessCancelled = await app.inject({
+      method: "POST",
+      url: `/api/pantry/purchases/${unitlessPurchase.json().id}/cancel`,
+      payload: { reason: "Compra registrada por engano" },
+    });
+    expect(unitlessCancelled.statusCode).toBe(200);
+    expect(db.prepare("SELECT remaining_quantity,status FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 3_000_000, status: "open" });
+  });
+
+  it("rejects an untracked purchase with a shopping-unit mismatch atomically", async () => {
+    seedHousehold();
+    db.prepare("UPDATE pantry_items SET tracked=0,unit_id=NULL WHERE id=?").run(itemId);
+    db.prepare(
+      "INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES(?,?,?,?,?)",
+    ).run("other-unit", householdId, "unit", "caixa", "2024-01-01T00:00:00.000Z");
+
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/api/pantry/purchases",
+      payload: makePurchase("untracked-unit-mismatch", [
+        { itemId, quantity: "1", unitId: "other-unit", shoppingId },
+      ]),
+    });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json().message).toContain("corresponder exatamente à unidade da pendência");
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_purchases").get()).toEqual({ count: 0 });
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_purchase_lines").get()).toEqual({ count: 0 });
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_movements").get()).toEqual({ count: 0 });
+    expect(db.prepare("SELECT remaining_quantity,status FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 3_000_000, status: "open" });
+
+    db.prepare("UPDATE pantry_shopping SET unit_id=NULL WHERE id=?").run(shoppingId);
+    const oneNullMismatch = await app.inject({
+      method: "POST",
+      url: "/api/pantry/purchases",
+      payload: makePurchase("untracked-unitless-mismatch", [
+        { itemId, quantity: "1", unitId: "other-unit", shoppingId },
+      ]),
+    });
+    expect(oneNullMismatch.statusCode).toBe(400);
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_purchases").get()).toEqual({ count: 0 });
+    expect(db.prepare("SELECT remaining_quantity,status FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 3_000_000, status: "open" });
+  });
+
+  it("does not deduct a tracked purchase from a unitless pending quantity and preserves it on cancellation", async () => {
+    seedHousehold();
+    db.prepare(
+      "INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES(?,?,?,?,?),(?,?,?,?,?)",
+    ).run(
+      "pack-unit", householdId, "unit", "fardo", "2024-01-01T00:00:00.000Z",
+      "incompatible-unit", householdId, "unit", "frasco", "2024-01-01T00:00:00.000Z",
+    );
+    db.prepare("INSERT INTO pantry_conversions(household_id,item_id,unit_id,factor) VALUES(?,?,?,?)").run(householdId, itemId, "pack-unit", 6_000_000);
+    db.prepare("UPDATE pantry_shopping SET unit_id=NULL WHERE id=?").run(shoppingId);
+
+    const purchase = await app.inject({
+      method: "POST",
+      url: "/api/pantry/purchases",
+      payload: makePurchase("tracked-unitless-shopping", [
+        { itemId, quantity: "0.5", unitId: "pack-unit", shoppingId },
+      ]),
+    });
+    expect(purchase.statusCode).toBe(201);
+    expect(purchase.json().lines[0]).toMatchObject({ unitId: "pack-unit", baseQuantity: "3", baseUnitId: unitId, shoppingDeductedQuantity: "0" });
+    expect(db.prepare("SELECT remaining_quantity,status,unit_id FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 3_000_000, status: "open", unit_id: null });
+    expect(db.prepare("SELECT kind,base_quantity,cancelled_at FROM pantry_movements WHERE purchase_id=?").get(purchase.json().id)).toEqual({ kind: "in", base_quantity: 3_000_000, cancelled_at: null });
+
+    const cancelled = await app.inject({
+      method: "POST",
+      url: `/api/pantry/purchases/${purchase.json().id}/cancel`,
+      payload: { reason: "Compra registrada por engano" },
+    });
+    expect(cancelled.statusCode).toBe(200);
+    expect(db.prepare("SELECT remaining_quantity,status,unit_id FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 3_000_000, status: "open", unit_id: null });
+    expect(db.prepare("SELECT base_quantity,cancelled_at FROM pantry_movements WHERE purchase_id=?").get(purchase.json().id)).toEqual({ base_quantity: 3_000_000, cancelled_at: expect.any(String) });
+
+    const incompatible = await app.inject({
+      method: "POST",
+      url: "/api/pantry/purchases",
+      payload: makePurchase("tracked-unitless-incompatible", [
+        { itemId, quantity: "1", unitId: "incompatible-unit", shoppingId },
+      ]),
+    });
+    expect(incompatible.statusCode).toBe(400);
+    expect(incompatible.json().message).toContain("Unidade sem conversão cadastrada");
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_purchases").get()).toEqual({ count: 1 });
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_purchase_lines").get()).toEqual({ count: 1 });
+    expect(db.prepare("SELECT COUNT(*) count FROM pantry_movements").get()).toEqual({ count: 1 });
+    expect(db.prepare("SELECT remaining_quantity,status,unit_id FROM pantry_shopping WHERE id=?").get(shoppingId)).toEqual({ remaining_quantity: 3_000_000, status: "open", unit_id: null });
+  });
+
   it("records a free-text shortage and exposes its author and resolution in history", async () => {
     seedHousehold();
     const response = await app.inject({ method: "POST", url: "/api/pantry/shortages", payload: { description: "Lâmpada da lavanderia", occurredOn: "2024-02-17", memberId } });

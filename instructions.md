@@ -1,0 +1,204 @@
+# Operação do OurHome pela API local
+
+Este roteiro orienta o uso da API HTTP local para executar ações solicitadas pelo usuário. A API principal do PC continua restrita a `127.0.0.1`/`localhost` e é a interface usada pelo assistente local. Há uma exceção controlada para o aplicativo Android: um segundo listener HTTPS opcional, iniciado pelo painel local do PC e limitado a um endereço IPv4 privado selecionado, atende aparelhos pareados. Não altere `HOST` da API principal nem exponha porta por roteador. Não edite o SQLite diretamente e não declare uma alteração concluída sem confirmar o estado retornado por nova leitura.
+
+## Preparação e contexto
+
+O servidor da API usa `http://127.0.0.1:3031` por padrão. A interface Vite usa `http://127.0.0.1:5173` por padrão. Para verificar sem iniciar outro processo:
+
+```powershell
+Test-NetConnection 127.0.0.1 -Port 3031 -InformationLevel Quiet
+Invoke-RestMethod http://127.0.0.1:3031/api/local-context
+```
+
+Se a conexão falhar, verifique se o projeto já está sendo executado antes de iniciar `npm run dev` na raiz. Não inicie uma segunda instância sobre uma já ativa. A API pode estar em uma porta definida pela variável `PORT`; confirme a porta no terminal/processo local e ajuste a URL. Não altere `HOST` para uma interface de rede. O listener móvel, se iniciado por Configurações → Acesso pelo celular, usa HTTPS na porta `3032`, vinculado somente ao endereço privado selecionado; ele não substitui nem muda a API loopback.
+
+`GET /api/local-context` é uma leitura sem ator. Se retornar `setupRequired: true`, e somente nesse caso, faça a configuração inicial com o nome da casa e do primeiro morador. Não recrie uma casa que já exista:
+
+```powershell
+$base = 'http://127.0.0.1:3031'
+$setup = Invoke-RestMethod -Method Post -Uri "$base/api/setup" -ContentType 'application/json' -Body (@{
+  householdName = 'Casa'; memberName = 'Morador'; timezone = 'America/Sao_Paulo'
+} | ConvertTo-Json)
+$actorId = $setup.context.memberId
+```
+
+Quando já configurado, leia `GET /api/local-context` e use `context.memberId` como ator: `$context = Invoke-RestMethod -Uri "$base/api/local-context"; $actorId = $context.context.memberId`. Para listar e escolher outro morador ativo, consulte `GET /api/members`; confirme o nome e `archivedAt` antes de usar o `id`. Não escolha morador arquivado. A API exige esse ator em todas as rotas protegidas por `requireActor`.
+
+## Requisições e verificação
+
+Envie JSON com `Content-Type: application/json` nas gravações JSON e inclua `X-OurHome-Member-Id` com o ID estável do morador ativo. Leituras também exigem esse cabeçalho quando protegidas. `GET /api/local-context` e a configuração inicial não precisam dele. Na API loopback, mantenha `Origin` na mesma origem loopback quando presente. O APK não chama essa API: usa o listener móvel HTTPS e uma credencial de aparelho pareado, além do ator de morador. Não use proxy remoto ou encaminhamento de porta no roteador.
+
+Exemplos PowerShell para leituras e gravações:
+
+```powershell
+$base = 'http://127.0.0.1:3031'
+$headers = @{ 'X-OurHome-Member-Id' = $actorId }
+$pantry = Invoke-RestMethod -Uri "$base/api/pantry" -Headers $headers
+
+$body = @{ title = 'Limpar a cozinha'; priority = 'normal' } | ConvertTo-Json -Depth 20
+$created = Invoke-RestMethod -Method Post -Uri "$base/api/tasks" -Headers $headers -ContentType 'application/json' -Body $body
+$verified = Invoke-RestMethod -Uri "$base/api/tasks" -Headers $headers
+$verified.tasks | Where-Object id -eq $created.id
+```
+
+Para `PATCH`, use o ID retornado pela leitura/criação e envie somente os campos aceitos pela rota. Uma resposta de sucesso confirma apenas a resposta daquela requisição; depois releia a coleção ou o registro de origem e confirme os campos e efeitos relacionados. Se a resposta se perder, primeiro releia e procure a operação antes de reenviar. Se não for possível confirmar, informe que o resultado ficou incerto.
+
+Erros seguem o formato `{ "error": { "code": "...", "message": "..." } }`. `400` indica validação/ator/parâmetro inválido; `403` origem não autorizada; `404` registro não localizado; `409` conflito ou estado de configuração; `413` arquivo grande; `415` tipo/conteúdo de comprovante inválido. Leia o código e a mensagem, consulte o estado atual e corrija a causa. Não repita cegamente uma gravação. Os schemas em `shared/` e os validadores nas rotas são a referência para payloads; valores de resposta também podem mostrar IDs e enums aceitos. Não invente rotas, campos ou relações.
+
+## Rotas disponíveis
+
+### Acesso Android pela rede local
+
+- O PC é a fonte autoritativa dos dados. O APK opera online pela mesma rede privada Wi‑Fi/Ethernet; o PC e o servidor precisam estar ligados. O app não mantém uma réplica nem fila de gravações offline. Se a rede/servidor cair, não informe gravação concluída; conecte-se novamente e repita somente após reler o estado e verificar se o servidor recebeu a operação.
+- A API principal permanece em loopback para o desktop e assistente. Em Configurações → Acesso pelo celular, o usuário seleciona explicitamente um endereço IPv4 privado e inicia o listener HTTPS opcional na porta `3032`. Desativar fecha o listener. Nunca altere `HOST` global, não use `0.0.0.0`, túnel público ou encaminhamento do roteador.
+- O PC mostra um QR de pareamento válido por 2 minutos e de uso único. O QR contém `version`, `baseUrl` HTTPS, `code`, `certificateSha256`, `suggestedDeviceLabel` e `expiresAt`. No Android, leia o QR com a câmera ou cole o JSON. O app valida a impressão digital do certificado no transporte nativo antes de trocar o código por um token aleatório do aparelho; token fica criptografado por AES-GCM com chave do Android Keystore. Não compartilhe, registre em logs ou copie QR/token para terceiros. Se expirar ou já tiver sido usado, gere outro.
+- O bearer token é por instalação, não por morador. O servidor guarda somente o hash, autentica todas as rotas `/api/*` do listener de rede e permite revogação em Configurações → Acesso pelo celular → Aparelhos pareados. Revogar o aparelho interrompe suas chamadas seguintes; não altera a casa nem a autoria dos registros. Sem `Authorization: Bearer <token>` válido, o listener retorna `401 device_pairing_required`.
+- O listener limita cada IP de origem a 5 trocas de pareamento e 300 requisições de API por minuto; exceder retorna `429 rate_limited` e `Retry-After`. Não tente contornar o limite mudando de rota ou repetindo rapidamente.
+- `GET /api/mobile/lan/interfaces` lista interfaces privadas ativas; `GET /api/mobile/lan/status` lê estado/endereço/porta/impressão digital; `POST /api/mobile/lan/start` recebe `{ "address": "IPv4 selecionado" }`; `POST /api/mobile/lan/stop` encerra; `POST /api/mobile/lan/pairing` recebe `{ "deviceLabel": "nome curto" }` e cria o QR temporário; `GET /api/mobile/devices` lista aparelhos; `POST /api/mobile/devices/:id/revoke` revoga. Essas rotas administrativas existem apenas na API loopback do PC e exigem a mesma proteção de origem para gravações. O APK só usa `POST /api/mobile/pair` no listener HTTPS; corpo `{ code, deviceLabel }`, resposta `{ deviceId, token, pairedAt }`. A rota de troca exige código temporário válido e está sob o limite de pareamento.
+- Todas as demais rotas de dados no listener LAN exigem o token de aparelho e as regras normais da API, inclusive `X-OurHome-Member-Id` nas rotas protegidas por ator. O ID seleciona o morador ativo responsável; não autentica um morador. `GET /api/local-context` pode selecionar o primeiro morador ativo se nenhum ID válido for enviado. Use nova leitura após cada gravação.
+- JSON, multipart de comprovantes, download de comprovantes e exportação CSV do Android passam pelo bridge nativo HTTPS com validação por pin. Comprovantes seguem aceitando PDF/JPEG/PNG/WebP até 10 MiB. Se uma resposta de upload se perder, releia a origem/comprovantes antes de repetir; não suponha que falhou. Para CSV e anexos, confirme que a resposta HTTP foi bem-sucedida antes de apresentar a ação como concluída.
+- CORS/Origin não são autenticação. O listener LAN exige bearer em toda rota, mesmo sem `Origin`; TLS protege conteúdo e credencial em trânsito. Não desative verificação de certificado nem adicione exceção global de HTTP sem TLS.
+
+### Gerar e instalar APK universal
+
+- Node.js 24 ou superior, Android Studio/SDK e JDK suportado pelo Gradle são necessários. Na máquina Windows, `scripts/build-android.mjs` usa o SDK de `%LOCALAPPDATA%\Android\Sdk` quando `ANDROID_HOME` não está definido. Se o SDK estiver noutro local, configure `ANDROID_HOME` e `ANDROID_SDK_ROOT` para ele.
+- `npm run android:apk` compila a UI, sincroniza o Capacitor e gera APK universal de debug em `dist/ourhome-universal.apk`. O debug é assinado com chave de desenvolvimento. Para distribuição de release/atualizações, `npm run android:apk -- release` exige `OURHOME_ANDROID_KEYSTORE`, `OURHOME_ANDROID_KEY_ALIAS`, `OURHOME_ANDROID_STORE_PASSWORD` e `OURHOME_ANDROID_KEY_PASSWORD`; mantenha o keystore privado fora do Git e preserve a mesma chave para futuras atualizações. Verifique a assinatura release com `apksigner verify` do Android SDK Build Tools. O APK é instalável diretamente; AAB não é instalável diretamente.
+- `versionName` acompanha `version` do `package.json`, que deve ser SemVer estável `MAJOR.MINOR.PATCH`. `versionCode` usa `MAJOR × 1.000.000 + MINOR × 1.000 + PATCH + 1`, então `0.1.0` gera `1001`; cada componente deve ser no máximo `999`, exceto `MAJOR` até `2099`. O build rejeita sufixos prerelease/build e componentes fora desses limites; incremente o SemVer antes de publicar uma atualização.
+- Instalação pelo dispositivo conectado (Windows): use o mesmo fallback de SDK do build quando `ANDROID_HOME` não estiver definido:
+  ```powershell
+  $sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+  & (Join-Path $sdkPath 'platform-tools\adb.exe') install -r dist/ourhome-universal.apk
+  ```
+  Se o SDK estiver noutro local, defina `ANDROID_HOME` antes do comando. Antes do uso, inicie o servidor OurHome no PC, ative Acesso pelo celular na interface privada correta, gere o QR e pareie o Android.
+
+Todas as rotas abaixo, salvo indicação, exigem `X-OurHome-Member-Id` apontando para morador ativo. As rotas `PATCH` atualizam um registro existente; `POST` cria ou executa a ação explicitada. Não há rota genérica de exclusão para cadastros, itens, tarefas ou cobranças: arquive, cancele, dispense ou invalide pelo fluxo específico.
+
+### Casa, moradores e cadastros
+
+- `GET /api/local-context`: estado de configuração e contexto/ator ativo. `POST /api/setup`: cria a casa e o primeiro morador, somente antes da configuração. `PATCH /api/household`: atualiza nome/fuso.
+- `GET|POST /api/members`, `PATCH /api/members/:id`: lista, cria, renomeia ou arquiva morador (`name`, `archived`).
+- `GET /api/catalog`: lista categorias, etiquetas, unidades, locais, lojas, meios e instrumentos de pagamento. `POST /api/catalog` e `PATCH /api/catalog/:id`: criam/alteram ou arquivam essas opções. Campos específicos de instrumento incluem titular, quatro últimos dígitos e modo `direct`/`invoice`.
+- `POST /api/stores`: criação rápida de loja. Para conteúdo exato dos schemas de catálogo, use `server/core/schemas.ts` e a validação da rota.
+
+### Despensa, faltas, lista e compras
+
+- `GET /api/pantry`: itens, movimentos, faltas, lista e compras atuais, conforme o DTO da rota. `POST /api/pantry/items`, `PATCH /api/pantry/items/:id`: cria/edita item de catálogo. A criação exige nome; `categoryId` e `unitId` são opcionais/nulos. Se `tracked` for omitido, o item fica acompanhado quando recebe `unitId` e não acompanhado quando criado só com nome. `tracked: true` exige uma unidade ativa.
+Item não acompanhado tem `tracked: false`, `categoryId: null`, `unitId: null` e `balance: null` quando criado com `{ name }`. Verifique a criação por nova leitura antes de informar sucesso:
+
+```powershell
+$itemBody = @{ name = 'Pão de mel' } | ConvertTo-Json
+$createdItem = Invoke-RestMethod -Method Post -Uri "$base/api/pantry/items" -Headers $headers -ContentType 'application/json' -Body $itemBody
+$pantryAfter = Invoke-RestMethod -Uri "$base/api/pantry" -Headers $headers
+$verifiedItem = $pantryAfter.items | Where-Object id -eq $createdItem.id
+$verifiedItem | Select-Object id, name, categoryId, unitId, tracked, balance
+if (-not $verifiedItem -or $verifiedItem.tracked -ne $false -or $null -ne $verifiedItem.categoryId -or $null -ne $verifiedItem.unitId -or $null -ne $verifiedItem.balance) { throw 'A releitura nao confirmou o item sem estoque.' }
+```
+
+Confirme o ID, nome, `tracked = false` e `categoryId`, `unitId` e `balance` nulos. Para ativar o saldo depois, primeiro consulte as unidades e confirme qual unidade ativa representa o item; não escolha uma unidade arbitrariamente:
+
+```powershell
+$units = Invoke-RestMethod -Uri "$base/api/catalog?kind=unit" -Headers $headers
+$units | Where-Object { -not $_.archivedAt } | Format-Table id, name
+$unitId = 'ID_DA_UNIDADE_ATIVA_CONFIRMADA'
+$patchBody = @{ tracked = $true; unitId = $unitId } | ConvertTo-Json
+$updatedItem = Invoke-RestMethod -Method Patch -Uri "$base/api/pantry/items/$($createdItem.id)" -Headers $headers -ContentType 'application/json' -Body $patchBody
+$pantryAfter = Invoke-RestMethod -Uri "$base/api/pantry" -Headers $headers
+$verifiedItem = $pantryAfter.items | Where-Object id -eq $createdItem.id
+$verifiedItem | Select-Object id, name, categoryId, unitId, tracked, balance
+if (-not $verifiedItem -or $verifiedItem.tracked -ne $true -or $verifiedItem.unitId -ne $unitId -or $verifiedItem.balance -ne '0') { throw 'A releitura nao confirmou a ativacao do saldo.' }
+```
+
+Confirme `tracked = true`, a unidade escolhida e o saldo relido. Habilitar acompanhamento não registra saldo inicial: sem movimentos, o saldo começa em zero. Para acompanhar estoque, envie `unitId` ativo junto com `tracked: true`; `categoryId` continua opcional.
+- `POST /api/pantry/movements`: entrada, consumo, perda ou ajuste (ajuste exige motivo). Item não acompanhado por estoque retorna `409 untracked_item` e não grava movimento. `POST /api/pantry/movements/:id/cancel` cancela; `POST /api/pantry/movements/:id/replace` corrige substituindo, com motivo.
+- `POST /api/pantry/shortages`: registra falta para item ou descrição avulsa. `POST /api/pantry/shortages/:id/resolve` resolve. `GET /api/pantry/shortages/history` consulta histórico.
+- `POST /api/pantry/shopping`, `PATCH /api/pantry/shopping/:id`: cria/edita pendência, inclusive status aberto/concluído/cancelado. `GET /api/pantry/shopping/history`: histórico.
+
+Para captura rápida de lista, não é necessário criar item no catálogo: envie só uma descrição livre. A quantidade e a unidade são opcionais se a ação não precisar delas:
+
+```powershell
+$body = @{ description = 'Leite' } | ConvertTo-Json
+$created = Invoke-RestMethod -Method Post -Uri "$base/api/pantry/shopping" -Headers $headers -ContentType 'application/json' -Body $body
+$after = Invoke-RestMethod -Uri "$base/api/pantry" -Headers $headers
+$verified = $after.shopping | Where-Object id -eq $created.id
+$verified
+```
+
+Confirme que `$verified` contém o ID, a descrição e `status = open` antes de informar sucesso. Essa captura livre não cria um item com saldo controlado. Se depois precisar controlar o estoque, crie ou atualize o item do catálogo e associe uma unidade ativa; categoria permanece opcional.
+- `POST /api/pantry/purchases`: registra compra direta ou vinculada à lista. `POST /api/pantry/purchases/:id/replace` substitui/corrige; `POST /api/pantry/purchases/:id/cancel` cancela. `GET /api/pantry/items/:id/history` consulta compras/preços relacionados.
+
+Compras exigem `idempotencyKey` único na entrada, data efetiva e ao menos uma linha; quantidade da linha é decimal em string positiva. IDs de item, unidade, pendência, membros, loja e pagamento são opcionais/nulos conforme schema. Total e preço por linha são centavos inteiros, opcionais. Uma compra vinculada a item de catálogo não acompanhado fica registrada, mas não cria movimento nem saldo; compras desse tipo não alteram o saldo. Em reenvio incerto, releia `/api/pantry` e o histórico do item antes de submeter outra chave.
+
+Quando uma compra vinculada a um item acompanhado aponta para uma pendência quantitativa sem unidade (`unitId: null`), a compra atualiza o estoque do item, mas não abate a quantidade pendente: sem unidade, as quantidades não são comparáveis. A linha da compra registra abatimento zero para preservar a pendência no cancelamento. A compra é rejeitada atomicamente se a unidade não puder ser convertida para a unidade base do item.
+
+Quando um item da despensa tem movimentos registrados, mantenha sua unidade e conversões para preservar a interpretação do histórico. O PATCH não permite remover ou trocar a unidade nem alterar/limpar conversões. Para desligar o acompanhamento, envie apenas `{ "tracked": false }`; o item fica sem saldo visível, mas mantém unidade e conversões e pode ser reativado com `{ "tracked": true }` enquanto a unidade estiver ativa. Campos omitidos em PATCH permanecem inalterados.
+
+### Tarefas e atividades
+
+- `GET /api/tasks`: tarefas, rotinas e atividades. Essa rota materializa ocorrências de rotina para a data atual antes de responder. `POST /api/tasks`, `PATCH /api/tasks/:id`: cria/edita tarefa. `POST /api/tasks/:id/complete`, `/reopen` ou `/cancel`: conclui, reabre ou cancela; cancelamento requer motivo.
+- `POST /api/tasks/routines`, `PATCH /api/tasks/routines/:id`: cria/edita rotina. `POST /api/tasks/activities`, `PATCH /api/tasks/activities/:id`: cria/edita atividade avulsa.
+
+Estados são `todo`, `doing`, `done` e `cancelled`; prioridade `low`, `normal` ou `high`. Datas civis usam `YYYY-MM-DD`. Para concluir, confira a forma do corpo da rota em `server/tasks/routes.ts` antes de enviar, pois conclusão também registra executor/data.
+
+### Finanças, cobranças, pagamentos e faturas
+
+- `GET /api/finance`: dados de contas/séries, cobranças, pagamentos e linhas de fatura. Essa rota também materializa cobranças recorrentes até 45 dias à frente antes de responder.
+- `POST /api/finance/series`, `PATCH /api/finance/series/:id`: cria/edita recorrência de conta/fatura. `POST /api/finance/charges/materialize` gera cobranças até `through` (`YYYY-MM`).
+- `POST /api/finance/charges`, `PATCH /api/finance/charges/:id`: cria/edita cobrança ou despesa. `POST /api/finance/charges/:id/waive`: dispensa com motivo.
+- `POST /api/finance/charges/:id/payments`: registra pagamento parcial/integral; `POST /api/finance/payments/:id/replace`: substitui/corrige pagamento. Ambos exigem `Idempotency-Key` com chave estável de 8 a 200 caracteres. `POST /api/finance/payments/:id/void`: invalida com motivo.
+
+Antes de enviar, confirme em `/api/finance` que `$chargeId` identifica a cobrança correta e que o valor e o saldo devido permitem esse pagamento. Gere a chave uma vez por operação lógica e preserve-a junto com o corpo para qualquer retry. O servidor deduplica a mesma chave com o mesmo conteúdo; reutilizá-la com conteúdo diferente resulta em conflito. Exemplo de pagamento:
+
+```powershell
+# Gere uma vez. Em caso de resposta perdida, mantenha esta mesma variável e o mesmo corpo.
+$idempotencyKey = [guid]::NewGuid().ToString()
+$payHeaders = $headers.Clone()
+$payHeaders['Idempotency-Key'] = $idempotencyKey
+$paymentBody = @{ amountCents = 2599; occurredOn = '2026-11-26' } | ConvertTo-Json
+$createdPayment = Invoke-RestMethod -Method Post -Uri "$base/api/finance/charges/$chargeId/payments" -Headers $payHeaders -ContentType 'application/json' -Body $paymentBody
+$after = Invoke-RestMethod -Uri "$base/api/finance" -Headers $headers
+$verified = $after.payments | Where-Object id -eq $createdPayment.id
+$verified
+```
+
+Confirme o pagamento na releitura, incluindo `chargeId`, `amountCents`, data e `voidedAt` nulo. Se a resposta do POST se perder, releia `/api/finance` e procure a combinação esperada. Se encontrada, considere a operação confirmada. Se não encontrada, repita exatamente o mesmo POST com a mesma chave e corpo; não gere nova chave para retry.
+
+Para substituir um pagamento existente, use a mesma regra de chave e releitura, com `Idempotency-Key` no POST `/api/finance/payments/$paymentId/replace` e corpo `{ reason, replacement }`; confirme que o pagamento antigo está invalidado e que o substituto retornado aparece ativo em `/api/finance`. Não repita com uma nova chave enquanto o resultado da substituição original for incerto.
+
+Exemplo exato de substituição (use IDs válidos obtidos de `/api/finance` e uma nova chave para esta operação lógica):
+
+```powershell
+$replaceKey = [guid]::NewGuid().ToString()
+$replaceHeaders = $headers.Clone()
+$replaceHeaders['Idempotency-Key'] = $replaceKey
+$replaceBody = @{
+  reason = 'Corrigir valor lançado'
+  replacement = @{ amountCents = 2599; occurredOn = '2026-11-26' }
+} | ConvertTo-Json -Depth 10
+$replacement = Invoke-RestMethod -Method Post -Uri "$base/api/finance/payments/$paymentId/replace" -Headers $replaceHeaders -ContentType 'application/json' -Body $replaceBody
+$after = Invoke-RestMethod -Uri "$base/api/finance" -Headers $headers
+$oldPayment = $after.payments | Where-Object id -eq $paymentId
+$newPayment = $after.payments | Where-Object id -eq $replacement.id
+$oldPayment
+$newPayment
+```
+
+Confirme que `$oldPayment.voidedAt` tem data e que `$newPayment` está ativo com valor e data substitutos.
+- `POST /api/finance/invoices/:chargeId/lines`: adiciona linha/encargo externo à fatura. `POST /api/finance/invoices/:chargeId/purchases`: concilia compra com fatura. `POST /api/finance/invoice-lines/:id/void`: invalida linha com motivo.
+
+Valores monetários são inteiros em centavos, não números decimais em reais. Competência usa `YYYY-MM`; vencimentos e ocorrências usam `YYYY-MM-DD`. Não crie simultaneamente uma despesa que duplique a compra e a quitação de fatura: confirme natureza e vínculo no estado financeiro antes de registrar. Para schemas exatos, consulte `shared/finance.ts` e a rota específica.
+
+### Campos adicionais, comprovantes e consultas
+
+- Campos: `GET /api/fields`; `POST /api/fields`; `PATCH /api/fields/:id`; `POST /api/fields/:id/options`; `PATCH /api/fields/:id/options/:optionId`; `GET|PATCH /api/fields/values/:scope/:recordId`. Escopos são `item`, `purchase`, `task`, `charge`; tipos `text`, `number`, `date`, `select`, `boolean`. O PATCH de valores recebe valores indexados pelos IDs dos campos. Confirme esquema e opções ativas em `shared/fields.ts`.
+- Comprovantes: `GET|POST /api/receipts/:scope/:recordId`, `GET /api/receipts/:scope/:recordId/:id/download`, `DELETE /api/receipts/:scope/:recordId/:id`. Escopos suportados: `purchase` e `payment`. POST é multipart com um arquivo PDF, JPEG, PNG ou WebP válido de até 10 MiB; não envie JSON. DELETE remove logicamente.
+- Histórico: `GET /api/history`, `GET /api/history/export` (CSV). Relatórios: `GET /api/reports`, `/api/reports/export` (CSV). Visões salvas: `GET /api/views` (opcional `scope=history|report`), `POST /api/views`, `PATCH /api/views/:id`, `DELETE /api/views/:id`. Use query schemas e estruturas de visão em `shared/insights.ts`; serialização inválida em filtros/config não deve ser improvisada.
+
+## Convenções e segurança dos dados
+
+- Datas de ocorrência, prazos e vencimentos são datas civis `YYYY-MM-DD`, sem horário; competência financeira é `YYYY-MM`. Respeite o fuso configurado na casa para interpretar “hoje”.
+- Valores em dinheiro são inteiros em centavos. Quantidades são strings decimais, com ponto como separador e até seis casas em estoque/compra.
+- IDs são estáveis; use-os para relacionar cadastros. Prefira arquivar opções e preservar relações, em vez de criar nomes duplicados ou tentar apagar registros históricos.
+- Compras, movimentos, pagamentos e conciliações têm fluxos próprios de correção/cancelamento que preservam auditoria e efeitos relacionados. Informe motivo quando exigido. Não tente compensar uma operação criando lançamentos arbitrários.
+- Antes de qualquer gravação com efeitos cruzados, leia os registros relacionados. Após gravar, releia a origem e seus efeitos (por exemplo saldo, pendência, falta, cobrança, pagamento ou conciliação). Em caso de erro/conflito, não afirme sucesso.
+- Nunca acesse/edite arquivo SQLite diretamente, copie dados para fora sem pedido, exponha a API loopback do assistente, encaminhe portas à internet, nem registre dados sensíveis em logs ou comandos compartilhados. O único acesso de rede permitido é o listener móvel HTTPS, limitado ao IPv4 privado explicitamente escolhido, habilitado pelo usuário, protegido por TLS pinning e bearer de dispositivo revogável conforme a seção Android acima.

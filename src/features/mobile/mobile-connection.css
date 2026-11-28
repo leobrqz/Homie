@@ -1,0 +1,117 @@
+.mobile-pair-shell {
+  min-height: 100dvh;
+  padding: 24px 16px;
+}
+
+.mobile-pair-card {
+  width: min(100%, 440px);
+  padding: 28px;
+}
+
+.mobile-pair-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 30px;
+}
+
+.mobile-pair-eyebrow {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mobile-pair-card h1 {
+  margin: 8px 0;
+}
+
+.mobile-pair-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.mobile-pair-form input,
+.mobile-pair-form textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  padding: 11px 12px;
+}
+
+.mobile-pair-form textarea {
+  resize: vertical;
+}
+
+.mobile-pair-form .button {
+  min-height: 46px;
+  justify-content: center;
+}
+
+.mobile-pair-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 20px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mobile-pair-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.mobile-connection-banner {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #e3c982;
+  background: #fff8e7;
+  color: #654c13;
+  font-size: 13px;
+}
+
+.mobile-connection-banner.is-error {
+  border-bottom-color: #e4a8a4;
+  background: #fff0ef;
+  color: #792d29;
+}
+
+.mobile-connection-banner button {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .mobile-pair-card {
+    padding: 22px 18px;
+  }
+
+  .mobile-connection-banner {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    font-size: 12px;
+  }
+}

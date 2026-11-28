@@ -1,5 +1,7 @@
 import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
+import type Database from "better-sqlite3";
 import type {
   LocalActorContext,
   CatalogKind,
@@ -22,6 +24,9 @@ import { registerFinanceRoutes } from "./finance/routes.js";
 import { registerFieldRoutes } from "./fields/routes.js";
 import { registerReceiptRoutes } from "./receipts/routes.js";
 import { registerInsightRoutes } from "./insights/routes.js";
+import type { MobileAccess } from "./mobile/mobile-access.js";
+import type { LanServerController } from "./mobile/lan-server.js";
+import { MobileRateLimiter } from "./mobile/rate-limiter.js";
 
 const now = () => new Date().toISOString();
 function fail(status: number, code: string, message: string): never {
@@ -31,7 +36,8 @@ const id = () => randomUUID();
 const unsafeMethods = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 const loopbackHost = (host: string) => {
   const normalized = host.toLowerCase().replace(/^\[|\]$/g, "");
-  return normalized === "localhost" || normalized === "::1" || normalized.startsWith("127.");
+  return normalized === "localhost" || normalized === "::1" ||
+    (isIP(normalized) === 4 && Number(normalized.split(".")[0]) === 127);
 };
 const hostName = (authority: string) => {
   try {
@@ -44,14 +50,31 @@ const hostName = (authority: string) => {
 export interface AppOptions {
   databasePath?: string;
   host?: string;
+  database?: Database.Database;
+  networkAccess?: boolean;
+  https?: { key: string; cert: string };
+  mobileAccess?: MobileAccess;
+  lanController?: LanServerController;
+  rateLimit?: { globalMax: number; pairingMax: number; timeWindowMs: number };
 }
 
 export function buildApp(options: AppOptions = {}) {
-  const app = Fastify({ logger: true, bodyLimit: 64 * 1024 });
+  const app = Fastify({
+    logger: true,
+    bodyLimit: 64 * 1024,
+    ...(options.https ? { https: options.https } : {}),
+  });
+  const mobileRateLimiter = options.networkAccess
+    ? new MobileRateLimiter(
+        options.rateLimit?.globalMax ?? 300,
+        options.rateLimit?.pairingMax ?? 5,
+        options.rateLimit?.timeWindowMs ?? 60_000,
+      )
+    : null;
   const host = options.host ?? process.env.HOST ?? "127.0.0.1";
-  if (!loopbackHost(host))
+  if (!loopbackHost(host) && !options.networkAccess)
     throw new Error("OurHome deve escutar somente em uma interface local.");
-  const db = openDatabase(
+  const db = options.database ?? openDatabase(
     options.databasePath ?? process.env.OURHOME_DB ?? "ourhome.sqlite",
   );
   const context: RouteContext = {
@@ -81,7 +104,25 @@ export function buildApp(options: AppOptions = {}) {
       } satisfies LocalActorContext;
     },
   };
-  app.addHook("onRequest", async (request) => {
+  app.addHook("onRequest", async (request, reply) => {
+    if (options.networkAccess && request.url.startsWith("/api/")) {
+      const isPairingExchange = request.method === "POST" && request.url === "/api/mobile/pair";
+      const globalLimit = mobileRateLimiter!.consume("global", request.ip);
+      const pairingLimit = isPairingExchange
+        ? mobileRateLimiter!.consume("pairing", request.ip)
+        : undefined;
+      if (!globalLimit.allowed || (pairingLimit && !pairingLimit.allowed)) {
+        const waitMs = Math.max(globalLimit.retryAfterMs, pairingLimit?.retryAfterMs ?? 0);
+        reply.header("Retry-After", Math.max(1, Math.ceil(waitMs / 1000)));
+        return reply.code(429).send({ error: { code: "rate_limited", message: "Muitas solicitações. Aguarde um pouco e tente novamente." } });
+      }
+      const authorization = request.headers.authorization;
+      const bearer = typeof authorization === "string" && authorization.startsWith("Bearer ")
+        ? authorization.slice("Bearer ".length)
+        : undefined;
+      if (!isPairingExchange && !options.mobileAccess?.isAuthorized(bearer))
+        throw new ApiError(401, "device_pairing_required", "Pareie este aparelho novamente para continuar.");
+    }
     if (!unsafeMethods.has(request.method)) return;
     const origin = request.headers.origin;
     if (!origin) return; // Non-browser local clients do not carry Origin.
@@ -151,6 +192,53 @@ export function buildApp(options: AppOptions = {}) {
     })();
     return { setupRequired: false, context: localContext(householdId, memberId) };
   });
+
+  if (options.networkAccess) {
+    app.post("/api/mobile/pair", async (request, reply) => {
+      const body = request.body as { code?: unknown; deviceLabel?: unknown } | undefined;
+      if (
+        typeof body?.code !== "string" ||
+        body.code.length > 128 ||
+        typeof body.deviceLabel !== "string" ||
+        body.deviceLabel.trim().length < 1 ||
+        body.deviceLabel.trim().length > 80
+      )
+        return reply.code(400).send({ error: { code: "invalid_pairing", message: "Código ou nome do aparelho inválido." } });
+      const paired = options.mobileAccess?.exchangePairingCode(body.code, body.deviceLabel);
+      if (!paired)
+        return reply.code(401).send({ error: { code: "pairing_expired", message: "Este QR expirou ou já foi usado. Gere um novo pelo computador." } });
+      return { ...paired, pairedAt: now() };
+    });
+  } else if (options.lanController && options.mobileAccess) {
+    app.get("/api/mobile/lan/interfaces", async () => options.lanController!.interfaces());
+    app.get("/api/mobile/lan/status", async () => options.lanController!.status());
+    app.post("/api/mobile/lan/start", async (request, reply) => {
+      const body = request.body as { address?: unknown } | undefined;
+      if (typeof body?.address !== "string")
+        return reply.code(400).send({ error: { code: "invalid_address", message: "Selecione uma interface de rede." } });
+      try {
+        return await options.lanController!.start(body.address);
+      } catch (error) {
+        return reply.code(409).send({ error: { code: "lan_start_failed", message: error instanceof Error ? error.message : "Não foi possível iniciar o acesso pela rede local." } });
+      }
+    });
+    app.post("/api/mobile/lan/stop", async () => {
+      await options.lanController!.stop();
+      return options.lanController!.status();
+    });
+    app.post("/api/mobile/lan/pairing", async (request) => {
+      const body = request.body as { deviceLabel?: unknown } | undefined;
+      const label = typeof body?.deviceLabel === "string" ? body.deviceLabel : "OurHome";
+      return options.lanController!.createPairing(label);
+    });
+    app.get("/api/mobile/devices", async () => options.mobileAccess!.listDevices());
+    app.post("/api/mobile/devices/:id/revoke", async (request, reply) => {
+      const deviceId = (request.params as { id: string }).id;
+      if (!options.mobileAccess!.revoke(deviceId))
+        return reply.code(404).send({ error: { code: "not_found", message: "Aparelho não encontrado." } });
+      return { id: deviceId, revoked: true };
+    });
+  }
 
   app.patch("/api/household", async (request) => {
     const s = context.requireActor(request),
@@ -379,8 +467,6 @@ export function buildApp(options: AppOptions = {}) {
   registerFieldRoutes(app, context);
   registerReceiptRoutes(app, context);
   registerInsightRoutes(app, context);
-  app.addHook("onClose", async () => {
-    db.close();
-  });
+  if (!options.database) app.addHook("onClose", async () => db.close());
   return app;
 }

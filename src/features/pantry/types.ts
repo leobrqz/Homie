@@ -1,24 +1,6 @@
 export type Quantity = string;
-export interface PantryItem {
-  id: string;
-  name: string;
-  categoryId: string | null;
-  unitId: string;
-  locationId: string | null;
-  notes: string | null;
-  tracked: boolean;
-  essential: boolean;
-  occasionalZeroAlert: boolean;
-  lowThreshold: Quantity | null;
-  targetQuantity: Quantity | null;
-  archivedAt: string | null;
-  balance: Quantity;
-  alert: "out" | "low" | null;
-  suggestedQuantity: Quantity | null;
-  conversions: { unitId: string; factor: Quantity }[];
-  createdAt: string;
-  createdByMemberId: string;
-}
+import type { PantryItemView } from "../../../shared/pantry";
+export type PantryItem = PantryItemView;
 export interface Shortage {
   id: string;
   itemId: string | null;

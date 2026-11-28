@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it } from "vitest";
 import Fastify, { type FastifyInstance } from "fastify";
 import Database from "better-sqlite3";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { openDatabase } from "../core/db.js";
 import { materializeFinance } from "./routes.js";
 import type { RouteContext } from "../core/context.js";
 import { registerFinanceRoutes } from "./routes.js";
+
+const migrationCount = () =>
+  readdirSync(resolve(process.cwd(), "server/migrations")).filter((name) =>
+    /^\d+_.*\.sql$/.test(name),
+  ).length;
 
 describe("finance recurrence materialization", () => {
   let db: Database.Database | undefined;
@@ -78,7 +83,7 @@ describe("finance recurrence materialization", () => {
       .prepare("SELECT version FROM schema_migrations ORDER BY version")
       .pluck()
       .all();
-    expect(versions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(versions).toEqual(Array.from({ length: migrationCount() }, (_, index) => index + 1));
     expect(new Set(versions).size).toBe(versions.length);
     expect(
       db

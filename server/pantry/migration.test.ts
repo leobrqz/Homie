@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import Database from "better-sqlite3";
+import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,6 +9,10 @@ import { openDatabase } from "../core/db.js";
 import { registerPantryRoutes } from "./routes.js";
 
 const temporaryDirectories: string[] = [];
+const migrationCount = () =>
+  readdirSync(resolve(process.cwd(), "server/migrations")).filter((name) =>
+    /^\d+_.*\.sql$/.test(name),
+  ).length;
 
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) {
@@ -81,6 +86,66 @@ function createLegacyV5Fixture(
   return filename;
 }
 
+function createDatabaseThroughVersionEleven(filename: string): void {
+  const db = new Database(filename);
+  db.pragma("foreign_keys = ON");
+  db.pragma("journal_mode = WAL");
+  db.exec(
+    "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
+  );
+  const files = readdirSync(resolve(process.cwd(), "server/migrations"))
+    .filter((name) => /^\d+_.*\.sql$/.test(name) && Number(name.slice(0, 3)) <= 11)
+    .sort((left, right) => Number(left.slice(0, 3)) - Number(right.slice(0, 3)));
+  for (const file of files) {
+    const version = Number(file.slice(0, 3));
+    if (version === 11) db.pragma("foreign_keys = OFF");
+    try {
+      db.transaction(() => {
+        db.exec(readFileSync(resolve(process.cwd(), "server/migrations", file), "utf8"));
+        db.prepare("INSERT INTO schema_migrations(version,applied_at) VALUES(?,?)")
+          .run(version, "2024-01-01T00:00:00.000Z");
+      }).exclusive();
+    } finally {
+      if (version === 11) db.pragma("foreign_keys = ON");
+    }
+  }
+  expect(db.pragma("foreign_key_check")).toEqual([]);
+  db.close();
+}
+
+async function runSimultaneousInitializers(filename: string): Promise<void> {
+  const script = [
+    'import { openDatabase } from "./server/core/db.ts";',
+    'const db = openDatabase(process.argv[1]);',
+    'db.close();',
+  ].join("\n");
+  const children = Array.from({ length: 4 }, () =>
+    spawn(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", script, filename],
+      { cwd: process.cwd(), stdio: ["ignore", "ignore", "pipe"] },
+    ),
+  );
+  const stderr = new Map((children).map((child) => [child, ""]));
+  for (const child of children)
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr.set(child, (stderr.get(child) ?? "") + chunk.toString());
+    });
+
+  const exits = children.map(
+    (child) =>
+      new Promise<void>((resolveExit, rejectExit) => {
+        child.once("error", rejectExit);
+        child.once("exit", (code) =>
+          code === 0
+            ? resolveExit()
+            : rejectExit(new Error(stderr.get(child) || `Initializer exited with ${code}`)),
+        );
+      }),
+  );
+  await Promise.all(exits);
+}
+
 describe("pantry completion migration", () => {
   it("keeps canonical schema 002 behavior and infers only exact purchase snapshots", () => {
     const db = new Database(":memory:");
@@ -113,10 +178,10 @@ describe("pantry completion migration", () => {
     db.close();
   });
 
-  it("migrates a nonempty v5 legacy file through 010, preserving base-unit balances and canceled movement quantities", async () => {
+  it("migrates a nonempty v5 legacy file through the current schema, preserving stock, movement rows, and foreign keys", async () => {
     const db = openDatabase(createLegacyV5Fixture());
     const versions = db.prepare("SELECT version FROM schema_migrations ORDER BY version").all();
-    expect(versions).toEqual(Array.from({ length: 10 }, (_, index) => ({ version: index + 1 })));
+    expect(versions).toEqual(Array.from({ length: migrationCount() }, (_, index) => ({ version: index + 1 })));
     expect(db.prepare("SELECT id,base_quantity FROM pantry_movements ORDER BY id").all()).toEqual([
       { id: "base-movement", base_quantity: 1500000 },
       { id: "cancelled-movement", base_quantity: 500000 },
@@ -153,6 +218,18 @@ describe("pantry completion migration", () => {
       shopping_deducted_quantity: 250000,
     });
     expect(db.pragma("foreign_key_check")).toEqual([]);
+    expect(db.prepare("SELECT id,category_id,unit_id,tracked FROM pantry_items WHERE id='rice'").get()).toEqual({
+      id: "rice",
+      category_id: "cat",
+      unit_id: "kg",
+      tracked: 1,
+    });
+    const itemColumns = db.prepare("PRAGMA table_info(pantry_items)").all() as Array<{ name: string; notnull: number }>;
+    expect(itemColumns.find((column) => column.name === "category_id")?.notnull).toBe(0);
+    expect(itemColumns.find((column) => column.name === "unit_id")?.notnull).toBe(0);
+    expect(db.prepare("PRAGMA index_list(pantry_items)").all()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "pantry_items_household" })]),
+    );
 
     const app = Fastify({ logger: false });
     try {
@@ -171,10 +248,10 @@ describe("pantry completion migration", () => {
     }
   });
 
-  it("migrates a fresh canonical database through 010 without adding the existing quantity column twice", () => {
+  it("migrates a fresh canonical database through the current schema with nullable catalog references", () => {
     const db = openDatabase(":memory:");
     expect(db.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual(
-      Array.from({ length: 10 }, (_, index) => ({ version: index + 1 })),
+      Array.from({ length: migrationCount() }, (_, index) => ({ version: index + 1 })),
     );
     expect((db.prepare("PRAGMA table_info(pantry_movements)").all() as Array<{ name: string; notnull: number }>).filter((column) => column.name === "base_quantity")).toEqual([
       expect.objectContaining({ name: "base_quantity", notnull: 1 }),
@@ -182,6 +259,24 @@ describe("pantry completion migration", () => {
     expect(db.pragma("foreign_key_check")).toEqual([]);
     db.close();
   });
+
+  it("serializes concurrent database startup while the mobile migration is pending", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "ourhome-concurrent-migrations-"));
+    temporaryDirectories.push(directory);
+    const filename = join(directory, "pending-mobile-migration.sqlite");
+    createDatabaseThroughVersionEleven(filename);
+
+    await runSimultaneousInitializers(filename);
+
+    const db = new Database(filename);
+    expect(db.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual(
+      Array.from({ length: migrationCount() }, (_, index) => ({ version: index + 1 })),
+    );
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='mobile_devices'").get()).toEqual({ name: "mobile_devices" });
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='mobile_devices_active'").get()).toEqual({ name: "mobile_devices_active" });
+    expect(db.pragma("foreign_key_check")).toEqual([]);
+    db.close();
+  }, 30_000);
 
   it.each([
     ["a converted movement whose historical factor was replaced", "changed-conversion", /Migração 006.*converted-movement.*fator histórico da conversão não está registrado/],

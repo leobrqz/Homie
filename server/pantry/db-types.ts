@@ -2,8 +2,8 @@
   id: string;
   household_id: string;
   name: string;
-  category_id: string;
-  unit_id: string;
+  category_id: string | null;
+  unit_id: string | null;
   location_id: string | null;
   notes: string | null;
   tracked: number;

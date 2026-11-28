@@ -215,13 +215,31 @@ export function openDatabase(filename: string): Database.Database {
       const version = Number(file.split("_")[0]);
       if (applied.has(version)) continue;
       const sql = readFileSync(resolve(migrationsDir, file), "utf8");
-      db.transaction(() => {
-        if (version === 6) prepareLegacyMovementQuantities(db);
-        db.exec(sql);
-        db.prepare(
-          "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
-        ).run(version, new Date().toISOString());
-      })();
+      const rebuildsReferencedTable = version === 11;
+      if (rebuildsReferencedTable) db.pragma("foreign_keys = OFF");
+      try {
+        db.transaction(() => {
+          const alreadyApplied = db
+            .prepare("SELECT 1 FROM schema_migrations WHERE version=?")
+            .get(version);
+          if (alreadyApplied) return;
+          if (version === 6) prepareLegacyMovementQuantities(db);
+          db.exec(sql);
+          if (rebuildsReferencedTable) {
+            const violations = db.pragma("foreign_key_check");
+            if (!Array.isArray(violations) || violations.length > 0) {
+              throw new Error(
+                "Migração 011 encontrou referências inválidas após reconstruir pantry_items",
+              );
+            }
+          }
+          db.prepare(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+          ).run(version, new Date().toISOString());
+        }).exclusive();
+      } finally {
+        if (rebuildsReferencedTable) db.pragma("foreign_keys = ON");
+      }
     }
   } catch (error) {
     db.close();

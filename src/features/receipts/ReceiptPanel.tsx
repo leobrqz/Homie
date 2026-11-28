@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Download, Paperclip, Trash2, Upload } from "lucide-react";
 import type { ReceiptDto, ReceiptScope } from "../../../shared/receipts";
-import { api } from "../../lib/api";
+import { api, apiBinary } from "../../lib/api";
 import "./receipts.css";
 
 type Props = { scope: ReceiptScope; recordId: string };
@@ -85,17 +85,11 @@ export function ReceiptPanel({ scope, recordId }: Props) {
   const download = async (row: ReceiptDto) => {
     setError("");
     try {
-      const response = await fetch(
+      const blob = await apiBinary(
         `/api/receipts/${scope}/${encodeURIComponent(recordId)}/${encodeURIComponent(row.id)}/download`,
-        { credentials: "same-origin" },
       );
-      if (!response.ok)
-        throw new Error(
-          "Comprovante indisponível. Atualize a lista e tente novamente.",
-        );
-      const blob = await response.blob(),
-        url = URL.createObjectURL(blob),
-        anchor = document.createElement("a");
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = row.fileName;
       anchor.click();

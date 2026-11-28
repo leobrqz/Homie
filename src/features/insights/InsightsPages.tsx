@@ -32,7 +32,7 @@ import type {
   ReportResponse,
   SavedView,
 } from "../../../shared/insights";
-import { api } from "../../lib/api";
+import { api, apiBinary } from "../../lib/api";
 import { useCatalog, useMembers } from "../local-context/hooks";
 import { usePantry } from "../pantry/hooks";
 import { Button } from "../../components/ui/Button";
@@ -617,15 +617,7 @@ function queryUrl(path: string, q: unknown) {
   return `${path}?q=${escape(JSON.stringify(q))}`;
 }
 async function downloadCsv(path: string, q: unknown, name: string) {
-  const response = await fetch(queryUrl(path, q), {
-    credentials: "same-origin",
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(
-      body?.error?.message ?? "Não foi possível exportar os dados.",
-    );
-  }
+  const response = await apiBinary(queryUrl(path, q));
   const source = await response.text();
   const content =
     path === "/api/history/export" ? localizeHistoryCsv(source) : source;

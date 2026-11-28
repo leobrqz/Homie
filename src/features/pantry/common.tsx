@@ -137,7 +137,7 @@ export function PantryHomeSummary() {
         </div>
       </section>
     );
-  const alerts = data.items.filter((item) => item.alert).length;
+  const alerts = data.items.filter((item) => item.tracked && item.alert).length;
   const shortages = data.shortages.filter((row) => !row.resolvedAt).length;
   const open = data.shopping.filter((row) => row.status === "open").length;
   return (

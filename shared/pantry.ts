@@ -15,22 +15,24 @@ const civilDate = z
   }, "Data inválida");
 const qty = z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/);
 const nullableId = id.nullable().optional();
+const pantryItemConversions = z.array(
+  z.object({ unitId: id, factor: qty.refine((v) => Number(v) > 0) }),
+);
 export const pantryItemInput = z.object({
   name: z.string().trim().min(1).max(160),
-  categoryId: id,
-  unitId: id,
+  categoryId: id.nullable().optional(),
+  unitId: id.nullable().optional(),
   locationId: nullableId,
   notes: z.string().max(2000).nullable().optional(),
-  tracked: z.boolean().default(true),
-  essential: z.boolean().default(false),
-  occasionalZeroAlert: z.boolean().default(false),
+  tracked: z.boolean().optional(),
+  essential: z.boolean().optional(),
+  occasionalZeroAlert: z.boolean().optional(),
   lowThreshold: qty.nullable().optional(),
   targetQuantity: qty.nullable().optional(),
   archivedAt: civilDate.nullable().optional(),
-  conversions: z
-    .array(z.object({ unitId: id, factor: qty.refine((v) => Number(v) > 0) }))
-    .default([]),
+  conversions: pantryItemConversions.optional(),
 });
+export const pantryItemPatchInput = pantryItemInput.partial();
 export const movementInput = z
   .object({
     itemId: id,
@@ -158,7 +160,7 @@ export interface PantryItemView {
   id: string;
   name: string;
   categoryId: string | null;
-  unitId: string;
+  unitId: string | null;
   locationId: string | null;
   notes: string | null;
   tracked: boolean;
@@ -167,7 +169,7 @@ export interface PantryItemView {
   lowThreshold: string | null;
   targetQuantity: string | null;
   archivedAt: string | null;
-  balance: string;
+  balance: string | null;
   alert: "out" | "low" | null;
   suggestedQuantity: string | null;
   conversions: { unitId: string; factor: string }[];

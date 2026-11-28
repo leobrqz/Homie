@@ -1,0 +1,35 @@
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'release-common.ps1')
+
+$checks = 0
+function Assert-Equal {
+    param($Actual, $Expected, [string]$Message)
+    if ($Actual -ne $Expected) { throw "$Message. Expected '$Expected', received '$Actual'." }
+    $script:checks++
+}
+
+function Assert-Throws {
+    param([scriptblock]$Action, [string]$Message)
+    $threw = $false
+    try { & $Action } catch { $threw = $true }
+    if (-not $threw) { throw "$Message. Expected validation to reject the input." }
+    $script:checks++
+}
+
+Assert-Equal (Compare-OurHomeSemVer '0.2.0' '0.1.999') 1 'Minor version comparison'
+Assert-Equal (Compare-OurHomeSemVer '1.0.0' '0.999.999') 1 'Major version comparison'
+Assert-Equal (Compare-OurHomeSemVer '0.1.0' '0.1.0') 0 'Equal version comparison'
+Assert-Equal (Compare-OurHomeSemVer '0.1.999' '0.2.0') -1 'Older version comparison'
+Assert-Equal ((ConvertFrom-OurHomeSemVer '0.1.0').VersionCode) 1001 'Deterministic Android versionCode'
+
+Assert-OurHomeReleaseVersionIsNewer -CandidateVersion '0.2.0' -CandidateVersionCode 2001 -PreviousVersion '0.1.0' -PreviousVersionCode 1001
+$checks++
+Assert-Throws { Assert-OurHomeReleaseVersionIsNewer -CandidateVersion '0.1.0' -CandidateVersionCode 1001 -PreviousVersion '0.2.0' -PreviousVersionCode 2001 } 'SemVer rollback'
+Assert-Throws { Assert-OurHomeReleaseVersionIsNewer -CandidateVersion '0.1.0' -CandidateVersionCode 1001 -PreviousVersion '0.1.0' -PreviousVersionCode 1001 } 'Duplicate published version'
+Assert-Throws { Assert-OurHomeReleaseVersionIsNewer -CandidateVersion '0.2.0' -CandidateVersionCode 1000 -PreviousVersion '0.1.0' -PreviousVersionCode 1001 } 'Non-monotonic Android versionCode'
+Assert-Throws { Assert-OurHomeReleaseVersionIsNewer -CandidateVersion '0.2.0' -CandidateVersionCode 2001 -PreviousVersion '0.1.0' -PreviousVersionCode 1002 } 'Previous tag/APK version mismatch'
+Assert-Throws { ConvertFrom-OurHomeSemVer '01.2.3' } 'Leading-zero major'
+Assert-Throws { ConvertFrom-OurHomeSemVer '1.02.3' } 'Leading-zero minor'
+Assert-Throws { ConvertFrom-OurHomeSemVer '1.2.03' } 'Leading-zero patch'
+
+Write-Output "Release version tests passed: $checks checks."
