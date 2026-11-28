@@ -23,13 +23,17 @@ try {
 
     $tools = Get-OurHomeAndroidTools
     $metadata = Assert-OurHomeReleaseApk -Context $context -AndroidTools $tools
+    $manifest = New-OurHomeUpdateManifest -Context $context -AndroidTools $tools
+    Assert-OurHomeUpdateManifest -ManifestPath $context.ManifestPath -ApkPath $context.ApkPath -Context $context -AndroidTools $tools | Out-Null
     Write-OurHomeReleaseChecksums -Context $context
-    $checksum = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -ApkPath $context.ApkPath
+    $checksums = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -ApkPath $context.ApkPath -ManifestPath $context.ManifestPath
 
     Write-Output "Built and verified OurHome $($metadata.VersionName) (versionCode $($metadata.VersionCode))."
-    Write-Output "APK signer SHA-256: $($metadata.SignerSha256)"
+    Write-Output "APK signer SHA-256: $($metadata.SignerSha256Digests -join ',')"
     Write-Output "APK: $($context.ApkPath)"
-    Write-Output "SHA-256: $checksum"
+    Write-Output "Update catalog: $($context.ManifestPath)"
+    Write-Output "APK SHA-256: $($checksums.ApkSha256)"
+    Write-Output "Catalog SHA-256: $($checksums.ManifestSha256)"
     Write-Output "Checksums: $($context.ChecksumPath)"
 }
 finally {

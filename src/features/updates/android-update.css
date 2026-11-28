@@ -1,0 +1,115 @@
+.android-update {
+  max-width: 760px;
+}
+
+.android-update__card {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.android-update__status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.android-update__icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 9px;
+  background: #e7f1eb;
+  color: #245a4e;
+}
+
+.android-update__icon.is-available {
+  background: #fff3d7;
+  color: #75520d;
+}
+
+.android-update__status strong,
+.android-update__automatic strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.android-update__status p,
+.android-update__automatic small {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.android-update__versions,
+.android-update__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.android-update__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.android-update__progress {
+  display: grid;
+  gap: 9px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.android-update__progress > div:first-child {
+  display: flex;
+  justify-content: space-between;
+}
+
+.android-update__progress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+
+.android-update__automatic {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.android-update__automatic input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+}
+
+.android-update .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 560px) {
+  .android-update__card { padding: 15px; }
+}

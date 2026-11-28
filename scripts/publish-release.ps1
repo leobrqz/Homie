@@ -34,15 +34,19 @@ if ($Build) {
 
 $tools = Get-OurHomeAndroidTools
 $metadata = Assert-OurHomeReleaseApk -Context $context -AndroidTools $tools
-$apkHash = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -ApkPath $context.ApkPath
+Assert-OurHomeUpdateManifest -ManifestPath $context.ManifestPath -ApkPath $context.ApkPath -Context $context -AndroidTools $tools | Out-Null
+$checksums = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -ApkPath $context.ApkPath -ManifestPath $context.ManifestPath
+$apkHash = $checksums.ApkSha256
+$manifestHash = $checksums.ManifestSha256
 $title = "OurHome $($context.Tag)"
 
 if ($ValidateOnly -or -not $Publish) {
     Write-Output 'Release preflight passed; no GitHub or Git changes were made.'
     Write-Output "Version: $($context.Version) (versionCode $($context.VersionCode))"
     Write-Output "Tag: $($context.Tag)"
-    Write-Output "Signer SHA-256: $($metadata.SignerSha256)"
+    Write-Output "Signer SHA-256: $($metadata.SignerSha256Digests -join ',')"
     Write-Output "APK SHA-256: $apkHash"
+    Write-Output "Catalog SHA-256: $manifestHash"
     if ($ValidateOnly) { Write-Output 'Validation-only mode performs no Git or GitHub operations.' }
     else { Write-Output 'To create or resume a draft and publish it after verification, provide -Version and -NotesFile and re-run with -Publish.' }
     return
@@ -85,7 +89,7 @@ if ($priorReleases.Count -gt 0) {
             throw "Latest release APK metadata does not match tag $previousTag."
         }
         Assert-OurHomeReleaseVersionIsNewer -CandidateVersion $context.Version -CandidateVersionCode $metadata.VersionCode -PreviousVersion $previousVersion.Version -PreviousVersionCode $previousMetadata.VersionCode
-        if ($previousMetadata.SignerSha256 -cne $metadata.SignerSha256) {
+        if (($previousMetadata.SignerSha256Digests -join ',') -cne ($metadata.SignerSha256Digests -join ',')) {
             throw 'Android release signer differs from the latest published APK. Do not rotate the key or publish this artifact.'
         }
     }
@@ -145,7 +149,7 @@ $release = $null
 if ($releaseViewExit -eq 0) {
     $release = (($releaseOutput | Out-String) | ConvertFrom-Json)
     if (-not $release.isDraft) { throw 'Published GitHub releases are immutable; the existing release cannot be replaced.' }
-    $unexpected = @($release.assets | Where-Object { $_.name -notin @('ourhome-universal.apk', 'SHA256SUMS.txt') })
+    $unexpected = @($release.assets | Where-Object { $_.name -notin @('ourhome-universal.apk', 'android-update.json', 'SHA256SUMS.txt') })
     if ($unexpected.Count -gt 0) { throw 'The existing draft contains unexpected assets; inspect it manually before resuming.' }
 }
 elseif ($releaseViewExit -ne 1) {
@@ -159,7 +163,7 @@ else {
     $release = (($releaseOutput | Out-String) | ConvertFrom-Json)
 }
 
-$expectedAssets = @($context.ApkPath, $context.ChecksumPath)
+$expectedAssets = @($context.ApkPath, $context.ManifestPath, $context.ChecksumPath)
 $existingNames = @($release.assets | ForEach-Object { $_.name })
 foreach ($asset in $expectedAssets) {
     $assetName = Split-Path -Leaf $asset
@@ -172,17 +176,21 @@ $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $verificationRoot = Join-Path $tempRoot ("ourhome-release-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $verificationRoot | Out-Null
 try {
-    Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('release', 'download', $context.Tag, '--pattern', 'ourhome-universal.apk', '--pattern', 'SHA256SUMS.txt', '--dir', $verificationRoot) -FailureMessage 'Unable to download draft assets for verification'
+    Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('release', 'download', $context.Tag, '--pattern', 'ourhome-universal.apk', '--pattern', 'android-update.json', '--pattern', 'SHA256SUMS.txt', '--dir', $verificationRoot) -FailureMessage 'Unable to download draft assets for verification'
     $remoteApk = Join-Path $verificationRoot 'ourhome-universal.apk'
+    $remoteManifest = Join-Path $verificationRoot 'android-update.json'
     $remoteChecksums = Join-Path $verificationRoot 'SHA256SUMS.txt'
-        $remoteMetadata = Get-OurHomeApkMetadata -ApkPath $remoteApk -AndroidTools $tools
-        if ($remoteMetadata.PackageName -ne 'com.ourhome.household' -or
-            $remoteMetadata.VersionName -ne $context.Version -or
-            $remoteMetadata.VersionCode -ne $context.VersionCode) {
-            throw 'Downloaded draft APK has invalid OurHome package/version metadata.'
-        }
-    $remoteHash = Assert-OurHomeSha256File -ChecksumPath $remoteChecksums -ApkPath $remoteApk
-    if ($remoteHash -cne $apkHash -or $remoteMetadata.SignerSha256 -cne $metadata.SignerSha256) {
+    $remoteMetadata = Get-OurHomeApkMetadata -ApkPath $remoteApk -AndroidTools $tools
+    if ($remoteMetadata.PackageName -ne 'com.ourhome.household' -or
+        $remoteMetadata.VersionName -ne $context.Version -or
+        $remoteMetadata.VersionCode -ne $context.VersionCode) {
+        throw 'Downloaded draft APK has invalid OurHome package/version metadata.'
+    }
+    Assert-OurHomeUpdateManifest -ManifestPath $remoteManifest -ApkPath $remoteApk -Context $context -AndroidTools $tools | Out-Null
+    $remoteHashes = Assert-OurHomeSha256File -ChecksumPath $remoteChecksums -ApkPath $remoteApk -ManifestPath $remoteManifest
+    $remoteManifestHash = (Get-FileHash -LiteralPath $remoteManifest -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($remoteHashes.ApkSha256 -cne $apkHash -or $remoteManifestHash -cne $manifestHash -or
+        ($remoteMetadata.SignerSha256Digests -join ',') -cne ($metadata.SignerSha256Digests -join ',')) {
         throw 'Downloaded draft assets do not match the locally validated release; the draft remains unpublished.'
     }
 }
@@ -198,5 +206,5 @@ Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList $editArguments -FailureMessag
 $publishedOutput = & gh release view $context.Tag --json url,isDraft,assets 2>&1
 if ($LASTEXITCODE -ne 0) { throw 'Release publication was attempted but could not be verified.' }
 $published = (($publishedOutput | Out-String) | ConvertFrom-Json)
-if ($published.isDraft -or @($published.assets).Count -ne 2) { throw 'Published release verification failed.' }
+if ($published.isDraft -or @($published.assets).Count -ne 3) { throw 'Published release verification failed.' }
 Write-Output $published.url

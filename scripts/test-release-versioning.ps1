@@ -22,6 +22,15 @@ Assert-Equal (Compare-OurHomeSemVer '0.1.0' '0.1.0') 0 'Equal version comparison
 Assert-Equal (Compare-OurHomeSemVer '0.1.999' '0.2.0') -1 'Older version comparison'
 Assert-Equal ((ConvertFrom-OurHomeSemVer '0.1.0').VersionCode) 1001 'Deterministic Android versionCode'
 
+$gradleText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\android\app\build.gradle'))
+$gradleSemverMatch = [regex]::Match($gradleText, '(?m)^def semver = appVersion =~ /(.+)/$')
+if (-not $gradleSemverMatch.Success) { throw 'Gradle stable SemVer validation pattern was not found.' }
+$gradleSemverPattern = $gradleSemverMatch.Groups[1].Value
+Assert-Equal ([regex]::IsMatch('0.1.0', $gradleSemverPattern)) $true 'Gradle accepts stable SemVer'
+Assert-Equal ([regex]::IsMatch('01.2.3', $gradleSemverPattern)) $false 'Gradle rejects leading-zero major'
+Assert-Equal ([regex]::IsMatch('1.02.3', $gradleSemverPattern)) $false 'Gradle rejects leading-zero minor'
+Assert-Equal ([regex]::IsMatch('1.2.03', $gradleSemverPattern)) $false 'Gradle rejects leading-zero patch'
+
 Assert-OurHomeReleaseVersionIsNewer -CandidateVersion '0.2.0' -CandidateVersionCode 2001 -PreviousVersion '0.1.0' -PreviousVersionCode 1001
 $checks++
 Assert-Throws { Assert-OurHomeReleaseVersionIsNewer -CandidateVersion '0.1.0' -CandidateVersionCode 1001 -PreviousVersion '0.2.0' -PreviousVersionCode 2001 } 'SemVer rollback'

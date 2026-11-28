@@ -15,7 +15,7 @@ if (requestsRelease && !hasReleaseSigning) {
     throw new GradleException('Build de release exige as quatro variáveis OURHOME_ANDROID_* de assinatura.')
 }
 def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version.toString()
-def semver = appVersion =~ /^(\d+)\.(\d+)\.(\d+)$/
+def semver = appVersion =~ /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 if (!semver.matches()) {
     throw new GradleException("A versão do package.json deve usar SemVer estável MAJOR.MINOR.PATCH: ${appVersion}")
 }

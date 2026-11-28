@@ -65,6 +65,13 @@ O OurHome é um aplicativo web para organizar uma casa compartilhada. Reúne o q
 - O acesso móvel do PC fica desligado por padrão e pode ser ligado explicitamente para um endereço privado selecionado. O listener Android usa HTTPS, certificado validado por impressão digital obtida no QR e chave por instalação protegida no Android Keystore. O QR é temporário, de uso único e gerado na interface local do PC. Aparelhos pareados podem ser listados e revogados individualmente. A API do desktop e do assistente continua em loopback; CORS/Origin não substitui autenticação por token no listener móvel.
 - O Android diferencia aparelho sem pareamento, PC/rede indisponível e token revogado/inválido. Um status global discreto informa quando o PC está offline. Credencial inválida permite apagar o vínculo local e iniciar novo pareamento por QR, sem login de morador. Seleção do morador é independente e identifica apenas o responsável pelas ações.
 
+### Atualizações do APK Android
+
+- O Android consulta releases estáveis do GitHub sem depender do pareamento ou do PC local. Configurações → Atualizações sempre oferece checagem manual; a checagem automática vem ativada e verifica na abertura do app e a cada 12 horas enquanto ele estiver em uso, com opção para desligá-la.
+- Antes de oferecer uma atualização, o app valida release e manifesto, pacote `com.ourhome.household`, tag SemVer estável, `versionCode` crescente, SDK, ABIs, tamanho, SHA-256 do APK e certificados SHA-256 contra a instalação atual. O contrato do OurHome só aceita `maxSdk: null` enquanto o Android não oferecer uma leitura pública verificável desse limite no APK. APK de debug com certificado diferente recebe erro claro de incompatibilidade e não recebe oferta de instalação.
+- O download começa somente por ação explícita, mostra progresso e pode ser cancelado. O arquivo fica em diretório privado; partes incompletas são apagadas, e a troca final só acontece após validar tamanho, checksum, pacote, versão, SDK, ABIs e certificados.
+- Instalar abre o instalador do Android para revisão e confirmação humana. Se necessário, o app direciona o usuário à permissão do sistema para instalar aplicativos desta fonte; nenhuma instalação ocorre silenciosamente.
+
 ## Critérios de aceite essenciais
 
 - Registrar hoje uma compra feita em outro dia, sem valor e sem loja, preserva ambas as datas, identifica quem comprou e atualiza o saldo do item vinculado se seu estoque estiver ativo.

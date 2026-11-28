@@ -21,6 +21,7 @@ import type { HouseholdContext } from "../shared/core";
 import { getActiveMemberId, isNativeApp, setActiveMemberId } from "./lib/api";
 import { useLocalContext, useMembers } from "./features/local-context/hooks";
 import { MobileConnectionGate } from "./features/mobile/MobileConnectionGate";
+import { AndroidUpdateMonitor } from "./features/updates/AndroidUpdateMonitor";
 import { Button } from "./components/ui/Button";
 import { Brand, LocalSetup } from "./features/local-context/LocalSetup";
 
@@ -69,7 +70,7 @@ const ReportsPage = lazy(() =>
 
 function App() {
   const application = <ConnectedApp />;
-  return isNativeApp() ? <MobileConnectionGate>{application}</MobileConnectionGate> : application;
+  return isNativeApp() ? <><AndroidUpdateMonitor /><MobileConnectionGate>{application}</MobileConnectionGate></> : application;
 }
 
 function ConnectedApp() {

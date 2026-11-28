@@ -29,7 +29,7 @@ powershell -NoProfile -File scripts/publish-release.ps1 -ValidateOnly -Version '
 powershell -NoProfile -File scripts/test-release-versioning.ps1
 ```
 
-A compilação de release instala as dependências travadas, executa lint e testes e roda `npm run android:apk -- release`. Ela valida o ID do aplicativo, nome/código da versão e assinatura; depois gera `dist/SHA256SUMS.txt`. O APK e o checksum são artefatos ignorados pelo Git e não devem ser commitados.
+A compilação de release instala as dependências travadas, executa lint e testes e roda `npm run android:apk -- release`. Depois que o APK estiver assinado, extrai com `aapt` versão, SDKs e ABIs e com `apksigner` os fingerprints dos certificados; usa esses dados para gerar `dist/android-update.json`. Valida o manifesto contra o APK e então gera checksums SHA-256 de ambos em `dist/SHA256SUMS.txt`. O APK, catálogo e checksums são artefatos ignorados pelo Git e não devem ser commitados.
 
 O publicador começa com uma pré-validação local, somente leitura. Ele valida o APK e o checksum e mostra a versão e a tag previstas. `-ValidateOnly` aceita versão e notas para conferir o pacote sem consultar Git ou GitHub. `-WhatIf` simula uma compilação ou publicação solicitada. Para criar ou retomar um rascunho no GitHub, enviar os dois artefatos, baixá-los e conferi-los antes de publicar, informe explicitamente versão e notas:
 
@@ -41,4 +41,8 @@ O arquivo de notas deve conter texto e ficar fora do repositório. O publicador 
 
 ## Artifacts and signing continuity
 
-A release do GitHub contém `ourhome-universal.apk` e `SHA256SUMS.txt`. A compilação gera um único APK, sem divisão por ABI. Antes de publicar o rascunho, o publicador verifica metadados do pacote/versão, assinatura, continuidade do certificado, checksum local e bytes dos artefatos baixados. Credenciais e keystores ficam fora do Git e dos artefatos.
+O campo `maxSdk` do manifesto gerado precisa ser `null` para o consumidor de atualização atual; o APK do OurHome não declara limite superior. Se a extração de `aapt` passar a reportar um valor inteiro, a atualização no app rejeitará o manifesto até que a validação nativa desse atributo seja implementada e revisada.
+
+A release do GitHub contém `ourhome-universal.apk`, `android-update.json` e `SHA256SUMS.txt`. O catálogo tem `schemaVersion: 1`, `packageName`, `versionName`, `versionCode`, `minSdk`, `targetSdk`, `maxSdk`, `abis`, `signerSha256` e `asset` (`name`, `size`, `sha256`). Ele é gerado somente depois da assinatura do APK e seus valores são comparados com o binário antes do upload.
+
+O cliente Android consulta `https://api.github.com/repos/leobrqz/OurHome/releases/latest`, aceita somente uma release estável (`draft: false`, `prerelease: false`) com tag igual a `v<versionName>`, e confere os nomes dos ativos. Os `browser_download_url` devem ser HTTPS e corresponder exatamente a `github.com/leobrqz/OurHome/releases/download/<tag>/<nome-do-ativo>` antes de baixar o catálogo ou APK. O publicador verifica metadados do pacote/versão, assinatura, continuidade do certificado, checksums e bytes dos três artefatos baixados antes de publicar o rascunho. Credenciais e keystores ficam fora do Git e dos artefatos.
