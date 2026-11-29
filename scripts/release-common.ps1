@@ -138,7 +138,7 @@ function ConvertFrom-OurHomeApkInspection {
         $abis = @([regex]::Matches($nativeCodeLine.Groups[1].Value, "'([^']+)'" ) | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
     }
 
-    $digestMatches = [regex]::Matches($signatureText, '(?im)^Signer #\d+ certificate SHA-256 digest:\s*([a-f0-9:]{64,95})\s*$')
+    $digestMatches = [regex]::Matches($signatureText, '(?im)^(?:Signer #\d+|V[23] Signer(?: #\d+)?):?\s+certificate SHA-256 digest:\s*([a-f0-9:]{64,95})\s*$')
     if ($digestMatches.Count -eq 0) { throw 'APK signer SHA-256 certificate digest is missing.' }
     $digests = @($digestMatches | ForEach-Object { ($_.Groups[1].Value -replace ':', '').ToLowerInvariant() } | Sort-Object -Unique)
     if (@($digests | Where-Object { $_.Length -ne 64 }).Count -gt 0) { throw 'APK signer SHA-256 certificate digest has an invalid length.' }

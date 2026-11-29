@@ -26,11 +26,15 @@ targetSdkVersion:'36'
 native-code: 'arm64-v8a' 'armeabi-v7a' 'x86' 'x86_64'
 "@
 $signature = @"
-Signer #1 certificate SHA-256 digest: $signerB
-Source Stamp Signer certificate SHA-256 digest: $signerA
+V2 Signer: certificate DN: C=US, O=OurHome, CN=Release
+V2 Signer: certificate SHA-256 digest: $signerB
+V3 Signer: certificate SHA-256 digest: $signerB
+V2 Signer: certificate SHA-1 digest: 5a33d5f1a6209bd82d1dab677287e7312543dcf3
+Source Stamp Signer: certificate SHA-256 digest: $signerA
 "@
 $metadata = ConvertFrom-OurHomeApkInspection -BadgingText $badging -SignatureText $signature
 $boundedMetadata = ConvertFrom-OurHomeApkInspection -BadgingText ($badging + "`nmaxSdkVersion:'37'") -SignatureText $signature
+$legacyMetadata = ConvertFrom-OurHomeApkInspection -BadgingText $badging -SignatureText "Signer #1 certificate SHA-256 digest: $signerA"
 Assert-Equal $metadata.PackageName 'com.ourhome.household' 'APK package parsing'
 Assert-Equal $metadata.MinSdk 24 'APK minSdk parsing'
 Assert-Equal $metadata.TargetSdk 36 'APK targetSdk parsing'
@@ -39,6 +43,7 @@ Assert-Equal ($metadata.Abis -join ',') 'arm64-v8a,armeabi-v7a,x86,x86_64' 'ABI 
 Assert-Equal ($metadata.SignerSha256Digests -join ',') $signerB 'Only APK content signer fingerprints are retained'
 Assert-Equal $metadata.SignerSha256 $signerB 'Signer continuity baseline excludes the source stamp'
 Assert-Equal $boundedMetadata.MaxSdk 37 'APK maxSdk parsing'
+Assert-Equal ($legacyMetadata.SignerSha256Digests -join ',') $signerA 'Legacy Signer #n format remains supported'
 
 $tempApk = [IO.Path]::GetTempFileName()
 try {
