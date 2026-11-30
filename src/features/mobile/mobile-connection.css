@@ -69,6 +69,102 @@
   margin-top: 2px;
 }
 
+.mobile-pair-recovery-action {
+  margin-top: 18px;
+}
+
+.mobile-recovery-shell {
+  min-height: 100dvh;
+  align-items: flex-start;
+  padding: 24px 16px 40px;
+}
+
+.mobile-recovery-card {
+  width: min(100%, 760px);
+  padding: 30px 32px;
+  border: 1px solid #e2e4dd;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 12px 34px rgb(34 48 40 / 6%);
+  margin: 0 auto;
+}
+
+.mobile-recovery-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 34px;
+}
+
+.mobile-recovery-header .mobile-pair-brand {
+  margin: 0;
+}
+
+.mobile-recovery-back {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mobile-recovery-back:focus-visible,
+.mobile-recovery-card button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  outline-offset: 2px;
+}
+
+.mobile-recovery-card h1 {
+  max-width: 18ch;
+  margin: 0 0 10px;
+}
+
+.mobile-recovery-card > .muted {
+  max-width: 62ch;
+  margin: 0 0 28px;
+}
+
+.mobile-recovery-card .android-update {
+  max-width: none;
+}
+
+.mobile-recovery-card .android-update__card {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.mobile-recovery-section {
+  display: grid;
+  gap: 10px;
+  margin-top: 32px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border);
+}
+
+.mobile-recovery-section h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.mobile-recovery-section p {
+  max-width: 62ch;
+  margin: 0 0 4px;
+}
+
+.mobile-recovery-card > .button:last-child {
+  margin-top: 28px;
+}
+
 .mobile-connection-banner {
   position: sticky;
   z-index: 20;
@@ -113,5 +209,17 @@
     justify-content: flex-start;
     gap: 8px;
     font-size: 12px;
+  }
+
+  .mobile-recovery-shell {
+    padding: 18px 16px 32px;
+  }
+
+  .mobile-recovery-card {
+    padding: 22px 18px;
+  }
+
+  .mobile-recovery-header {
+    margin-bottom: 28px;
   }
 }

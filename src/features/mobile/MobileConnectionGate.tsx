@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BarcodeFormat, BarcodeScanner } from "@capacitor-mlkit/barcode-scanning";
-import { ArrowRight, House, ScanLine, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, House, ScanLine, Settings2, WifiOff } from "lucide-react";
 import {
   mobileConnectionStatus,
   pairMobileDevice,
@@ -9,6 +9,7 @@ import {
   type MobilePairingPayload,
 } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
+import { AndroidUpdateCard } from "../updates/AndroidUpdateCard";
 import "./mobile-connection.css";
 
 const STATUS_INTERVAL_MS = 15_000;
@@ -18,6 +19,7 @@ export function MobileConnectionGate({ children }: { children: React.ReactNode }
   const [state, setState] = useState<MobileConnectionState | null>(null);
   const [everOnline, setEverOnline] = useState(false);
   const [pairAgain, setPairAgain] = useState(false);
+  const [showRecoverySettings, setShowRecoverySettings] = useState(false);
   const refresh = useCallback(async () => {
     try {
       const next = await mobileConnectionStatus();
@@ -31,6 +33,13 @@ export function MobileConnectionGate({ children }: { children: React.ReactNode }
       return next;
     }
   }, [queryClient]);
+
+  const openRecoverySettings = () => setShowRecoverySettings(true);
+  const closeRecoverySettings = () => setShowRecoverySettings(false);
+  const openPairingFromRecovery = () => {
+    setShowRecoverySettings(false);
+    setPairAgain(true);
+  };
 
   useEffect(() => {
     let active = true;
@@ -47,19 +56,49 @@ export function MobileConnectionGate({ children }: { children: React.ReactNode }
   }, [queryClient]);
 
   if (!state) return <div className="boot" role="status"><span className="brand-mark"><House size={18} /></span><span>Conferindo conexão…</span></div>;
-  if (!state.paired || pairAgain) return <MobilePairScreen onPaired={() => { setPairAgain(false); void refresh(); }} />;
-  if (state.online && !state.authorized) return <RevokedScreen onPairAgain={() => setPairAgain(true)} />;
-  if (!state.online && !everOnline) return <OfflineScreen onRetry={() => void refresh()} onPairAgain={() => setPairAgain(true)} />;
+  if (showRecoverySettings) return <MobileRecoverySettings onBack={closeRecoverySettings} onPairAgain={openPairingFromRecovery} />;
+  if (!state.paired || pairAgain) return <MobilePairScreen onPaired={() => { setPairAgain(false); void refresh(); }} onOpenSettings={openRecoverySettings} />;
+  if (state.online && !state.authorized) return <RevokedScreen onPairAgain={() => setPairAgain(true)} onOpenSettings={openRecoverySettings} />;
+  if (!state.online && !everOnline) return <OfflineScreen onRetry={() => void refresh()} onPairAgain={() => setPairAgain(true)} onOpenSettings={openRecoverySettings} />;
 
   return (
     <>
-      {!state.online && <div className="mobile-connection-banner" role="status"><WifiOff size={16} /><span>Sem conexão com o computador. O OurHome não está salvando alterações.</span><button type="button" onClick={() => void refresh()}>Tentar novamente</button><button type="button" onClick={() => setPairAgain(true)}>Ler novo QR</button></div>}
+      {!state.online && <div className="mobile-connection-banner"><WifiOff size={16} /><span role="status">Sem conexão com o computador. O OurHome não está salvando alterações.</span><button type="button" onClick={() => void refresh()}>Tentar novamente</button><button type="button" onClick={() => setPairAgain(true)}>Ler novo QR</button><button type="button" onClick={openRecoverySettings}>Configurações do aplicativo</button></div>}
       {children}
     </>
   );
 }
 
-function OfflineScreen({ onRetry, onPairAgain }: { onRetry: () => void; onPairAgain: () => void }) {
+function MobileRecoverySettings({ onBack, onPairAgain }: { onBack: () => void; onPairAgain: () => void }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+
+  return (
+    <main className="setup-shell mobile-recovery-shell">
+      <section className="mobile-recovery-card" aria-labelledby="mobile-recovery-title">
+        <div className="mobile-recovery-header">
+          <button type="button" className="mobile-recovery-back" onClick={onBack}>
+            <ArrowLeft size={18} />
+            <span>Voltar para conexão</span>
+          </button>
+          <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
+        </div>
+        <h1 id="mobile-recovery-title" ref={titleRef} tabIndex={-1}>Configurações de recuperação</h1>
+        <p className="muted">Estas opções funcionam sem conexão com a casa. Elas não exibem nem alteram dados domésticos.</p>
+        <AndroidUpdateCard />
+        <section className="mobile-recovery-section" aria-labelledby="mobile-recovery-connection-title">
+          <h2 id="mobile-recovery-connection-title">Conexão com a casa</h2>
+          <p className="muted">Use um novo QR quando o endereço da rede ou o vínculo deste aparelho tiver mudado.</p>
+          <Button onClick={onPairAgain}><ScanLine size={16} /> Ler novo QR de conexão</Button>
+        </section>
+      </section>
+    </main>
+  );
+}
+
+function OfflineScreen({ onRetry, onPairAgain, onOpenSettings }: { onRetry: () => void; onPairAgain: () => void; onOpenSettings: () => void }) {
   return (
     <main className="setup-shell mobile-pair-shell">
       <section className="setup-card mobile-pair-card" aria-labelledby="mobile-offline-title">
@@ -67,14 +106,14 @@ function OfflineScreen({ onRetry, onPairAgain }: { onRetry: () => void; onPairAg
         <span className="mobile-pair-eyebrow">Conexão com o computador</span>
         <h1 id="mobile-offline-title">Computador indisponível</h1>
         <p className="muted">Os dados ficam no computador. Confira se ele e o servidor estão ligados e se este aparelho tem uma rota privada local ou Tailscale até o computador. O OurHome não guarda alterações para enviar depois.</p>
-        <div className="mobile-pair-form"><Button onClick={onRetry}>Tentar novamente</Button><Button variant="secondary" onClick={onPairAgain}>Ler novo QR de conexão</Button></div>
+        <div className="mobile-pair-form"><Button onClick={onRetry}>Tentar novamente</Button><Button variant="secondary" onClick={onPairAgain}>Ler novo QR de conexão</Button><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> Configurações do aplicativo</Button></div>
         <p className="mobile-pair-note"><WifiOff size={15} />Nenhuma gravação foi enviada enquanto o computador estava indisponível.</p>
       </section>
     </main>
   );
 }
 
-function RevokedScreen({ onPairAgain }: { onPairAgain: () => void }) {
+function RevokedScreen({ onPairAgain, onOpenSettings }: { onPairAgain: () => void; onOpenSettings: () => void }) {
   return (
     <main className="setup-shell mobile-pair-shell">
       <section className="setup-card mobile-pair-card" aria-labelledby="mobile-revoked-title">
@@ -82,13 +121,13 @@ function RevokedScreen({ onPairAgain }: { onPairAgain: () => void }) {
         <span className="mobile-pair-eyebrow">Acesso encerrado</span>
         <h1 id="mobile-revoked-title">Pareie este aparelho novamente</h1>
         <p className="muted">O acesso deste aparelho foi revogado no computador. Gere um novo QR em Configurações → Acesso pelo celular.</p>
-        <Button onClick={onPairAgain}>Ler novo QR</Button>
+        <div className="mobile-pair-form"><Button onClick={onPairAgain}>Ler novo QR</Button><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> Configurações do aplicativo</Button></div>
       </section>
     </main>
   );
 }
 
-function MobilePairScreen({ onPaired }: { onPaired: () => void }) {
+function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; onOpenSettings: () => void }) {
   const [qrText, setQrText] = useState("");
   const [deviceLabel, setDeviceLabel] = useState("Meu celular");
   const [error, setError] = useState("");
@@ -136,6 +175,7 @@ function MobilePairScreen({ onPaired }: { onPaired: () => void }) {
           {error && <p className="form-error" role="alert">{error}</p>}
           <Button type="submit" disabled={!qrText.trim() || busy}>{busy ? "Conectando…" : <>Conectar ao computador <ArrowRight size={16} /></>}</Button>
         </form>
+        <div className="mobile-pair-recovery-action"><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> Configurações do aplicativo</Button></div>
         <p className="mobile-pair-note"><WifiOff size={15} />Os dados ficam no computador. Sem conexão, o app não grava alterações.</p>
       </section>
     </main>

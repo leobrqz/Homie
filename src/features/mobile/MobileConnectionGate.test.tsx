@@ -14,6 +14,9 @@ vi.mock("@capacitor-mlkit/barcode-scanning", () => ({
   BarcodeFormat: { QrCode: "QR_CODE" },
   BarcodeScanner: { scan: vi.fn() },
 }));
+vi.mock("../updates/AndroidUpdateCard", () => ({
+  AndroidUpdateCard: () => <section aria-label="Atualizações do aplicativo">Atualizações do OurHome</section>,
+}));
 
 const status = vi.mocked(mobileConnectionStatus);
 const pair = vi.mocked(pairMobileDevice);
@@ -62,6 +65,23 @@ describe("MobileConnectionGate", () => {
     expect(await screen.findByText(/Conteúdo privado/)).toBeTruthy();
   });
 
+  it("opens recovery settings from the offline banner after an authorized session", async () => {
+    vi.useFakeTimers();
+    status.mockResolvedValueOnce(authorized).mockResolvedValueOnce(offline);
+    setup();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByText(/Conteúdo privado/)).toBeTruthy();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(screen.getByText(/Sem conexão com o computador/).getAttribute("role")).toBe("status");
+    fireEvent.click(screen.getByRole("button", { name: "Configurações do aplicativo" }));
+    expect(screen.getByRole("heading", { name: "Configurações de recuperação" })).toBeTruthy();
+    expect(screen.queryByText(/Conteúdo privado/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para conexão" }));
+    expect(screen.getByText(/Conteúdo privado/)).toBeTruthy();
+  });
+
   it("clears cached data and unmounts children immediately when authorization is revoked", async () => {
     vi.useFakeTimers();
     status.mockResolvedValueOnce(authorized).mockResolvedValueOnce(revoked);
@@ -102,5 +122,53 @@ describe("MobileConnectionGate", () => {
     expect(screen.getByLabelText("QR de pareamento")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Ler QR com a câmera/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Conectar ao computador/ })).toBeTruthy();
+  });
+
+  it("opens limited recovery settings from the unpaired screen and returns to pairing", async () => {
+    status.mockResolvedValue({ paired: false, online: false, authorized: false });
+    setup();
+    expect(await screen.findByRole("heading", { name: "Conecte esta casa" })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: /Configurações do aplicativo/ }));
+    expect(screen.getByRole("heading", { name: "Configurações de recuperação" })).toBeTruthy();
+    expect(screen.getByText("Atualizações do OurHome")).toBeTruthy();
+    expect(screen.queryByText(/Conteúdo privado/)).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Voltar para conexão" }));
+    expect(screen.getByRole("heading", { name: "Conecte esta casa" })).toBeTruthy();
+  });
+
+  it("opens and closes recovery settings from the initial offline screen", async () => {
+    status.mockResolvedValue(offline);
+    setup();
+    expect(await screen.findByRole("heading", { name: "Computador indisponível" })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: /Configurações do aplicativo/ }));
+    expect(screen.getByRole("heading", { name: "Configurações de recuperação" })).toBeTruthy();
+    expect(screen.queryByText(/Conteúdo privado/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar para conexão" }));
+    expect(screen.getByRole("heading", { name: "Computador indisponível" })).toBeTruthy();
+  });
+
+  it("opens and closes recovery settings from the revoked screen", async () => {
+    status.mockResolvedValue(revoked);
+    setup();
+    expect(await screen.findByRole("heading", { name: "Pareie este aparelho novamente" })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: /Configurações do aplicativo/ }));
+    expect(screen.getByRole("heading", { name: "Configurações de recuperação" })).toBeTruthy();
+    expect(screen.queryByText(/Conteúdo privado/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar para conexão" }));
+    expect(screen.getByRole("heading", { name: "Pareie este aparelho novamente" })).toBeTruthy();
+  });
+
+  it("starts QR pairing from recovery settings without mounting house data", async () => {
+    status.mockResolvedValue(offline);
+    setup();
+    await screen.findByRole("heading", { name: "Computador indisponível" });
+    await userEvent.click(screen.getByRole("button", { name: /Configurações do aplicativo/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Ler novo QR de conexão" }));
+    expect(screen.getByRole("heading", { name: "Conecte esta casa" })).toBeTruthy();
+    expect(screen.queryByText(/Conteúdo privado/)).toBeNull();
   });
 });
