@@ -143,17 +143,21 @@ if ($remoteTagLines.Count -eq 0) {
     Invoke-OurHomeCommand -FilePath 'git' -ArgumentList @('-C', $context.Root, 'push', 'origin', $context.Tag) -FailureMessage 'Unable to push the annotated release tag'
 }
 
-$releaseOutput = & gh release view $context.Tag --json isDraft,assets 2>&1
-$releaseViewExit = $LASTEXITCODE
 $release = $null
-if ($releaseViewExit -eq 0) {
+$releaseListOutput = & gh release list --limit 1000 --json tagName,isDraft 2>&1
+$releaseListExit = $LASTEXITCODE
+if ($releaseListExit -ne 0) { throw 'Unable to inspect existing GitHub releases.' }
+$releaseEntries = @()
+if (($releaseListOutput | Out-String).Trim()) { $releaseEntries = @(($releaseListOutput | Out-String) | ConvertFrom-Json) }
+$listedRelease = Select-OurHomeReleaseListEntry -Entries $releaseEntries -Tag $context.Tag
+if ($listedRelease) {
+    $releaseOutput = & gh release view $context.Tag --json isDraft,assets 2>&1
+    $releaseViewExit = $LASTEXITCODE
+    if ($releaseViewExit -ne 0) { throw 'GitHub release was listed but could not be inspected.' }
     $release = (($releaseOutput | Out-String) | ConvertFrom-Json)
     if (-not $release.isDraft) { throw 'Published GitHub releases are immutable; the existing release cannot be replaced.' }
     $unexpected = @($release.assets | Where-Object { $_.name -notin @('ourhome-universal.apk', 'android-update.json', 'SHA256SUMS.txt') })
     if ($unexpected.Count -gt 0) { throw 'The existing draft contains unexpected assets; inspect it manually before resuming.' }
-}
-elseif ($releaseViewExit -ne 1) {
-    throw 'Unable to inspect an existing GitHub release or draft.'
 }
 else {
     $createArguments = @('release', 'create', $context.Tag, '--verify-tag', '--draft', '--title', $title, '--notes-file', $notes)

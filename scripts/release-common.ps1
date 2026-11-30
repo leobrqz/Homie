@@ -90,6 +90,15 @@ function Assert-OurHomeLocalTagState {
     return $true
 }
 
+function Select-OurHomeReleaseListEntry {
+    param(
+        [Parameter(Mandatory = $true)]$Entries,
+        [Parameter(Mandatory = $true)][string]$Tag
+    )
+
+    return @($Entries | Where-Object { [string]$_.tagName -ceq $Tag } | Select-Object -First 1)
+}
+
 function Get-OurHomeReleaseContext {
     $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
     $packagePath = Join-Path $root 'package.json'

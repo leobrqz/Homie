@@ -49,5 +49,11 @@ Assert-Equal $annotatedTag 'tag' 'Annotated local tag is detected'
 Assert-Equal (Assert-OurHomeLocalTagState -ObjectType 'tag' -ResolvedCommit ('a' * 40) -ExpectedCommit ('a' * 40)) $true 'Annotated tag pointing to expected commit is accepted'
 Assert-Throws { Assert-OurHomeLocalTagState -ObjectType 'commit' -ResolvedCommit ('a' * 40) -ExpectedCommit ('a' * 40) } 'Lightweight tag is rejected'
 Assert-Throws { Assert-OurHomeLocalTagState -ObjectType 'tag' -ResolvedCommit ('a' * 40) -ExpectedCommit ('b' * 40) } 'Annotated tag on another commit is rejected'
+$releaseEntries = @(
+    [pscustomobject]@{ tagName = 'v0.1.0'; isDraft = $false },
+    [pscustomobject]@{ tagName = 'v0.1.1'; isDraft = $true }
+)
+Assert-Equal (Select-OurHomeReleaseListEntry -Entries $releaseEntries -Tag 'v0.1.1').tagName 'v0.1.1' 'Existing release is selected by exact tag'
+Assert-Equal (Select-OurHomeReleaseListEntry -Entries $releaseEntries -Tag 'v0.1.2').Count 0 'Absent release is represented by an empty selection'
 
 Write-Output "Release version tests passed: $checks checks."
