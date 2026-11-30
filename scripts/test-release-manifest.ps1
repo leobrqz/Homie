@@ -33,6 +33,8 @@ V2 Signer: certificate SHA-1 digest: 5a33d5f1a6209bd82d1dab677287e7312543dcf3
 Source Stamp Signer: certificate SHA-256 digest: $signerA
 "@
 $metadata = ConvertFrom-OurHomeApkInspection -BadgingText $badging -SignatureText $signature
+$debugSignature = $signature -replace 'CN=Release', 'CN=Android Debug'
+$debugMetadata = ConvertFrom-OurHomeApkInspection -BadgingText $badging -SignatureText $debugSignature
 $boundedMetadata = ConvertFrom-OurHomeApkInspection -BadgingText ($badging + "`nmaxSdkVersion:'37'") -SignatureText $signature
 $legacyMetadata = ConvertFrom-OurHomeApkInspection -BadgingText $badging -SignatureText "Signer #1 certificate SHA-256 digest: $signerA"
 Assert-Equal $metadata.PackageName 'com.ourhome.household' 'APK package parsing'
@@ -42,6 +44,7 @@ Assert-Equal $metadata.MaxSdk $null 'Absent maxSdk must be null'
 Assert-Equal ($metadata.Abis -join ',') 'arm64-v8a,armeabi-v7a,x86,x86_64' 'ABI extraction'
 Assert-Equal ($metadata.SignerSha256Digests -join ',') $signerB 'Only APK content signer fingerprints are retained'
 Assert-Equal $metadata.SignerSha256 $signerB 'Signer continuity baseline excludes the source stamp'
+Assert-Equal $debugMetadata.SignerSha256 $signerB 'Signer policy is based on certificate digest, not subject DN'
 Assert-Equal $boundedMetadata.MaxSdk 37 'APK maxSdk parsing'
 Assert-Equal ($legacyMetadata.SignerSha256Digests -join ',') $signerA 'Legacy Signer #n format remains supported'
 

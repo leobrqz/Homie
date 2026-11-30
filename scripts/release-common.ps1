@@ -142,8 +142,6 @@ function ConvertFrom-OurHomeApkInspection {
     if ($digestMatches.Count -eq 0) { throw 'APK signer SHA-256 certificate digest is missing.' }
     $digests = @($digestMatches | ForEach-Object { ($_.Groups[1].Value -replace ':', '').ToLowerInvariant() } | Sort-Object -Unique)
     if (@($digests | Where-Object { $_.Length -ne 64 }).Count -gt 0) { throw 'APK signer SHA-256 certificate digest has an invalid length.' }
-    if ($signatureText -match '(?i)CN=Android Debug') { throw 'A debug-signed APK cannot be published as a release.' }
-
     return [pscustomobject]@{
         PackageName = $match.Groups[1].Value
         VersionCode = [int]$match.Groups[2].Value

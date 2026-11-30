@@ -104,7 +104,7 @@ else {
     if (-not $baseline -or $baseline -notmatch '^[A-Fa-f0-9]{64}$') {
         throw 'For the first GitHub release, set OURHOME_ANDROID_SIGNER_SHA256 to the trusted release-certificate digest before publishing.'
     }
-    if ($baseline.ToLowerInvariant() -cne $metadata.SignerSha256) {
+    if ($metadata.SignerSha256Digests.Count -ne 1 -or $baseline.ToLowerInvariant() -cne $metadata.SignerSha256) {
         throw 'APK signer does not match OURHOME_ANDROID_SIGNER_SHA256.'
     }
 }
