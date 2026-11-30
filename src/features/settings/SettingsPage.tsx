@@ -30,6 +30,20 @@ const SUGGESTIONS: Partial<Record<CatalogKind, string[]>> = {
   unit: ["unidade", "kg", "g", "litro", "ml", "caixa"],
   payment_method: ["Pix", "Crédito", "Débito", "Dinheiro"],
 };
+const TIMEZONE_OPTIONS = [
+  { id: "America/Sao_Paulo", label: "Brasília e São Paulo" },
+  { id: "America/Manaus", label: "Manaus" },
+  { id: "America/Rio_Branco", label: "Rio Branco" },
+  { id: "America/Noronha", label: "Fernando de Noronha" },
+  { id: "America/Bahia", label: "Salvador e Bahia" },
+  { id: "America/Fortaleza", label: "Fortaleza" },
+  { id: "America/Recife", label: "Recife" },
+  { id: "America/Belem", label: "Belém" },
+  { id: "America/Porto_Velho", label: "Porto Velho" },
+  { id: "America/Boa_Vista", label: "Boa Vista" },
+  { id: "America/Cuiaba", label: "Cuiabá" },
+  { id: "America/Campo_Grande", label: "Campo Grande" },
+] as const;
 
 export function SettingsPage() {
   const [section, setSection] = useState<"household" | "members" | "fields" | "mobile" | "updates" | CatalogKind>("household");
@@ -62,10 +76,15 @@ function HouseholdPanel() {
   const { data } = useLocalContext();
   const queryClient = useQueryClient();
   const [name, setName] = useState(data?.context?.householdName ?? "");
-  const [timezone, setTimezone] = useState(data?.context?.timezone ?? "America/Sao_Paulo");
+  const [timezone, setTimezone] = useState<string | null>(null);
+  const configuredTimezone = data?.context?.timezone ?? "America/Sao_Paulo";
+  const selectedTimezone = timezone ?? configuredTimezone;
+  const timezoneOptions = TIMEZONE_OPTIONS.some((option) => option.id === selectedTimezone)
+    ? TIMEZONE_OPTIONS
+    : [...TIMEZONE_OPTIONS, { id: selectedTimezone, label: `Fuso configurado atualmente (${selectedTimezone})` }];
   const [saved, setSaved] = useState(false);
   const save = useMutation({
-    mutationFn: () => api<LocalContextResponse>("/api/household", { method: "PATCH", body: { name, timezone } }),
+    mutationFn: () => api<LocalContextResponse>("/api/household", { method: "PATCH", body: { name, timezone: selectedTimezone } }),
     onSuccess: async () => {
       setSaved(true);
       await queryClient.invalidateQueries({ queryKey: ["local-context"] });
@@ -77,9 +96,10 @@ function HouseholdPanel() {
       <div className="section-heading"><div><h2>Casa</h2><p>O fuso horário define como datas e horários são apresentados para todos os moradores.</p></div></div>
       <form className="household-form" onSubmit={(event) => { event.preventDefault(); setSaved(false); save.mutate(); }}>
         <Field label="Nome da casa"><Input value={name} onChange={(event) => setName(event.target.value)} required /></Field>
-        <Field label="Fuso horário" hint="Use um identificador IANA, como America/Sao_Paulo.">
-          <Input list="timezones" value={timezone} onChange={(event) => setTimezone(event.target.value)} required />
-          <datalist id="timezones">{["America/Sao_Paulo", "America/Manaus", "America/Rio_Branco", "America/Noronha", "America/Bahia", "America/Fortaleza", "America/Recife", "America/Belem", "America/Porto_Velho", "America/Boa_Vista", "America/Cuiaba", "America/Campo_Grande"].map((zone) => <option key={zone} value={zone} />)}</datalist>
+        <Field label="Fuso horário" hint="Escolha a cidade ou região que representa o horário da casa.">
+          <Select value={selectedTimezone} onChange={(event) => setTimezone(event.target.value)} required>
+            {timezoneOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </Select>
         </Field>
         {save.error && <p className="form-error" role="alert">{(save.error as Error).message}</p>}
         {saved && <p className="success-note"><Check size={15} />Preferências da casa atualizadas.</p>}

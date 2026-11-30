@@ -134,7 +134,7 @@ describe("task routes", () => {
     ).toBe(0);
   });
 
-  it("requires explicit completion and cancellation actions for terminal states", async () => {
+  it("requires explicit terminal actions and accepts an optional cancellation reason", async () => {
     const created = await app.inject({
       method: "POST",
       url: "/api/tasks",
@@ -160,18 +160,34 @@ describe("task routes", () => {
       url: `/api/tasks/${id}/cancel`,
       payload: {},
     });
-    expect(cancelWithoutReason.statusCode).toBe(400);
+    expect(cancelWithoutReason.statusCode).toBe(200);
     expect(
       (
         db.prepare("SELECT status FROM tasks WHERE id=?").get(id) as {
           status: string;
         }
       ).status,
-    ).toBe("todo");
+    ).toBe("cancelled");
+    expect(
+      (
+        db.prepare("SELECT reason FROM household_audit WHERE target_kind='task' AND target_id=? AND action='cancelled'").get(id) as { reason: string | null }
+      ).reason,
+    ).toBeNull();
+
+    const blankReasonTask = await app.inject({ method: "POST", url: "/api/tasks", payload: { title: "Motivo vazio" } });
+    const blankReasonId = blankReasonTask.json().id as string;
+    const blankReasonCancelled = await app.inject({ method: "POST", url: `/api/tasks/${blankReasonId}/cancel`, payload: { reason: "   " } });
+    expect(blankReasonCancelled.statusCode).toBe(200);
+    expect(
+      (db.prepare("SELECT reason FROM household_audit WHERE target_kind='task' AND target_id=? AND action='cancelled'").get(blankReasonId) as { reason: string | null }).reason,
+    ).toBeNull();
+
+    const reasonTask = await app.inject({ method: "POST", url: "/api/tasks", payload: { title: "Motivo informado" } });
+    const reasonId = reasonTask.json().id as string;
     const cancelled = await app.inject({
       method: "POST",
-      url: `/api/tasks/${id}/cancel`,
-      payload: { reason: "Não será mais necessário" },
+      url: `/api/tasks/${reasonId}/cancel`,
+      payload: { reason: "  Não será mais necessário  " },
     });
     expect(cancelled.statusCode).toBe(200);
     expect(
@@ -180,7 +196,7 @@ describe("task routes", () => {
           .prepare(
             "SELECT reason FROM household_audit WHERE target_kind='task' AND target_id=? AND action='cancelled'",
           )
-          .get(id) as { reason: string }
+          .get(reasonId) as { reason: string }
       ).reason,
     ).toBe("Não será mais necessário");
   });

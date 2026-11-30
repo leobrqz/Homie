@@ -10,6 +10,7 @@ import { formatDate } from "../../lib/format";
 import { useCatalog, useMembers, useLocalContext } from "../local-context/hooks";
 import { tasksKey, useTasks } from "./hooks";
 import type { ActivityDto, RoutineDto, TaskDto } from "../../../shared/tasks";
+import { TaskCancelForm } from "./TaskCancelForm";
 import "./tasks.css";
 
 type Tab = "tarefas" | "rotinas" | "atividades";
@@ -32,7 +33,6 @@ export function TasksPage() {
   );
   const [completingTask, setCompletingTask] = useState<TaskDto | null>(null);
   const [cancellingTask, setCancellingTask] = useState<TaskDto | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
   const [completionMemberId, setCompletionMemberId] = useState("");
   const [completionDate, setCompletionDate] = useState(today());
   const [notice, setNotice] = useState("");
@@ -149,7 +149,6 @@ export function TasksPage() {
     onSuccess: async () => {
       setCompletingTask(null);
       setCancellingTask(null);
-      setCancelReason("");
       await refresh();
     },
   });
@@ -595,40 +594,16 @@ export function TasksPage() {
         </form>
       )}
       {cancellingTask && (
-        <form
-          className="pantry-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            changeTask.mutate({
-              id: cancellingTask.id,
-              action: "cancel",
-              body: { reason: cancelReason.trim() },
-            });
-          }}
-        >
-          <h2>Cancelar tarefa</h2>
-          <p className="muted">{cancellingTask.title}</p>
-          <Field label="Motivo do cancelamento">
-            <Textarea
-              required
-              minLength={1}
-              maxLength={500}
-              value={cancelReason}
-              onChange={(event) => setCancelReason(event.target.value)}
-            />
-          </Field>
-          <div className="form-actions">
-            <Button type="submit" busy={changeTask.isPending}>
-              Confirmar cancelamento
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setCancellingTask(null)}
-            >
-              Voltar
-            </Button>
-          </div>
-        </form>
+        <TaskCancelForm
+          title={cancellingTask.title}
+          busy={changeTask.isPending}
+          onConfirm={(reason) => changeTask.mutate({
+            id: cancellingTask.id,
+            action: "cancel",
+            body: reason ? { reason } : {},
+          })}
+          onBack={() => setCancellingTask(null)}
+        />
       )}
       {tab === "tarefas" && (
         <div className="task-list">
@@ -646,7 +621,6 @@ export function TasksPage() {
                   changeTask.mutate({ id: task.id, action: "reopen" })
                 }
                 onCancel={() => {
-                  setCancelReason("");
                   setCancellingTask(task);
                 }}
                 onEdit={() => {

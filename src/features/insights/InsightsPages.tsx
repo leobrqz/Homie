@@ -37,6 +37,7 @@ import { useCatalog, useMembers } from "../local-context/hooks";
 import { usePantry } from "../pantry/hooks";
 import { Button } from "../../components/ui/Button";
 import { Field, Input, Select } from "../../components/ui/Field";
+import { HistoryReason } from "./HistoryReason";
 import {
   historyStatusFilterLabels,
   historyStatusLabel,
@@ -888,7 +889,16 @@ export function HistoryPage() {
                 {groupRows.map((row) => (
                   <tr key={`${row.type}:${row.id}`}>
                     {columns.map((col) => (
-                      <td key={col}>{cell(row, col, look.fields)}</td>
+                      <td key={col}>
+                        {col === "title" ? (
+                          <>
+                            {cell(row, col, look.fields)}
+                            <HistoryReason reason={row.reason} />
+                          </>
+                        ) : (
+                          cell(row, col, look.fields)
+                        )}
+                      </td>
                     ))}
                     <td>
                       <Link

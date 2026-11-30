@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HouseholdContext } from "../shared/core";
+import { LocalAppLayout } from "./App";
+
+vi.mock("./features/local-context/hooks", () => ({
+  useLocalContext: () => ({
+    data: {
+      setupRequired: false,
+      context: {
+        householdId: "house-1",
+        householdName: "Casa teste",
+        timezone: "America/Sao_Paulo",
+        memberId: "member-1",
+        memberName: "Ana",
+      },
+    },
+    isLoading: false,
+  }),
+  useMembers: () => ({ data: [] }),
+}));
+
+const context: HouseholdContext = {
+  householdId: "house-1",
+  householdName: "Casa teste",
+  timezone: "America/Sao_Paulo",
+  memberId: "member-1",
+  memberName: "Ana",
+};
+
+let mobileViewport = false;
+
+function setup() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<LocalAppLayout context={context} />}>
+            <Route path="/" element={<div>Conteúdo da página</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("LocalAppLayout navigation rail", () => {
+  beforeEach(() => {
+    mobileViewport = false;
+    vi.stubGlobal("matchMedia", vi.fn().mockImplementation(() => ({
+      matches: mobileViewport,
+      media: "(max-width: 650px)",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("collapses the desktop rail with a labeled control while keeping nav names accessible", async () => {
+    const user = userEvent.setup();
+    setup();
+
+    const sidebar = document.querySelector(".sidebar");
+    expect(sidebar?.classList.contains("sidebar-collapsed")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Recolher menu lateral" }));
+    expect(sidebar?.classList.contains("sidebar-collapsed")).toBe(true);
+    expect(screen.getByRole("button", { name: "Expandir menu lateral" }).getAttribute("aria-expanded")).toBe("false");
+    const overviewLink = screen.getByRole("link", { name: "Visão geral" });
+    expect(overviewLink).toBeTruthy();
+    await user.hover(overviewLink);
+    const visualTooltip = await waitFor(() => {
+      const tooltip = document.querySelector(".sidebar-tooltip");
+      expect(tooltip?.textContent).toBe("Visão geral");
+      return tooltip;
+    });
+    expect(visualTooltip?.getAttribute("aria-hidden")).toBe("true");
+    expect(overviewLink.getAttribute("aria-describedby")).toBeNull();
+    await user.unhover(overviewLink);
+    expect(document.querySelector(".sidebar-tooltip")).toBeNull();
+
+    fireEvent.focus(overviewLink);
+    expect((await waitFor(() => document.querySelector(".sidebar-tooltip")))?.textContent).toBe("Visão geral");
+    fireEvent.blur(overviewLink);
+    expect(document.querySelector(".sidebar-tooltip")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Expandir menu lateral" }));
+    expect(sidebar?.classList.contains("sidebar-collapsed")).toBe(false);
+    expect(screen.getByRole("button", { name: "Recolher menu lateral" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps the mobile drawer navigation and close-on-navigation behavior", async () => {
+    mobileViewport = true;
+    const user = userEvent.setup();
+    setup();
+
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    const sidebar = document.querySelector(".sidebar");
+    expect(sidebar?.classList.contains("sidebar-open")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Recolher menu lateral" })).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Visão geral" }));
+    expect(sidebar?.classList.contains("sidebar-open")).toBe(false);
+  });
+});

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../core/db.js";
 import type { RouteContext } from "../core/context.js";
 import { registerInsightRoutes } from "./routes.js";
+import { registerTaskRoutes } from "../tasks/routes.js";
 
 describe("insight report dates and allocation", () => {
   const db = openDatabase(":memory:");
@@ -16,11 +17,111 @@ describe("insight report dates and allocation", () => {
     }),
   };
   registerInsightRoutes(app, context);
+  registerTaskRoutes(app, context);
 
   afterEach(() => {
     db.exec(
-      "DELETE FROM household_audit; DELETE FROM custom_field_values; DELETE FROM custom_fields; DELETE FROM task_activities; DELETE FROM pantry_shortages; DELETE FROM pantry_movements; DELETE FROM finance_payments; DELETE FROM finance_invoice_lines; DELETE FROM finance_charges; DELETE FROM pantry_purchase_lines; DELETE FROM pantry_purchases; DELETE FROM pantry_items; DELETE FROM catalog_entries; DELETE FROM members; DELETE FROM households;",
+      "DELETE FROM household_audit; DELETE FROM custom_field_values; DELETE FROM custom_fields; DELETE FROM task_activities; DELETE FROM tasks; DELETE FROM task_routines; DELETE FROM pantry_shortages; DELETE FROM pantry_movements; DELETE FROM finance_payments; DELETE FROM finance_invoice_lines; DELETE FROM finance_charges; DELETE FROM pantry_purchase_lines; DELETE FROM pantry_purchases; DELETE FROM pantry_items; DELETE FROM catalog_entries; DELETE FROM members; DELETE FROM households;",
     );
+  });
+
+  it("exposes nullable audit reasons in history", async () => {
+    db.prepare(
+      "INSERT INTO households(id,name,timezone,created_at) VALUES('h','Casa','America/Sao_Paulo','2026-01-01T00:00:00.000Z')",
+    ).run();
+    db.prepare(
+      "INSERT INTO members(id,household_id,name,created_at) VALUES('m','h','Ana','2026-01-01T00:00:00.000Z')",
+    ).run();
+    const insertAudit = db.prepare(
+      "INSERT INTO household_audit(id,household_id,target_kind,target_id,action,member_id,occurred_at,reason) VALUES(?,?,?,?,?,?,?,?)",
+    );
+    insertAudit.run(
+      "audit-with-reason",
+      "h",
+      "task",
+      "task-a",
+      "task_cancelled",
+      "m",
+      "2026-01-02T12:00:00.000Z",
+      "Tarefa duplicada",
+    );
+    insertAudit.run(
+      "audit-without-reason",
+      "h",
+      "task",
+      "task-b",
+      "task_cancelled",
+      "m",
+      "2026-01-03T12:00:00.000Z",
+      null,
+    );
+
+    const response = await app.inject({ method: "GET", url: "/api/history" });
+    const rows = response.json().rows as Array<{
+      id: string;
+      reason: string | null;
+    }>;
+
+    expect(response.statusCode).toBe(200);
+    expect(rows.find((row) => row.id === "audit-with-reason")?.reason).toBe(
+      "Tarefa duplicada",
+    );
+    expect(rows.find((row) => row.id === "audit-without-reason")?.reason).toBe(
+      null,
+    );
+  });
+
+  it("shows reasonless task cancellation and excludes another household's audit", async () => {
+    const createdAt = "2026-01-01T00:00:00.000Z";
+    const insertHousehold = db.prepare(
+      "INSERT INTO households(id,name,timezone,created_at) VALUES(?,?,?,?)",
+    );
+    insertHousehold.run("h", "Casa", "America/Sao_Paulo", createdAt);
+    insertHousehold.run("other-home", "Outra casa", "UTC", createdAt);
+    const insertMember = db.prepare(
+      "INSERT INTO members(id,household_id,name,created_at) VALUES(?,?,?,?)",
+    );
+    insertMember.run("m", "h", "Ana", createdAt);
+    insertMember.run("other-member", "other-home", "Bia", createdAt);
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/tasks",
+      payload: { title: "Chamar técnico" },
+    });
+    expect(created.statusCode).toBe(201);
+    const taskId = created.json().id as string;
+    const cancelled = await app.inject({
+      method: "POST",
+      url: `/api/tasks/${taskId}/cancel`,
+      payload: {},
+    });
+    expect(cancelled.statusCode).toBe(200);
+
+    db.prepare(
+      "INSERT INTO household_audit(id,household_id,target_kind,target_id,action,member_id,occurred_at,reason) VALUES(?,?,?,?,?,?,?,?)",
+    ).run(
+      "foreign-audit",
+      "other-home",
+      "task",
+      "foreign-task",
+      "cancelled",
+      "other-member",
+      createdAt,
+      "Conteúdo privado",
+    );
+
+    const response = await app.inject({ method: "GET", url: "/api/history" });
+    const rows = response.json().rows as Array<{
+      source: { id: string };
+      reason: string | null;
+    }>;
+    const cancellation = rows.find((row) => row.source.id === taskId);
+
+    expect(response.statusCode).toBe(200);
+    expect(cancellation).toMatchObject({ reason: null });
+    expect(rows.some((row) => row.source.id === "foreign-task")).toBe(false);
+    expect(JSON.stringify(rows)).not.toContain("Conteúdo privado");
   });
 
   it("uses occurrence date for spending and paid date for cash, excluding invoice purchases", async () => {

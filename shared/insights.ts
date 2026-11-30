@@ -62,6 +62,7 @@ export interface HistoryRow {
   id: string;
   type: HistoryType;
   title: string;
+  reason: string | null;
   occurredOn: string | null;
   paidOn: string | null;
   createdAt: string;

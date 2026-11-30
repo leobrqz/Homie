@@ -12,6 +12,10 @@ export const taskInputSchema = z.object({
   status: taskStatusSchema.optional(),
   alertDays: z.number().int().min(0).max(365).default(0),
 });
+export const taskCancelInputSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+}).default({});
+export type TaskCancelInput = z.infer<typeof taskCancelInputSchema>;
 export const routineInputSchema = z.object({
   title: z.string().trim().min(1).max(180),
   description: z.string().trim().max(4000).nullable().optional(),

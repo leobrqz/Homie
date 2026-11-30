@@ -125,6 +125,7 @@ interface AuditDbRow {
   occurred_at: string;
   member_id: string;
   target_id: string;
+  reason: string | null;
 }
 interface SavedViewDbRow {
   id: string;
@@ -422,7 +423,9 @@ function historyRows(
       | "payerMemberId"
       | "payerName"
       | "fieldScope"
+      | "reason"
     > & {
+      reason?: string | null;
       itemId?: string | null;
       quantity?: string | null;
       unitId?: string | null;
@@ -436,6 +439,7 @@ function historyRows(
   ) =>
     rows.push({
       ...x,
+      reason: x.reason ?? null,
       itemId: x.itemId ?? null,
       quantity: x.quantity ?? null,
       unitId: x.unitId ?? null,
@@ -786,6 +790,7 @@ function historyRows(
         id: x.id,
         type: "audit",
         title: `${x.target_kind}: ${x.action}`,
+        reason: x.reason,
         occurredOn: civil(x.occurred_at, timezone),
         createdAt: x.occurred_at,
         createdByMemberId: x.member_id,

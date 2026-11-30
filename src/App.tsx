@@ -1,9 +1,12 @@
 ﻿import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, Route, Routes, useLocation } from "react-router";
+import { createPortal } from "react-dom";
 import {
   ArrowRight,
   CalendarDays,
   ChartNoAxesCombined,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   ClipboardList,
   History,
@@ -160,6 +163,7 @@ export function LocalAppLayout({
   context: HouseholdContext;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const queryClient = useQueryClient();
   const { data: members = [] } = useMembers();
   const [activeMemberId, setActiveMember] = useState(
@@ -208,11 +212,20 @@ export function LocalAppLayout({
   return (
     <div className="app-shell">
       <aside
-        className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}
+        className={`sidebar ${mobileOpen ? "sidebar-open" : ""} ${sidebarCollapsed && !isMobile ? "sidebar-collapsed" : ""}`}
         inert={isMobile && !mobileOpen}
       >
         <div className="side-top">
           <Brand />
+          {!isMobile && <button
+            className="icon-button desktop-sidebar-toggle"
+            aria-label={sidebarCollapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="primary-navigation"
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+          >
+            {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+          </button>}
           <button
             className="icon-button mobile-close"
             aria-label="Fechar menu"
@@ -232,16 +245,16 @@ export function LocalAppLayout({
           className="nav-list"
           aria-label="Navegação principal"
         >
-          <Link
-            ref={firstNavRef}
-            aria-current={location.pathname === "/" ? "page" : undefined}
-            onClick={() => setMobileOpen(false)}
-            className={`nav-item ${location.pathname === "/" ? "active" : ""}`}
+          <NavLink
+            linkRef={firstNavRef}
             to="/"
+            pathname={location.pathname}
+            exact
+            onClick={() => setMobileOpen(false)}
+            icon={<Home size={17} />}
           >
-            <Home size={17} />
             Visão geral
-          </Link>
+          </NavLink>
           <NavLink
             to="/estoque"
             pathname={location.pathname}
@@ -306,17 +319,15 @@ export function LocalAppLayout({
           >
             Relatórios
           </NavLink>
-          <Link
-            aria-current={
-              location.pathname === "/configuracoes" ? "page" : undefined
-            }
-            onClick={() => setMobileOpen(false)}
-            className={`nav-item ${location.pathname === "/configuracoes" ? "active" : ""}`}
+          <NavLink
             to="/configuracoes"
+            pathname={location.pathname}
+            exact
+            onClick={() => setMobileOpen(false)}
+            icon={<Settings2 size={17} />}
           >
-            <Settings2 size={17} />
             Configurações
-          </Link>
+          </NavLink>
         </nav>
         <div className="sidebar-bottom">
           <div className="profile-line">
@@ -383,29 +394,79 @@ export function LocalAppLayout({
 }
 
 function NavLink({
+  linkRef,
   to,
   pathname,
   onClick,
   icon,
+  exact = false,
   children,
 }: {
+  linkRef?: React.Ref<HTMLAnchorElement>;
   to: string;
   pathname: string;
   onClick: () => void;
   icon: React.ReactNode;
+  exact?: boolean;
   children: React.ReactNode;
 }) {
-  const active = pathname.startsWith(to);
+  const active = exact ? pathname === to : pathname.startsWith(to);
+  const [tooltipPosition, setTooltipPosition] = useState<{ top: number; left: number } | null>(null);
+  const hovered = useRef(false);
+  const focused = useRef(false);
+  const label = typeof children === "string" ? children : "Navegação";
+
+  const showTooltip = (element: HTMLAnchorElement) => {
+    if (!element.closest(".sidebar")?.classList.contains("sidebar-collapsed")) return;
+    const rect = element.getBoundingClientRect();
+    setTooltipPosition({
+      top: Math.max(16, Math.min(rect.top + rect.height / 2, window.innerHeight - 16)),
+      left: Math.min(rect.right + 8, Math.max(8, window.innerWidth - 180)),
+    });
+  };
+  const hideTooltipIfInactive = () => {
+    if (!hovered.current && !focused.current) setTooltipPosition(null);
+  };
+
   return (
-    <Link
-      aria-current={active ? "page" : undefined}
-      onClick={onClick}
-      className={`nav-item ${active ? "active" : ""}`}
-      to={to}
-    >
-      {icon}
-      {children}
-    </Link>
+    <>
+      <Link
+        ref={linkRef}
+        aria-current={active ? "page" : undefined}
+        onClick={onClick}
+        onPointerEnter={(event) => {
+          hovered.current = true;
+          showTooltip(event.currentTarget);
+        }}
+        onPointerLeave={() => {
+          hovered.current = false;
+          hideTooltipIfInactive();
+        }}
+        onFocus={(event) => {
+          focused.current = true;
+          showTooltip(event.currentTarget);
+        }}
+        onBlur={() => {
+          focused.current = false;
+          hideTooltipIfInactive();
+        }}
+        className={`nav-item ${active ? "active" : ""}`}
+        to={to}
+      >
+        {icon}
+        <span className="nav-label">{children}</span>
+      </Link>
+      {tooltipPosition && createPortal(
+        <span
+          aria-hidden="true"
+          className="sidebar-tooltip"
+          style={{ top: tooltipPosition.top, left: tooltipPosition.left }}
+        >
+          {label}
+        </span>,
+        document.body,
+      )}
+    </>
   );
 }
 

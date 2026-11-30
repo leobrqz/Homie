@@ -9,6 +9,7 @@ import {
 } from "../../shared/dates.js";
 import {
   activityInputSchema,
+  taskCancelInputSchema,
   routineInputSchema,
   taskInputSchema,
 } from "../../shared/tasks.js";
@@ -413,10 +414,7 @@ export function registerTaskRoutes(
   app.post("/api/tasks/:id/cancel", async (request) => {
     const s = context.requireActor(request),
       id = (request.params as { id: string }).id,
-      reason = parse(
-        z.object({ reason: z.string().trim().min(1).max(500) }),
-        request.body,
-      );
+      reason = parse(taskCancelInputSchema, request.body);
     return context.db.transaction(() => {
       const task = ownedTask(context, s.householdId, id);
       if (task.status === "done")
@@ -434,7 +432,7 @@ export function registerTaskRoutes(
         targetId: id,
         action: "cancelled",
         memberId: s.memberId,
-        reason: reason.reason,
+        reason: reason.reason || undefined,
       });
       return { id, status: "cancelled" };
     }).immediate();

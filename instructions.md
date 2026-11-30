@@ -147,10 +147,10 @@ Quando um item da despensa tem movimentos registrados, mantenha sua unidade e co
 
 ### Tarefas e atividades
 
-- `GET /api/tasks`: tarefas, rotinas e atividades. Essa rota materializa ocorrências de rotina para a data atual antes de responder. `POST /api/tasks`, `PATCH /api/tasks/:id`: cria/edita tarefa. `POST /api/tasks/:id/complete`, `/reopen` ou `/cancel`: conclui, reabre ou cancela; cancelamento requer motivo.
+- `GET /api/tasks`: tarefas, rotinas e atividades. Essa rota materializa ocorrências de rotina para a data atual antes de responder. `POST /api/tasks`, `PATCH /api/tasks/:id`: cria/edita tarefa. `POST /api/tasks/:id/complete`, `/reopen` ou `/cancel`: conclui, reabre ou cancela. O cancelamento aceita corpo `{}` ou `{ reason }`; o motivo é opcional, aparado nas extremidades e limitado a 500 caracteres. Texto vazio após aparar é tratado como ausente e o histórico registra `reason: null`.
 - `POST /api/tasks/routines`, `PATCH /api/tasks/routines/:id`: cria/edita rotina. `POST /api/tasks/activities`, `PATCH /api/tasks/activities/:id`: cria/edita atividade avulsa.
 
-Estados são `todo`, `doing`, `done` e `cancelled`; prioridade `low`, `normal` ou `high`. Datas civis usam `YYYY-MM-DD`. Para concluir, confira a forma do corpo da rota em `server/tasks/routes.ts` antes de enviar, pois conclusão também registra executor/data.
+Estados são `todo`, `doing`, `done` e `cancelled`; prioridade `low`, `normal` ou `high`. Datas civis usam `YYYY-MM-DD`. Para concluir, confira a forma do corpo da rota em `server/tasks/routes.ts` antes de enviar, pois conclusão também registra executor/data. Para cancelar sem motivo, envie `{}`; se houver um motivo, envie `{ reason: '...' }`. A validação fica em `shared/tasks.ts`, e o histórico preserva o motivo informado. Releia `/api/tasks` e consulte o histórico para confirmar estado, autoria e motivo opcional antes de informar conclusão.
 
 ### Finanças, cobranças, pagamentos e faturas
 
@@ -204,7 +204,7 @@ Valores monetários são inteiros em centavos, não números decimais em reais. 
 
 - Campos: `GET /api/fields`; `POST /api/fields`; `PATCH /api/fields/:id`; `POST /api/fields/:id/options`; `PATCH /api/fields/:id/options/:optionId`; `GET|PATCH /api/fields/values/:scope/:recordId`. Escopos são `item`, `purchase`, `task`, `charge`; tipos `text`, `number`, `date`, `select`, `boolean`. O PATCH de valores recebe valores indexados pelos IDs dos campos. Confirme esquema e opções ativas em `shared/fields.ts`.
 - Comprovantes: `GET|POST /api/receipts/:scope/:recordId`, `GET /api/receipts/:scope/:recordId/:id/download`, `DELETE /api/receipts/:scope/:recordId/:id`. Escopos suportados: `purchase` e `payment`. POST é multipart com um arquivo PDF, JPEG, PNG ou WebP válido de até 10 MiB; não envie JSON. DELETE remove logicamente.
-- Histórico: `GET /api/history`, `GET /api/history/export` (CSV). Relatórios: `GET /api/reports`, `/api/reports/export` (CSV). Visões salvas: `GET /api/views` (opcional `scope=history|report`), `POST /api/views`, `PATCH /api/views/:id`, `DELETE /api/views/:id`. Use query schemas e estruturas de visão em `shared/insights.ts`; serialização inválida em filtros/config não deve ser improvisada.
+- Histórico: `GET /api/history`, `GET /api/history/export` (CSV). A linha compartilhada inclui `reason: string | null`; eventos de auditoria expõem o motivo persistido e a interface o apresenta junto ao registro quando houver texto. Ausência de motivo permanece `null` e não gera texto substituto. Relatórios: `GET /api/reports`, `/api/reports/export` (CSV). Visões salvas: `GET /api/views` (opcional `scope=history|report`), `POST /api/views`, `PATCH /api/views/:id`, `DELETE /api/views/:id`. Use query schemas e estruturas de visão em `shared/insights.ts`; serialização inválida em filtros/config não deve ser improvisada.
 
 ## Convenções e segurança dos dados
 
