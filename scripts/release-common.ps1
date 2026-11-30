@@ -199,6 +199,8 @@ function ConvertFrom-OurHomeApkInspection {
         [Parameter(Mandatory = $true)][string]$SignatureText
     )
 
+    $badgingText = $BadgingText.Replace("`r`n", "`n").Replace("`r", "`n")
+    $signatureText = $SignatureText.Replace("`r`n", "`n").Replace("`r", "`n")
     $match = [regex]::Match($badgingText, "(?m)^package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'")
     if (-not $match.Success) { throw 'APK package/version metadata is missing or invalid.' }
     $minSdkMatch = [regex]::Match($badgingText, "(?m)^sdkVersion:'(\d+)'$")
