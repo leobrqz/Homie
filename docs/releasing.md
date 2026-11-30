@@ -25,7 +25,7 @@ Execute a partir da raiz do repositório com PowerShell 5.1 ou mais recente, Nod
 powershell -NoProfile -File scripts/build-release.ps1 -ValidateOnly
 powershell -NoProfile -File scripts/build-release.ps1
 powershell -NoProfile -File scripts/publish-release.ps1
-powershell -NoProfile -File scripts/publish-release.ps1 -ValidateOnly -Version '0.1.2' -NotesFile 'C:\release-notes\ourhome.md'
+powershell -NoProfile -File scripts/publish-release.ps1 -ValidateOnly -Version '0.1.3' -NotesFile 'C:\release-notes\ourhome.md'
 powershell -NoProfile -File scripts/test-release-versioning.ps1
 ```
 
@@ -34,7 +34,7 @@ A compilação de release instala as dependências travadas, executa lint e test
 O publicador começa com uma pré-validação local, somente leitura. Ele valida o APK e o checksum e mostra a versão e a tag previstas. `-ValidateOnly` aceita versão e notas para conferir o pacote sem consultar Git ou GitHub. `-WhatIf` simula uma compilação ou publicação solicitada. Para criar ou retomar um rascunho no GitHub, enviar os dois artefatos, baixá-los e conferi-los antes de publicar, informe explicitamente versão e notas:
 
 ```powershell
-powershell -NoProfile -File scripts/publish-release.ps1 -Publish -Version '0.1.2' -NotesFile 'C:\release-notes\ourhome.md'
+powershell -NoProfile -File scripts/publish-release.ps1 -Publish -Version '0.1.3' -NotesFile 'C:\release-notes\ourhome.md'
 ```
 
 O arquivo de notas deve conter texto e ficar fora do repositório. O publicador exige uma árvore `main` limpa e sincronizada com `origin/main`, valida a autenticação do GitHub, cria uma tag anotada e envia somente essa tag. Releases publicadas e tags apontando para outro commit são imutáveis. Um rascunho validado pode ser retomado após falha no envio; artefatos divergentes ou inesperados interrompem a publicação para inspeção.
