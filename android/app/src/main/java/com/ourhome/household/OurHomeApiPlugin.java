@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -14,6 +15,7 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.net.URL;
+import java.net.DatagramSocket;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.MessageDigest;
@@ -42,6 +44,62 @@ public class OurHomeApiPlugin extends Plugin {
     private static final String KEY_ALIAS = "ourhome.mobile.connection.v1";
     private static final String PREFERENCE_FILE = "ourhome_secure";
     private static final String CONNECTION_KEY = "encrypted_connection";
+    private volatile DatagramSocket discoverySocket;
+    private volatile boolean discoveryRunning;
+    private volatile boolean discoveryCancelled;
+
+    @PluginMethod
+    public synchronized void discoverComputers(PluginCall call) {
+        if (discoveryRunning) {
+            call.reject("A busca por computadores já está em andamento.", "discovery_busy");
+            return;
+        }
+        discoveryRunning = true;
+        discoveryCancelled = false;
+        new Thread(() -> {
+            DatagramSocket socket = null;
+            try {
+                socket = new DatagramSocket();
+                socket.setBroadcast(true);
+                synchronized (OurHomeApiPlugin.this) {
+                    discoverySocket = socket;
+                }
+                if (discoveryCancelled) socket.close();
+                java.util.List<MobileDiscoveryClient.Host> hosts = MobileDiscoveryClient.discover(socket);
+                JSArray result = new JSArray();
+                for (MobileDiscoveryClient.Host host : hosts) {
+                    result.put(new JSObject()
+                            .put("address", host.address)
+                            .put("port", host.port)
+                            .put("name", host.name));
+                }
+                JSObject response = new JSObject();
+                response.put("hosts", result);
+                call.resolve(response);
+            } catch (Exception error) {
+                if (socket != null && socket.isClosed()) {
+                    JSObject response = new JSObject();
+                    response.put("hosts", new JSArray());
+                    call.resolve(response);
+                }
+                else call.reject("Não foi possível buscar computadores nesta rede.", "discovery_failed", error);
+            } finally {
+                if (socket != null) socket.close();
+                synchronized (OurHomeApiPlugin.this) {
+                    if (discoverySocket == socket) discoverySocket = null;
+                    discoveryRunning = false;
+                }
+            }
+        }, "OurHome-Discovery").start();
+    }
+
+    @PluginMethod
+    public synchronized void cancelDiscovery(PluginCall call) {
+        discoveryCancelled = true;
+        DatagramSocket socket = discoverySocket;
+        if (socket != null) socket.close();
+        call.resolve();
+    }
 
     @PluginMethod
     public void pair(PluginCall call) {

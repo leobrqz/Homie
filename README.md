@@ -55,8 +55,8 @@ Download the latest [OurHome Android APK from GitHub Releases](https://github.co
 Pair your phone with the household from the web app.
 
 1. Keep the computer and its OurHome server running. They must have a private network route through local Wi-Fi/Ethernet or Tailscale.
-2. On the computer, open **Configurações → Acesso pelo celular**, select the computer's private address and activate access.
-3. Generate a pairing QR and scan it from the Android app. The QR is single-use and expires after two minutes.
+2. On the computer, open **Configurações > Acesso pelo celular**, select the computer's private address and activate access. On the same RFC1918 local network, the Android app can discover the active listener over UDP broadcast (port `3033`). Discovery only shows the computer hostname and IPv4 address; it does not pair or connect automatically.
+3. Select the computer and scan its pairing QR from the Android app. The QR is single-use and expires after two minutes. Discovery does not cross Tailscale; when connecting across networks, use the Tailscale address in the QR.
 
 The Android app reads and saves household data over a live connection to the computer.
 

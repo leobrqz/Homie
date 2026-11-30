@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BarcodeFormat, BarcodeScanner } from "@capacitor-mlkit/barcode-scanning";
-import { ArrowLeft, ArrowRight, House, ScanLine, Settings2, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, House, Radar, RefreshCw, ScanLine, Settings2, WifiOff } from "lucide-react";
 import {
+  cancelMobileDiscovery,
+  discoverMobileComputers,
+  isNativeApp,
   mobileConnectionStatus,
   pairMobileDevice,
   type MobileConnectionState,
+  type MobileDiscoveryCandidate,
   type MobilePairingPayload,
 } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
@@ -132,6 +136,36 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
   const [deviceLabel, setDeviceLabel] = useState("Meu celular");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [candidates, setCandidates] = useState<MobileDiscoveryCandidate[]>([]);
+  const [discoveryLoading, setDiscoveryLoading] = useState(false);
+  const [discoveryError, setDiscoveryError] = useState("");
+  const [discoveryAvailable, setDiscoveryAvailable] = useState(false);
+  const mounted = useRef(true);
+  const discoveryPending = useRef(false);
+  const searchComputers = useCallback(async () => {
+    if (!isNativeApp() || discoveryPending.current) return;
+    discoveryPending.current = true;
+    setDiscoveryAvailable(true);
+    setDiscoveryLoading(true);
+    setDiscoveryError("");
+    try {
+      const result = await discoverMobileComputers();
+      if (mounted.current) setCandidates(result);
+    } catch {
+      if (mounted.current) setDiscoveryError("Não foi possível buscar computadores nesta rede. Confira se o celular e o computador estão na mesma rede Wi-Fi ou Ethernet.");
+    } finally {
+      discoveryPending.current = false;
+      if (mounted.current) setDiscoveryLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    if (isNativeApp()) void searchComputers();
+    return () => {
+      mounted.current = false;
+      if (discoveryPending.current) void cancelMobileDiscovery().catch(() => undefined);
+    };
+  }, [searchComputers]);
   const scan = async () => {
     setError("");
     try {
@@ -165,7 +199,36 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
         <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
         <span className="mobile-pair-eyebrow">Conexão com o computador</span>
         <h1 id="mobile-pair-title">Conecte esta casa</h1>
-        <p className="muted">No computador, abra Configurações → Acesso pelo celular e mostre o QR de pareamento. O computador precisa estar ligado e acessível por uma rede privada local ou Tailscale.</p>
+        <p className="muted">No computador, ative Acesso pelo celular em Configurações e deixe o QR de pareamento à mão. A busca automática funciona quando os dois aparelhos estão na mesma rede local. Para conexões entre redes pelo Tailscale, use o QR e o endereço atual do computador.</p>
+        {discoveryAvailable && <section className="mobile-discovery" aria-labelledby="mobile-discovery-title">
+          <div className="mobile-discovery-heading">
+            <div>
+              <h2 id="mobile-discovery-title">Computadores nesta rede</h2>
+              <p>Esta lista só ajuda a localizar o computador. Escaneie o QR exibido nele para confirmar a identidade e parear.</p>
+            </div>
+            <Button type="button" variant="secondary" onClick={() => void searchComputers()} disabled={discoveryLoading} aria-label="Buscar computadores novamente">
+              <RefreshCw size={16} className={discoveryLoading ? "is-spinning" : undefined} />
+              {discoveryLoading ? "Buscando…" : "Atualizar"}
+            </Button>
+          </div>
+          {discoveryLoading && candidates.length === 0 && <p className="mobile-discovery-status" role="status"><Radar size={16} /> Procurando computadores por alguns instantes…</p>}
+          {!discoveryLoading && candidates.length === 0 && !discoveryError && <p className="mobile-discovery-empty">Nenhum computador encontrado. Confirme que Acesso pelo celular está ativo no PC e que os dois aparelhos estão na mesma rede.</p>}
+          {discoveryError && <p className="form-error" role="alert">{discoveryError}</p>}
+          {candidates.length > 0 && <ul className="mobile-discovery-list" aria-label="Computadores encontrados">
+            {candidates.map((candidate) => <li key={candidate.address}>
+              <span className="mobile-discovery-icon"><House size={18} /></span>
+              <span className="mobile-discovery-details"><strong>{candidate.name}</strong><small>{candidate.address}</small></span>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void scan()}
+                aria-label={`Escanear QR de ${candidate.name} (${candidate.address}) para confirmar este computador`}
+              >
+                Confirmar com QR <ArrowRight size={15} />
+              </Button>
+            </li>)}
+          </ul>}
+        </section>}
         <form onSubmit={(event) => void connect(event)} className="mobile-pair-form">
           <label className="field-label" htmlFor="mobile-device-name">Nome deste aparelho</label>
           <input id="mobile-device-name" value={deviceLabel} maxLength={80} onChange={(event) => setDeviceLabel(event.target.value)} />

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../core/db.js";
 import { MobileAccess } from "./mobile-access.js";
 import { getLanInterfaces, isAllowedLanIpv4, LanServerController, loadOrCreateCertificate } from "./lan-server.js";
+import type { MobileDiscoveryServerFactory } from "./discovery.js";
 
 const temporaryDirectories: string[] = [];
 const databases: ReturnType<typeof openDatabase>[] = [];
@@ -26,6 +27,8 @@ function expectValidPair(identity: { key: string; cert: string }, address: strin
   expect(certificate.checkPrivateKey(createPrivateKey(identity.key))).toBe(true);
   expect(certificate.checkIP(address)).toBeTruthy();
 }
+
+const noDiscovery: MobileDiscoveryServerFactory = () => ({ start: async () => undefined, close: async () => undefined });
 
 describe("LAN server lifecycle and TLS identity", () => {
   it("accepts only RFC1918 and the complete Tailscale shared range", () => {
@@ -109,6 +112,7 @@ describe("LAN server lifecycle and TLS identity", () => {
         await certificateWait;
         return { key: "test-key", cert: "test-cert", fingerprint: "ab".repeat(32) };
       },
+      noDiscovery,
     );
 
     const start = controller.start("192.168.0.2");
@@ -136,6 +140,7 @@ describe("LAN server lifecycle and TLS identity", () => {
       }),
       () => [{ name: "Tailscale", address: "100.100.10.20" }],
       async () => ({ key: "test-key", cert: "test-cert", fingerprint: "cd".repeat(32) }),
+      () => { throw new Error("Tailscale must not start discovery"); },
     );
 
     await controller.start("100.100.10.20");
@@ -153,9 +158,64 @@ describe("LAN server lifecycle and TLS identity", () => {
       () => ({ listen: async () => "https://203.0.113.10:3032", close: async () => undefined }),
       () => [{ name: "Public", address: "203.0.113.10" }],
       async () => { certificateCalls += 1; return { key: "key", cert: "cert", fingerprint: "ef".repeat(32) }; },
+      noDiscovery,
     );
 
     await expect(controller.start("203.0.113.10")).rejects.toThrow("IPv4 privado ou Tailscale");
     expect(certificateCalls).toBe(0);
+  });
+
+  it("starts RFC1918 discovery after HTTPS and closes it during shutdown", async () => {
+    const database = openDatabase(":memory:");
+    databases.push(database);
+    const access = new MobileAccess(database);
+    const events: string[] = [];
+    let discoveryOptions: { address: string; name?: string } | undefined;
+    const controller = new LanServerController(
+      access,
+      () => ({
+        listen: async ({ host }) => { events.push("https-start"); return `https://${host}:3032`; },
+        close: async () => { events.push("https-stop"); },
+      }),
+      () => [{ name: "wifi", address: "192.168.0.2" }],
+      async () => ({ key: "test-key", cert: "test-cert", fingerprint: "ab".repeat(32) }),
+      (options) => {
+        discoveryOptions = options;
+        return {
+          start: async () => { events.push("udp-start"); },
+          close: async () => { events.push("udp-stop"); },
+        };
+      },
+    );
+
+    await controller.start("192.168.0.2");
+    expect(discoveryOptions).toEqual({ address: "192.168.0.2" });
+    expect(events).toEqual(["https-start", "udp-start"]);
+    await controller.stop();
+    expect(events).toEqual(["https-start", "udp-start", "udp-stop", "https-stop"]);
+  });
+
+  it("keeps HTTPS available when UDP discovery cannot bind", async () => {
+    const database = openDatabase(":memory:");
+    databases.push(database);
+    const access = new MobileAccess(database);
+    let httpsCloseCount = 0;
+    let discoveryCloseCount = 0;
+    const controller = new LanServerController(
+      access,
+      () => ({ listen: async () => "https://10.20.30.40:3032", close: async () => { httpsCloseCount += 1; } }),
+      () => [{ name: "wifi", address: "10.20.30.40" }],
+      async () => ({ key: "test-key", cert: "test-cert", fingerprint: "ab".repeat(32) }),
+      () => ({
+        start: async () => { throw new Error("UDP unavailable"); },
+        close: async () => { discoveryCloseCount += 1; },
+      }),
+    );
+
+    await expect(controller.start("10.20.30.40")).resolves.toMatchObject({ running: true, address: "10.20.30.40" });
+    expect(discoveryCloseCount).toBe(1);
+    await controller.stop();
+    expect(httpsCloseCount).toBe(1);
+    expect(discoveryCloseCount).toBe(1);
   });
 });

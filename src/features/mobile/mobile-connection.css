@@ -33,6 +33,105 @@
   margin-top: 22px;
 }
 
+.mobile-discovery {
+  display: grid;
+  gap: 14px;
+  margin: 22px 0 24px;
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.mobile-discovery-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mobile-discovery-heading h2 {
+  margin: 0 0 5px;
+  font-size: 16px;
+}
+
+.mobile-discovery-heading p,
+.mobile-discovery-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mobile-discovery-heading .button {
+  flex: 0 0 auto;
+}
+
+.mobile-discovery-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.mobile-discovery-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobile-discovery-list li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.mobile-discovery-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.mobile-discovery-details {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.mobile-discovery-details strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-discovery-details small {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.mobile-discovery-list .button {
+  flex: 0 0 auto;
+}
+
+.mobile-discovery .is-spinning {
+  animation: mobile-discovery-spin 1.4s linear infinite;
+}
+
+@keyframes mobile-discovery-spin {
+  to { transform: rotate(360deg); }
+}
+
 .mobile-pair-form input,
 .mobile-pair-form textarea {
   width: 100%;
@@ -202,6 +301,10 @@
 @media (max-width: 480px) {
   .mobile-pair-card {
     padding: 22px 18px;
+  }
+
+  .mobile-discovery-heading {
+    flex-direction: column;
   }
 
   .mobile-connection-banner {

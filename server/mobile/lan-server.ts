@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import selfsigned from "selfsigned";
+import { createMobileDiscoveryServer, isRfc1918Ipv4, type MobileDiscoveryServer, type MobileDiscoveryServerFactory } from "./discovery.js";
 import type { MobileAccess } from "./mobile-access.js";
 
 export const MOBILE_API_PORT = 3032;
@@ -130,6 +131,7 @@ export async function loadOrCreateCertificate(
 
 export class LanServerController {
   private server: MobileLanServer | null = null;
+  private discovery: MobileDiscoveryServer | null = null;
   private address: string | null = null;
   private fingerprint: string | null = null;
 
@@ -138,6 +140,7 @@ export class LanServerController {
     private readonly serverFactory: MobileLanServerFactory,
     private readonly interfaceProvider: () => LanInterface[] = getLanInterfaces,
     private readonly certificateProvider: typeof loadOrCreateCertificate = loadOrCreateCertificate,
+    private readonly discoveryFactory: MobileDiscoveryServerFactory = createMobileDiscoveryServer,
   ) {}
 
   interfaces(): LanInterface[] {
@@ -178,6 +181,17 @@ export class LanServerController {
       this.server = server;
       this.address = address;
       this.fingerprint = identity.fingerprint;
+      if (isRfc1918Ipv4(address)) {
+        let discovery: MobileDiscoveryServer | undefined;
+        try {
+          discovery = this.discoveryFactory({ address });
+          await discovery.start();
+          this.discovery = discovery;
+        } catch {
+          await discovery?.close().catch(() => undefined);
+          // Discovery is an optional convenience; HTTPS pairing remains available.
+        }
+      }
       return this.status();
     });
   }
@@ -188,9 +202,12 @@ export class LanServerController {
 
   private async stopActive(): Promise<void> {
     const server = this.server;
+    const discovery = this.discovery;
     this.server = null;
+    this.discovery = null;
     this.address = null;
     this.fingerprint = null;
+    await discovery?.close().catch(() => undefined);
     if (server) await server.close();
   }
 

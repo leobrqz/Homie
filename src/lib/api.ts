@@ -27,6 +27,16 @@ export type MobileConnectionState = {
   authorized: boolean;
 };
 
+export type MobileDiscoveryCandidate = {
+  address: string;
+  port: 3032;
+  name: string;
+};
+
+export type MobileDiscoveryResult = {
+  hosts: MobileDiscoveryCandidate[];
+};
+
 type NativeOurHomeApi = {
   pair(options: { payload: MobilePairingPayload; deviceLabel: string }): Promise<{ deviceId: string; pairedAt: string }>;
   request(options: {
@@ -39,6 +49,8 @@ type NativeOurHomeApi = {
     responseBase64?: boolean;
   }): Promise<NativeResponse>;
   connectionStatus(): Promise<MobileConnectionState>;
+  discoverComputers(): Promise<MobileDiscoveryResult>;
+  cancelDiscovery(): Promise<void>;
   disconnect(): Promise<void>;
 };
 
@@ -62,6 +74,15 @@ export function setActiveMemberId(memberId: string): void {
 
 export async function mobileConnectionStatus(): Promise<MobileConnectionState> {
   return nativeApi.connectionStatus();
+}
+
+export async function discoverMobileComputers(): Promise<MobileDiscoveryCandidate[]> {
+  const result = await nativeApi.discoverComputers();
+  return result.hosts;
+}
+
+export async function cancelMobileDiscovery(): Promise<void> {
+  await nativeApi.cancelDiscovery();
 }
 
 export async function pairMobileDevice(
