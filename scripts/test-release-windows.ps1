@@ -45,6 +45,11 @@ Assert-Equal ([regex]::IsMatch($windowsBuildSource, "--noInst")) $true 'Release 
 Assert-Equal ([regex]::IsMatch($updateValidationSource, "--noInst")) $true 'Upgrade fixture disables installer output'
 Assert-Equal ([regex]::IsMatch($windowsBuildSource, '\$\(\$context\.WindowsPackageId\)-\$\(\$context\.WindowsChannel\)-Portable\.zip')) $true 'Release build expects the channel-specific Portable ZIP name'
 Assert-Equal ([regex]::IsMatch($updateValidationSource, '\$\(\$context\.WindowsPackageId\)-\$\(\$context\.WindowsChannel\)-Portable\.zip')) $true 'Upgrade fixture expects the channel-specific Portable ZIP name'
+Assert-Equal ([regex]::IsMatch($updateValidationSource, 'fresh portable ZIP unexpectedly contains a packages directory')) $true 'Upgrade fixture models VPK portable ZIP without initial package state'
+Assert-Equal ([regex]::Matches($updateValidationSource, 'Test-Path -LiteralPath \(Join-Path \$script:installRoot ''packages''\)').Count) 1 'Upgrade fixture checks packages only in the fresh archive layout'
+Assert-Equal ([regex]::IsMatch($updateValidationSource, 'Velopack update did not replace the installed app with version 2')) $true 'Upgrade fixture verifies package application by resulting app payload'
+Assert-Equal ([regex]::IsMatch($updateValidationSource, "'--package'.*PackagePath.*'--norestart'")) $true 'Upgrade fixture directly applies the v2 Full package'
+Assert-Equal ([regex]::IsMatch($updateValidationSource, "'--log'.*updateLog.*'--silent'.*'apply'")) $true 'Upgrade fixture isolates the Update.exe apply log in its temporary root'
 Assert-Equal ([regex]::IsMatch($electronBuilderConfig, 'dist/shared/\*\*/\*')) $true 'Windows package includes compiled shared modules required by the API'
 Assert-Equal ([regex]::IsMatch($hostBuildSource, 'dist", "shared", "pantry\.js')) $true 'Windows host build rejects missing packaged shared modules'
 

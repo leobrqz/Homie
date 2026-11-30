@@ -306,10 +306,10 @@ if (mode === "create") {
     if ((Get-Content -Raw -LiteralPath (Join-Path $script:installRoot 'current\release-marker.txt')).Trim() -cne 'release-1.0.0') {
         throw 'Portable package v1 was not installed as expected.'
     }
-    Start-OurHomeHost -Executable $exe
-    if (-not (Test-Path -LiteralPath (Join-Path $script:installRoot 'packages') -PathType Container)) {
-        throw 'The portable launcher did not initialize its package metadata directory.'
+    if (Test-Path -LiteralPath (Join-Path $script:installRoot 'packages')) {
+        throw 'The fresh portable ZIP unexpectedly contains a packages directory.'
     }
+    Start-OurHomeHost -Executable $exe
     $initial = Invoke-OurHomeApi -Method GET -Path '/api/local-context'
     if (-not $initial.setupRequired) { throw 'Isolated test database unexpectedly contains existing household data.' }
     $created = Invoke-OurHomeApi -Method POST -Path '/api/setup' -Body @{
@@ -351,9 +351,20 @@ if (mode === "create") {
     Stop-OurHomeHost
 
     $updateExe = Join-Path $script:installRoot 'Update.exe'
+    $updateLog = Join-Path $resolvedTestRoot 'velopack-update.log'
     Invoke-OurHomeCommand -FilePath $updateExe -ArgumentList @(
-        'apply', '--rootDir', $script:installRoot, '--package', $outputs[1].PackagePath, '--norestart'
+        '--log', $updateLog, '--silent', 'apply', '--rootDir', $script:installRoot,
+        '--package', $outputs[1].PackagePath, '--norestart'
     ) -FailureMessage 'Velopack Update.exe could not apply the v2 Full package'
+    $updateDeadline = [DateTime]::UtcNow.AddMinutes(3)
+    $remainingInstallProcesses = @(Get-TestInstallProcesses)
+    while ($remainingInstallProcesses.Count -gt 0 -and [DateTime]::UtcNow -lt $updateDeadline) {
+        Start-Sleep -Milliseconds 250
+        $remainingInstallProcesses = @(Get-TestInstallProcesses)
+    }
+    if ($remainingInstallProcesses.Count -gt 0) {
+        throw 'Velopack Update.exe or its app hooks remained active after applying the Full package.'
+    }
     if ((Get-Content -Raw -LiteralPath (Join-Path $script:installRoot 'current\release-marker.txt')).Trim() -cne 'release-1.0.1') {
         throw 'Velopack update did not replace the installed app with version 2.'
     }

@@ -60,7 +60,7 @@ $actual = (Get-FileHash .\OurHome-Windows-x64.zip -Algorithm SHA256).Hash.ToLowe
 if (-not $expected -or $actual -ne $expected.ToLowerInvariant()) { throw 'The OurHome ZIP checksum does not match.' }
 ```
 
-Extract the complete ZIP, preserving its folders, into a location writable by your Windows user. Start `ourhome.exe` from the extracted folder; Windows resolves executable names without case sensitivity, so the on-disk launcher remains `ourhome.exe`. Keep the `.portable` marker, root launcher, `Update.exe` and `current/` together. The ZIP does not initially contain `packages/`; the portable launcher initializes Velopack state when it runs. The desktop package includes the local interface, API and Node runtime; Node.js is not needed to run the released ZIP.
+Extract the complete ZIP, preserving its folders, into a location writable by your Windows user. Start `ourhome.exe` from the extracted folder; Windows resolves executable names without case sensitivity, so the on-disk launcher remains `ourhome.exe`. Keep the `.portable` marker, root launcher, `Update.exe` and `current/` together. The ZIP does not initially contain `packages/`; Velopack creates and uses that directory as needed to stage downloaded update packages. The desktop package includes the local interface, API and Node runtime; Node.js is not needed to run the released ZIP.
 
 The app checks for a stable update shortly after launch. You can also open **Configurações > Atualizações** and check manually. When an update is available, choose **Baixar atualização**, confirm the download, then confirm **Reiniciar e atualizar** to apply it. Keep the extracted app folder in place and writable while updating. The updater uses the fixed Velopack PackageId `ourhome` and channel `win-x64`.
 
