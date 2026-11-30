@@ -199,7 +199,7 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
         <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
         <span className="mobile-pair-eyebrow">Conexão com o computador</span>
         <h1 id="mobile-pair-title">Conecte esta casa</h1>
-        <p className="muted">No computador, ative Acesso pelo celular em Configurações e deixe o QR de pareamento à mão. A busca automática funciona quando os dois aparelhos estão na mesma rede local. Para conexões entre redes pelo Tailscale, use o QR e o endereço atual do computador.</p>
+        <p className="muted">No computador, ative Acesso pelo celular e deixe o QR de pareamento à mão. A busca automática encontra PCs apenas na mesma rede Wi-Fi ou Ethernet local; ela não descobre computadores pela Tailscale. Para usar a Tailscale, ative o listener do PC no endereço IP Tailscale e escaneie o QR gerado nesse endereço.</p>
         {discoveryAvailable && <section className="mobile-discovery" aria-labelledby="mobile-discovery-title">
           <div className="mobile-discovery-heading">
             <div>
@@ -212,7 +212,7 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
             </Button>
           </div>
           {discoveryLoading && candidates.length === 0 && <p className="mobile-discovery-status" role="status"><Radar size={16} /> Procurando computadores por alguns instantes…</p>}
-          {!discoveryLoading && candidates.length === 0 && !discoveryError && <p className="mobile-discovery-empty">Nenhum computador encontrado. Confirme que Acesso pelo celular está ativo no PC e que os dois aparelhos estão na mesma rede.</p>}
+          {!discoveryLoading && candidates.length === 0 && !discoveryError && <p className="mobile-discovery-empty">Nenhum computador encontrado na rede Wi-Fi ou Ethernet local. Para conectar pela Tailscale, ative o listener do PC no endereço IP Tailscale e leia o QR gerado para esse endereço.</p>}
           {discoveryError && <p className="form-error" role="alert">{discoveryError}</p>}
           {candidates.length > 0 && <ul className="mobile-discovery-list" aria-label="Computadores encontrados">
             {candidates.map((candidate) => <li key={candidate.address}>
@@ -222,9 +222,9 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
                 type="button"
                 variant="secondary"
                 onClick={() => void scan()}
-                aria-label={`Escanear QR de ${candidate.name} (${candidate.address}) para confirmar este computador`}
+                aria-label={`Abrir a câmera para ler o QR de pareamento de ${candidate.name} (${candidate.address})`}
               >
-                Confirmar com QR <ArrowRight size={15} />
+                Ler QR <ArrowRight size={15} />
               </Button>
             </li>)}
           </ul>}

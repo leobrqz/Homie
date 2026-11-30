@@ -144,7 +144,7 @@ describe("MobileConnectionGate", () => {
     expect(await screen.findByText("Casa da Ana")).toBeTruthy();
     expect(screen.getByText("192.168.1.23")).toBeTruthy();
     expect(screen.getByText("Casa de campo")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /Casa da Ana \(192\.168\.1\.23\)/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Abrir a câmera para ler o QR de pareamento de Casa da Ana (192.168.1.23)" }));
     expect(await screen.findByLabelText("QR de pareamento")).toHaveProperty("value", pairingQr);
     expect(pair).not.toHaveBeenCalled();
     expect(discover).toHaveBeenCalledOnce();
@@ -156,7 +156,9 @@ describe("MobileConnectionGate", () => {
     status.mockResolvedValue({ paired: false, online: false, authorized: false });
     setup();
 
-    expect(await screen.findByText(/Nenhum computador encontrado/)).toBeTruthy();
+    expect(await screen.findByText(/Nenhum computador encontrado na rede Wi-Fi ou Ethernet local/)).toBeTruthy();
+    expect(screen.getByText(/A busca automática encontra PCs apenas na mesma rede Wi-Fi ou Ethernet local; ela não descobre computadores pela Tailscale/)).toBeTruthy();
+    expect(screen.getByText(/ative o listener do PC no endereço IP Tailscale e escaneie o QR gerado nesse endereço/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Buscar computadores novamente" }));
     expect(discover).toHaveBeenCalledTimes(2);
   });
