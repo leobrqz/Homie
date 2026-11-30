@@ -23,7 +23,7 @@ powershell -NoProfile -File scripts/build-release.ps1 -ValidateOnly
 powershell -NoProfile -File scripts/build-release.ps1
 ```
 
-O build exige `main` limpo e sincronizado com `origin/main`. `build-release.ps1` cria um worktree temporário detached no commit validado, executa `npm ci`, lint, testes, build do APK universal `release` e build do host Windows x64. O build Windows inclui runtime Node.js e API local no pacote; sua validação requer `OurHome.exe` e `Update.exe` na raiz do ZIP, diretórios `current/` e `packages/`, caminhos seguros sem entradas duplicadas, pacote Velopack completo e feed correspondente ao PackageId, canal, versão e bytes.
+O build exige `main` limpo e sincronizado com `origin/main`. `build-release.ps1` cria um worktree temporario detached no commit validado, executa `npm ci`, lint, testes, build do APK universal `release` e do host Windows x64. O Windows inclui runtime Node.js e API local; o ZIP portable contem `.portable`, launcher `ourhome.exe`, `Update.exe` e `current/OurHome.exe`, e o validador confere pacote Full e feed Velopack.
 
 O fluxo valida o manifesto Android contra o APK assinado, versões, identidade do pacote, certificado e hashes. Gera `SHA256SUMS.txt` para os cinco artefatos e copia para `dist` do workspace principal somente os arquivos validados. Remove o worktree temporário em sucesso ou falha e não substitui `node_modules` do workspace ativo. Não acumule worktrees, clones ou dependências temporárias.
 

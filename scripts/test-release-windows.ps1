@@ -70,10 +70,10 @@ try {
     $zipPath = Join-Path $resolvedTestRoot 'OurHome-Windows-x64.zip'
     $zip = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        Add-TestZipEntry $zip 'OurHome.exe' (New-TestPeBytes)
-        Add-TestZipEntry $zip 'Update.exe' ([byte[]]@(1, 2, 3))
+        Add-TestZipEntry $zip '.portable' ([byte[]]@(1))
+        Add-TestZipEntry $zip 'ourhome.exe' (New-TestPeBytes)
+        Add-TestZipEntry $zip 'update.exe' ([byte[]]@(1, 2, 3))
         Add-TestZipEntry $zip 'current/OurHome.exe' (New-TestPeBytes)
-        Add-TestZipEntry $zip 'packages/ourhome-0.1.4-win-x64-full.nupkg' ([byte[]]@(4, 5, 6))
     }
     finally { $zip.Dispose() }
     Assert-OurHomeWindowsPortableZip -ZipPath $zipPath
@@ -81,10 +81,10 @@ try {
     $unsafeZip = Join-Path $resolvedTestRoot 'unsafe.zip'
     $zip = [IO.Compression.ZipFile]::Open($unsafeZip, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        Add-TestZipEntry $zip 'OurHome.exe' (New-TestPeBytes)
-        Add-TestZipEntry $zip 'Update.exe' ([byte[]]@(1))
+        Add-TestZipEntry $zip '.portable' ([byte[]]@(1))
+        Add-TestZipEntry $zip 'ourhome.exe' (New-TestPeBytes)
+        Add-TestZipEntry $zip 'update.exe' ([byte[]]@(1))
         Add-TestZipEntry $zip 'current/app.exe' ([byte[]]@(1))
-        Add-TestZipEntry $zip 'packages/package.nupkg' ([byte[]]@(1))
         Add-TestZipEntry $zip '../escape.txt' ([byte[]]@(1))
     }
     finally { $zip.Dispose() }

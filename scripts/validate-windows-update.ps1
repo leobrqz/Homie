@@ -232,8 +232,10 @@ try {
     $archive = [IO.Compression.ZipFile]::OpenRead($outputs[0].PortablePath)
     try {
         $entryNames = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-        if (@($entryNames | Where-Object { $_ -ceq 'OurHome.exe' }).Count -ne 1 -or
-            @($entryNames | Where-Object { $_ -ceq 'Update.exe' }).Count -ne 1) {
+        if (@($entryNames | Where-Object { $_ -ieq 'OurHome.exe' }).Count -ne 1 -or
+            @($entryNames | Where-Object { $_ -ieq 'Update.exe' }).Count -ne 1 -or
+            @($entryNames | Where-Object { $_ -ceq '.portable' }).Count -ne 1 -or
+            @($entryNames | Where-Object { $_ -match '^current/OurHome\.exe$' -or $_ -match '^current/ourhome\.exe$' }).Count -ne 1) {
             throw 'Initial Velopack portable ZIP is missing its launchers.'
         }
         if (@($entryNames | Sort-Object -Unique).Count -ne $entryNames.Count) { throw 'Initial portable ZIP contains duplicate paths.' }
@@ -305,6 +307,9 @@ if (mode === "create") {
         throw 'Portable package v1 was not installed as expected.'
     }
     Start-OurHomeHost -Executable $exe
+    if (-not (Test-Path -LiteralPath (Join-Path $script:installRoot 'packages') -PathType Container)) {
+        throw 'The portable launcher did not initialize its package metadata directory.'
+    }
     $initial = Invoke-OurHomeApi -Method GET -Path '/api/local-context'
     if (-not $initial.setupRequired) { throw 'Isolated test database unexpectedly contains existing household data.' }
     $created = Invoke-OurHomeApi -Method POST -Path '/api/setup' -Body @{

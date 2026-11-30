@@ -364,11 +364,12 @@ function Assert-OurHomeWindowsPortableZip {
     $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
     try {
         $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-        if (@($names | Where-Object { $_ -ceq 'OurHome.exe' }).Count -ne 1 -or
-            @($names | Where-Object { $_ -ceq 'Update.exe' }).Count -ne 1 -or
+        if (@($names | Where-Object { $_ -ieq 'OurHome.exe' }).Count -ne 1 -or
+            @($names | Where-Object { $_ -ieq 'Update.exe' }).Count -ne 1 -or
+            @($names | Where-Object { $_ -ceq '.portable' }).Count -ne 1 -or
             @($names | Where-Object { $_ -match '^current/.+' }).Count -eq 0 -or
-            @($names | Where-Object { $_ -match '^packages/.+' }).Count -eq 0) {
-            throw 'Velopack portable ZIP must contain root OurHome.exe and Update.exe, plus current/ and packages/ contents.'
+            @($names | Where-Object { $_ -match '^current/OurHome\.exe$' -or $_ -match '^current/ourhome\.exe$' }).Count -ne 1) {
+            throw 'Velopack portable ZIP must contain its marker, root launcher, Update.exe, and current/OurHome.exe.'
         }
         $badNames = @($names | Where-Object {
             $_.StartsWith('/') -or $_ -match '^[A-Za-z]:' -or
@@ -377,7 +378,7 @@ function Assert-OurHomeWindowsPortableZip {
         if ($badNames.Count -gt 0) { throw 'Velopack portable ZIP contains an unsafe entry path.' }
         if (@($names | Sort-Object -Unique).Count -ne $names.Count) { throw 'Velopack portable ZIP contains duplicate entry paths.' }
 
-        $exeEntry = $archive.Entries | Where-Object { $_.FullName -ceq 'OurHome.exe' } | Select-Object -First 1
+        $exeEntry = $archive.Entries | Where-Object { $_.FullName -ieq 'OurHome.exe' } | Select-Object -First 1
         $exeStream = $exeEntry.Open()
         try {
             if ((Get-OurHomePeMachineFromStream -Stream $exeStream -Length $exeEntry.Length) -ne 0x8664) { throw 'Portable ZIP OurHome.exe must target x64 (AMD64).' }
