@@ -137,14 +137,6 @@ function Assert-OurHomeReleaseSourceState {
     return $head
 }
 
-function Get-OurHomeWorktreeComparisonPath {
-    param([Parameter(Mandatory = $true)][string]$Path)
-
-    $platformPath = $Path.Replace('/', [IO.Path]::DirectorySeparatorChar)
-    $fullPath = [IO.Path]::GetFullPath($platformPath)
-    return $fullPath.Replace('\', '/').ToLowerInvariant()
-}
-
 function Get-OurHomeAndroidTools {
     $sdkRoots = @(
         $env:ANDROID_HOME,

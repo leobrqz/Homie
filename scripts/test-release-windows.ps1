@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'release-common.ps1')
 
 $checks = 0
+$releaseBuildSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-release.ps1'))
 $windowsBuildSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-windows.ps1'))
 $updateValidationSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'validate-windows-update.ps1'))
 $hostBuildSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-windows-host.mjs'))
@@ -50,6 +51,12 @@ Assert-Equal ([regex]::Matches($updateValidationSource, 'Test-Path -LiteralPath 
 Assert-Equal ([regex]::IsMatch($updateValidationSource, 'Velopack update did not replace the installed app with version 2')) $true 'Upgrade fixture verifies package application by resulting app payload'
 Assert-Equal ([regex]::IsMatch($updateValidationSource, "'--package'.*PackagePath.*'--norestart'")) $true 'Upgrade fixture directly applies the v2 Full package'
 Assert-Equal ([regex]::IsMatch($updateValidationSource, "'--log'.*updateLog.*'--silent'.*'apply'")) $true 'Upgrade fixture isolates the Update.exe apply log in its temporary root'
+Assert-Equal ([regex]::IsMatch($releaseBuildSource, 'Assert-OurHomeReleaseSourceState|git\s+worktree|npm\s+ci|worktree')) $false 'Release orchestrator builds in place without Git gates, worktrees, or dependency reinstall'
+Assert-Equal ([regex]::IsMatch($releaseBuildSource, 'validate-windows-update\.ps1')) $false 'Release orchestrator skips the optional local v1-to-v2 update test'
+Assert-Equal ([regex]::IsMatch($windowsBuildSource, 'validate-windows-update\.ps1')) $false 'Windows artifact build skips the optional local v1-to-v2 update test'
+Assert-Equal ([regex]::IsMatch($releaseBuildSource, "npm'.*@\('run', 'lint'\)") -and [regex]::IsMatch($releaseBuildSource, "npm'.*@\('test'\)")) $true 'Release orchestrator runs lint and unit tests'
+Assert-Equal ([regex]::IsMatch($releaseBuildSource, 'android:apk') -and [regex]::IsMatch($releaseBuildSource, 'build-windows\.ps1')) $true 'Release orchestrator builds Android and Windows artifacts'
+Assert-Equal ([regex]::IsMatch($releaseBuildSource, 'Stop-Process|taskkill|npm\s+run\s+dev')) $false 'Release orchestrator does not stop or restart a development server'
 Assert-Equal ([regex]::IsMatch($electronBuilderConfig, 'dist/shared/\*\*/\*')) $true 'Windows package includes compiled shared modules required by the API'
 Assert-Equal ([regex]::IsMatch($hostBuildSource, 'dist", "shared", "pantry\.js')) $true 'Windows host build rejects missing packaged shared modules'
 

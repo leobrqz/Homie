@@ -34,9 +34,9 @@ Assert-Equal ([regex]::IsMatch($gradleText, 'signingConfig\s+signingConfigs\.deb
 Assert-Equal ([regex]::IsMatch($gradleText, $releaseSigningEnvPattern)) $false 'Gradle does not require external release signing variables'
 Assert-Equal ([regex]::IsMatch($androidBuildScript, $releaseSigningEnvPattern)) $false 'Android build wrapper does not require external signing variables'
 Assert-Equal ([regex]::IsMatch($releaseBuildScript + $releaseCommonScript, 'Assert-OurHomeReleaseSigningEnvironment')) $false 'Legacy release signing preflight is absent'
-Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'git.*worktree.*add.*--detach')) $true 'Release build uses a detached temporary worktree'
-Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Push-Location\s+\$worktreePath')) $true 'Release npm commands run from the temporary worktree'
-Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Assert-OurHomeReleaseSourceState')) $true 'Release build validates clean main before creating a worktree'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'worktree|git\s+|npm\s+ci|Assert-OurHomeReleaseSourceState')) $false 'Release build uses the current checkout without Git state gates, worktrees, or dependency reinstall'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Test-Path.*node_modules')) $true 'Release build requires existing project dependencies'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, "npm'.*@\('run', 'lint'\)") -and [regex]::IsMatch($releaseBuildScript, "npm'.*@\('test'\)")) $true 'Release build runs lint and tests in the current checkout'
 Assert-Equal ([regex]::IsMatch($publishReleaseScript, 'Assert-OurHomeReleaseSourceState')) $true 'Publisher retains clean main and origin sync validation'
 $releaseCommonText = $releaseCommonScript
 Assert-Equal ([regex]::IsMatch($releaseCommonText, "WindowsPackageId = 'ourhome'")) $true 'Windows package identity is fixed'
@@ -55,10 +55,7 @@ $releasePayloadAssetCount = ([regex]::Matches($releaseCommonText, '\[pscustomobj
 Assert-Equal $releasePayloadAssetCount 5 'Checksum inventory covers exactly five non-checksum assets'
 $expectedReleaseNames = @('ourhome-universal.apk', 'android-update.json', 'OurHome-Windows-x64.zip', "ourhome-$((Get-Content -Raw (Join-Path $PSScriptRoot '..\package.json') | ConvertFrom-Json).version)-win-x64-full.nupkg", 'releases.win-x64.json', 'SHA256SUMS.txt')
 Assert-Equal $expectedReleaseNames.Count 6 'Publisher release set contains exactly six assets'
-Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'WindowsPackagePath\s*=\s*Join-Path\s+\$worktreePath\s+"dist\\ourhome-')) $true 'Integrated build uses the canonical lowercase Velopack package filename'
-$windowsWorktreePath = 'C:\Users\Conta\AppData\Local\Temp\ourhome-release-build-check'
-$gitWorktreePath = $windowsWorktreePath.Replace('\', '/')
-Assert-Equal (Get-OurHomeWorktreeComparisonPath $gitWorktreePath) (Get-OurHomeWorktreeComparisonPath $windowsWorktreePath) 'Git slash paths normalize to the registered Windows worktree path'
+Assert-Equal ([regex]::IsMatch($releaseCommonText, 'WindowsPackagePath\s*=\s*Join-Path\s+\$root\s+"dist\\ourhome-')) $true 'Release assets use the canonical lowercase Velopack package filename in root dist'
 $gradleSemverMatch = [regex]::Match($gradleText, '(?m)^def semver = appVersion =~ /(.+)/$')
 if (-not $gradleSemverMatch.Success) { throw 'Gradle stable SemVer validation pattern was not found.' }
 $gradleSemverPattern = $gradleSemverMatch.Groups[1].Value

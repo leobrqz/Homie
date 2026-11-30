@@ -18,7 +18,7 @@ $resolvedDist = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $distRoot).Pat
 $resolvedPayload = [IO.Path]::GetFullPath($payloadRoot)
 $distPrefix = $resolvedDist.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 if (-not $resolvedPayload.StartsWith($distPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'Refusing to use a Windows staging path outside the worktree dist directory.'
+    throw 'Refusing to use a Windows staging path outside the release staging directory in dist.'
 }
 
 if (Test-Path -LiteralPath $resolvedPayload) {
@@ -64,11 +64,6 @@ try {
         '--packDir', $appPayload, '--mainExe', 'OurHome.exe', '--runtime', 'win-x64',
         '--channel', $context.WindowsChannel, '--outputDir', $velopackRoot, '--delta', 'None', '--noInst'
     ) -FailureMessage 'Velopack packaging failed'
-    Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @(
-        '-NoProfile', '-File', (Join-Path $context.Root 'scripts\validate-windows-update.ps1'),
-        '-PayloadDirectory', $appPayload, '-VpkPath', $vpk
-    ) -FailureMessage 'Local Velopack v1-to-v2 update validation failed'
-
     $feed = Join-Path $velopackRoot 'releases.win-x64.json'
     $expectedPackageName = Split-Path -Leaf $context.WindowsPackagePath
     $packages = @(Get-ChildItem -LiteralPath $velopackRoot -File -Filter '*.nupkg')
@@ -113,7 +108,7 @@ finally {
     if (Test-Path -LiteralPath $resolvedPayload) {
         $resolved = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $resolvedPayload).Path)
         if ($resolved -cne $resolvedPayload -or -not $resolved.StartsWith($distPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Refusing to remove a Windows staging path outside the validated worktree dist directory.'
+            throw 'Refusing to remove a Windows staging path outside the validated release staging directory in dist.'
         }
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
