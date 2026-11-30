@@ -23,6 +23,7 @@
 - Use cadastros editáveis para as opções de domínio. Derive seletores, filtros e agrupamentos desses cadastros e mantenha vínculos por identificadores estáveis.
 - Valide dados nas fronteiras e mantenha migrações versionadas. Preserve dados existentes, garanta consistência nas operações que afetam vários registros e trate reenvios e concorrência nos fluxos que possam duplicar efeitos.
 - Trabalhe com diligência até concluir o escopo. Investigue falhas até a causa, implemente correções sustentáveis e rejeite gambiarras e validações superficiais.
+- Execute builds e testes no checkout compartilhado atual; não crie worktrees ou clones para essas tarefas sem pedido explícito. Preserve os processos `npm run dev` do usuário: não os inicie, pare ou reinicie em nome dele.
 - Mantenha a interface profissional, limpa e acessível, com a clareza do Linear como referência e identidade visual própria. Inclua textos e estados que apoiem a navegação, a decisão ou a execução de uma tarefa. Elimine ornamentos gratuitos, textos genéricos e mensagens de infraestrutura como `Servidor ligado`.
 
 ## Integridade do ambiente local
@@ -34,8 +35,8 @@
 - Siga o procedimento atual em `docs/releasing.md` para gerar e publicar releases integradas Android/Windows no GitHub.
 - Use a versão SemVer estável de `package.json` como fonte do `versionName`; mantenha a fórmula e os limites de `versionCode` descritos no guia de release.
 - Para Android, distribua somente o APK universal `release`, assinado com `signingConfigs.debug` do Android SDK. Preserve e faça backup seguro do `debug.keystore` fora do repositório, pois ele define a identidade das releases. Windows usa o ZIP portátil x64 e artefatos Velopack integrados, sem certificado externo. Nunca inclua keystore no Git, logs, notas ou artefatos.
-- Gere releases integradas Android/Windows com `scripts/build-release.ps1` no checkout atual, usando o `node_modules` existente. O build não impõe estado limpo/sincronizado do Git, não reinstala dependências e não para nem reinicia um `npm run dev` que já esteja ativo. O build Windows requer Node x64 e .NET SDK 8. Valide APK, manifesto, ZIP, pacote/feed Velopack e checksums em `dist`.
-- O build integrado não cria worktrees nem clones. Limpe somente o staging temporário do Windows em `dist/windows-host`; mantenha os artefatos validados em `dist`.
+- Gere releases integradas Android/Windows com `scripts/build-release.ps1` usando o `node_modules` existente; o build não exige estado Git limpo/sincronizado nem reinstala dependências. O build Windows requer Node x64 e .NET SDK 8. Valide APK, manifesto, ZIP, pacote/feed Velopack e checksums em `dist`.
+- Limpe somente o staging temporário do Windows em `dist/windows-host`; mantenha os artefatos validados em `dist`.
 - O publicador deve validar a árvore limpa em `main`, a versão/tag, assinatura, continuidade do certificado, checksum e os bytes baixados antes de tornar uma release pública.
 - A validação e simulação são o padrão. Use a opção explícita `-Publish` somente quando o usuário solicitar a publicação da release.
 - Mantenha as notas de lançamento fora do repositório; arquivos Markdown versionados descrevem apenas o procedimento e estado vigentes.
