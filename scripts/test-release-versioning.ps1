@@ -23,6 +23,14 @@ Assert-Equal (Compare-OurHomeSemVer '0.1.999' '0.2.0') -1 'Older version compari
 Assert-Equal ((ConvertFrom-OurHomeSemVer '0.1.0').VersionCode) 1001 'Deterministic Android versionCode'
 
 $gradleText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\android\app\build.gradle'))
+$androidBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-android.mjs'))
+$releaseBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-release.ps1'))
+$releaseCommonScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release-common.ps1'))
+$releaseSigningEnvPattern = 'OURHOME_ANDROID_(?:KEYSTORE|KEY_ALIAS|STORE_PASSWORD|KEY_PASSWORD)'
+Assert-Equal ([regex]::IsMatch($gradleText, 'signingConfig\s+signingConfigs\.debug')) $true 'Release variant uses the Android SDK debug signing identity'
+Assert-Equal ([regex]::IsMatch($gradleText, $releaseSigningEnvPattern)) $false 'Gradle does not require external release signing variables'
+Assert-Equal ([regex]::IsMatch($androidBuildScript, $releaseSigningEnvPattern)) $false 'Android build wrapper does not require external signing variables'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript + $releaseCommonScript, 'Assert-OurHomeReleaseSigningEnvironment')) $false 'Legacy release signing preflight is absent'
 $gradleSemverMatch = [regex]::Match($gradleText, '(?m)^def semver = appVersion =~ /(.+)/$')
 if (-not $gradleSemverMatch.Success) { throw 'Gradle stable SemVer validation pattern was not found.' }
 $gradleSemverPattern = $gradleSemverMatch.Groups[1].Value

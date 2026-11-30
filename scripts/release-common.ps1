@@ -140,24 +140,6 @@ function Get-OurHomeAndroidTools {
     throw 'Android SDK build-tools (aapt.exe and apksigner.bat) were not found. Set ANDROID_HOME or ANDROID_SDK_ROOT.'
 }
 
-function Assert-OurHomeReleaseSigningEnvironment {
-    $required = @(
-        'OURHOME_ANDROID_KEYSTORE',
-        'OURHOME_ANDROID_STORE_PASSWORD',
-        'OURHOME_ANDROID_KEY_ALIAS',
-        'OURHOME_ANDROID_KEY_PASSWORD'
-    )
-    $missing = @($required | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
-    if ($missing.Count -gt 0) {
-        throw "Release signing is not configured. Set all OURHOME_ANDROID_* signing variables externally: $($missing -join ', '). Values are never stored in the repository."
-    }
-
-    $storePath = [Environment]::GetEnvironmentVariable('OURHOME_ANDROID_KEYSTORE')
-    if (-not [IO.Path]::IsPathRooted($storePath) -or -not (Test-Path -LiteralPath $storePath -PathType Leaf)) {
-        throw 'OURHOME_ANDROID_KEYSTORE must point to an existing keystore using an absolute path.'
-    }
-}
-
 function ConvertFrom-OurHomeApkInspection {
     param(
         [Parameter(Mandatory = $true)][string]$BadgingText,

@@ -33,7 +33,7 @@
 
 - Siga o procedimento atual em `docs/releasing.md` para gerar e publicar releases Android no GitHub.
 - Use a versão SemVer estável de `package.json` como fonte do `versionName`; mantenha a fórmula e os limites de `versionCode` descritos no guia de release.
-- Distribua somente o APK universal `release`, assinado com keystore externa ao repositório. Nunca inclua senhas ou keystore no Git, logs, notas ou artefatos.
+- Distribua somente o APK universal `release`, assinado com `signingConfigs.debug` do Android SDK. Preserve e faça backup seguro do `debug.keystore` fora do repositório, pois ele define a identidade de assinatura das releases. Nunca inclua keystore no Git, logs, notas ou artefatos.
 - O publicador deve validar a árvore limpa em `main`, a versão/tag, assinatura, continuidade do certificado, checksum e os bytes baixados antes de tornar uma release pública.
 - A validação e simulação são o padrão. Use a opção explícita `-Publish` somente quando o usuário solicitar a publicação da release.
 - Mantenha as notas de lançamento fora do repositório; arquivos Markdown versionados descrevem apenas o procedimento e estado vigentes.

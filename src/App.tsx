@@ -164,6 +164,9 @@ export function LocalAppLayout({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [compactMemberOpen, setCompactMemberOpen] = useState(false);
+  const [compactMemberPosition, setCompactMemberPosition] = useState<{ top: number; left: number } | null>(null);
+  const [memberTooltipPosition, setMemberTooltipPosition] = useState<{ top: number; left: number } | null>(null);
   const queryClient = useQueryClient();
   const { data: members = [] } = useMembers();
   const [activeMemberId, setActiveMember] = useState(
@@ -172,6 +175,11 @@ export function LocalAppLayout({
   const location = useLocation();
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const firstNavRef = useRef<HTMLAnchorElement>(null);
+  const compactMemberTriggerRef = useRef<HTMLButtonElement>(null);
+  const compactMemberSelectRef = useRef<HTMLSelectElement>(null);
+  const compactMemberPopoverRef = useRef<HTMLDivElement>(null);
+  const memberTriggerHovered = useRef(false);
+  const memberTriggerFocused = useRef(false);
   const [isMobile, setIsMobile] = useState(() =>
     window.matchMedia("(max-width: 650px)").matches,
   );
@@ -208,6 +216,79 @@ export function LocalAppLayout({
   const activeName =
     members.find((member) => member.id === activeMemberId)?.name ??
     context.memberName;
+  const householdAbbreviation = context.householdName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toLocaleUpperCase("pt-BR") || "?";
+  const compactDesktop = sidebarCollapsed && !isMobile;
+
+  const showMemberTooltip = (element: HTMLButtonElement) => {
+    if (!compactDesktop) return;
+    const rect = element.getBoundingClientRect();
+    setMemberTooltipPosition({
+      top: Math.max(16, Math.min(rect.top + rect.height / 2, window.innerHeight - 16)),
+      left: Math.min(rect.right + 8, Math.max(8, window.innerWidth - 240)),
+    });
+  };
+  const hideMemberTooltipIfInactive = () => {
+    if (!memberTriggerHovered.current && !memberTriggerFocused.current) setMemberTooltipPosition(null);
+  };
+
+  useEffect(() => {
+    if (!compactMemberOpen) return;
+    compactMemberSelectRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setCompactMemberOpen(false);
+        compactMemberTriggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (compactMemberTriggerRef.current?.contains(target) || compactMemberPopoverRef.current?.contains(target)) return;
+      setCompactMemberOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [compactMemberOpen]);
+
+  useEffect(() => {
+    if (isMobile) setCompactMemberOpen(false);
+  }, [isMobile]);
+
+  const selectActiveMember = (memberId: string) => {
+    setActiveMemberId(memberId);
+    setActiveMember(memberId);
+    void queryClient.invalidateQueries();
+    setCompactMemberOpen(false);
+    compactMemberTriggerRef.current?.focus();
+  };
+
+  const toggleCompactMemberPicker = () => {
+    memberTriggerHovered.current = false;
+    memberTriggerFocused.current = false;
+    setMemberTooltipPosition(null);
+    if (compactMemberOpen) {
+      setCompactMemberOpen(false);
+      return;
+    }
+    const rect = compactMemberTriggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const panelWidth = 220;
+    const panelHeight = 112;
+    setCompactMemberPosition({
+      top: Math.max(8, Math.min(rect.top - 8, window.innerHeight - panelHeight - 8)),
+      left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - panelWidth - 8)),
+    });
+    setCompactMemberOpen(true);
+  };
 
   return (
     <div className="app-shell">
@@ -234,11 +315,17 @@ export function LocalAppLayout({
             <X size={18} />
           </button>
         </div>
-        <div className="house-switch">
+        <div
+          className="house-switch"
+          role="group"
+          aria-label={`Casa: ${context.householdName}`}
+          title={compactDesktop ? context.householdName : undefined}
+        >
           <span className="house-avatar">
             <House size={16} />
+            <span className="house-abbreviation" aria-hidden="true">{householdAbbreviation}</span>
           </span>
-          <span className="house-name">{context.householdName}</span>
+          <span className="house-name" aria-hidden="true">{context.householdName}</span>
         </div>
         <nav
           id="primary-navigation"
@@ -330,14 +417,41 @@ export function LocalAppLayout({
           </NavLink>
         </nav>
         <div className="sidebar-bottom">
-          <div className="profile-line">
+          {compactDesktop ? <div className="profile-line compact-profile-line">
+            <button
+              ref={compactMemberTriggerRef}
+              type="button"
+              className="compact-member-trigger"
+              aria-label={`Morador responsável: ${activeName}`}
+              aria-haspopup="dialog"
+              aria-expanded={compactMemberOpen}
+              aria-controls="compact-member-picker"
+              onClick={toggleCompactMemberPicker}
+              onPointerEnter={(event) => {
+                memberTriggerHovered.current = true;
+                showMemberTooltip(event.currentTarget);
+              }}
+              onPointerLeave={() => {
+                memberTriggerHovered.current = false;
+                hideMemberTooltipIfInactive();
+              }}
+              onFocus={(event) => {
+                memberTriggerFocused.current = true;
+                showMemberTooltip(event.currentTarget);
+              }}
+              onBlur={() => {
+                memberTriggerFocused.current = false;
+                hideMemberTooltipIfInactive();
+              }}
+            >
+              <span className="avatar">{activeName.slice(0, 1).toLocaleUpperCase("pt-BR")}</span>
+            </button>
+          </div> : <div className="profile-line">
             <span className="avatar">
               {activeName.slice(0, 1).toLocaleUpperCase("pt-BR")}
             </span>
             <label className="profile-member-picker">
-              <span className="sr-only">
-                Morador responsável pelas próximas ações
-              </span>
+              <span className="sr-only">Morador responsável pelas próximas ações</span>
               <select
                 aria-label="Morador responsável pelas próximas ações"
                 value={
@@ -345,12 +459,7 @@ export function LocalAppLayout({
                     ? activeMemberId
                     : context.memberId
                 }
-                onChange={(event) => {
-                  const memberId = event.target.value;
-                  setActiveMemberId(memberId);
-                  setActiveMember(memberId);
-                  void queryClient.invalidateQueries();
-                }}
+                onChange={(event) => selectActiveMember(event.target.value)}
               >
                 {members
                   .filter((member) => !member.archivedAt)
@@ -361,9 +470,51 @@ export function LocalAppLayout({
                   ))}
               </select>
             </label>
-          </div>
+          </div>}
         </div>
       </aside>
+      {compactDesktop && compactMemberOpen && compactMemberPosition && createPortal(
+        <div
+          ref={compactMemberPopoverRef}
+          id="compact-member-picker"
+          className="compact-member-popover"
+          role="dialog"
+          aria-label="Morador responsável"
+          style={{ top: compactMemberPosition.top, left: compactMemberPosition.left }}
+        >
+          <label htmlFor="compact-member-select">Morador responsável</label>
+          <select
+            ref={compactMemberSelectRef}
+            id="compact-member-select"
+            aria-label="Morador responsável pelas próximas ações"
+            value={
+              members.some((member) => member.id === activeMemberId)
+                ? activeMemberId
+                : context.memberId
+            }
+            onChange={(event) => selectActiveMember(event.target.value)}
+          >
+            {members
+              .filter((member) => !member.archivedAt)
+              .map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+          </select>
+        </div>,
+        document.body,
+      )}
+      {compactDesktop && memberTooltipPosition && createPortal(
+        <span
+          className="sidebar-tooltip"
+          aria-hidden="true"
+          style={{ top: memberTooltipPosition.top, left: memberTooltipPosition.left }}
+        >
+          Morador responsável: {activeName}
+        </span>,
+        document.body,
+      )}
       {mobileOpen && (
         <button
           className="scrim"

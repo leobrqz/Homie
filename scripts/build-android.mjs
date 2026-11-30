@@ -5,15 +5,6 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const variant = process.argv[2] === "release" ? "release" : "debug";
-const requiredSigning = [
-  "OURHOME_ANDROID_KEYSTORE",
-  "OURHOME_ANDROID_STORE_PASSWORD",
-  "OURHOME_ANDROID_KEY_ALIAS",
-  "OURHOME_ANDROID_KEY_PASSWORD",
-];
-if (variant === "release" && requiredSigning.some((name) => !process.env[name])) {
-  throw new Error(`Para gerar release assinada, configure: ${requiredSigning.join(", ")}.`);
-}
 
 if (!process.env.ANDROID_HOME && process.env.LOCALAPPDATA) {
   const sdkPath = join(process.env.LOCALAPPDATA, "Android", "Sdk");

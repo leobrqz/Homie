@@ -2,17 +2,9 @@
 
 Uma release distribui um APK Android universal pela GitHub Releases. Ela corresponde ao commit já enviado de `main` cuja versão do pacote coincide com a tag. A publicação aceita somente o variant `release` e exige continuidade exata do certificado assinante.
 
-## Requisitos de assinatura
+## Assinatura
 
-Mantenha o keystore de release fora do repositório e faça backup seguro. Configure estas variáveis na sessão PowerShell de release; nunca registre seus valores no Git nem os imprima:
-
-- `OURHOME_ANDROID_KEYSTORE`: absolute path to the release keystore.
-- `OURHOME_ANDROID_KEY_ALIAS`: alias in that keystore.
-- `OURHOME_ANDROID_STORE_PASSWORD`: keystore password.
-- `OURHOME_ANDROID_KEY_PASSWORD`: key password.
-
-Para publicar sem uma release anterior disponível, defina `OURHOME_ANDROID_SIGNER_SHA256` como o digest SHA-256 confiável do certificado permitido. Quando já houver uma release publicada, o publicador baixa o APK dessa release e exige igualdade exata dos fingerprints SHA-256 do certificado assinante. Uma troca de chave sempre interrompe a publicação.
-
+O variant `release` usa `signingConfigs.debug` do Android SDK, que assina com o `debug.keystore` do perfil local do SDK (no Windows, normalmente `%USERPROFILE%\.android\debug.keystore`). Essa chave define a identidade permanente das releases: mantenha o arquivo fora do repositório e faça backup seguro. Use para a compilação a máquina que possui essa mesma chave; outra chave de debug será rejeitada pela verificação de continuidade do certificado. Não substitua nem regenere o arquivo. O publicador compara exatamente os fingerprints SHA-256 com a release estável publicada mais recente; uma divergência interrompe a publicação. Para a primeira release, defina `OURHOME_ANDROID_SIGNER_SHA256` com o digest SHA-256 confiável do certificado permitido.
 ## Versioning
 
 Defina a versão estável `MAJOR.MINOR.PATCH` em `package.json`, sem zeros à esquerda; o Android usa o mesmo valor como `versionName`. O `versionCode` determinístico é `MAJOR × 1.000.000 + MINOR × 1.000 + PATCH + 1`. `MAJOR` deve ser no máximo 2099; `MINOR` e `PATCH`, no máximo 999. As tags usam `vMAJOR.MINOR.PATCH`. O publicador compara SemVer e `versionCode` com a release estável publicada mais recente e recusa rollback ou repetição de uma versão publicada; ele só retoma um draft com a mesma tag, commit e artefatos validados.

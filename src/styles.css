@@ -109,7 +109,8 @@ a {
   padding-left: 10px;
 }
 .sidebar-collapsed .side-top {
-  gap: 4px;
+  gap: 0;
+  padding-bottom: 12px;
   padding-right: 0;
   padding-left: 0;
 }
@@ -131,30 +132,82 @@ a {
 }
 .sidebar-collapsed .house-switch {
   justify-content: center;
-  margin-right: 0;
-  margin-left: 0;
-  padding-right: 0;
-  padding-left: 0;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 8px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.sidebar-collapsed .house-avatar {
+  width: 32px;
+  height: 32px;
+  flex-basis: 32px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.sidebar-collapsed .house-avatar svg {
+  display: none;
+}
+.sidebar-collapsed .house-abbreviation {
+  display: inline;
+}
+.sidebar-collapsed .nav-list {
+  align-items: center;
+  gap: 4px;
 }
 .sidebar-collapsed .nav-item {
   width: 48px;
+  min-height: 44px;
   justify-content: center;
   padding-right: 0;
   padding-left: 0;
+  border-radius: 10px;
 }
 .sidebar-collapsed .profile-line {
   flex-direction: column;
-  gap: 5px;
-  padding-right: 0;
-  padding-left: 0;
+  gap: 0;
+  padding: 10px 0 2px;
+  align-items: center;
 }
-.sidebar-collapsed .profile-member-picker {
+.compact-member-trigger {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+.sidebar-collapsed .compact-member-trigger {
+  width: 40px;
+  height: 40px;
+}
+.sidebar-collapsed .compact-member-trigger:hover {
+  background: #eeefea;
+}
+.compact-member-popover {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 8px;
+  width: 220px;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(20 35 28 / 16%);
+}
+.compact-member-popover label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #39443e;
+}
+.compact-member-popover select {
   width: 100%;
-}
-.sidebar-collapsed .profile-member-picker select {
-  overflow: hidden;
-  text-overflow: clip;
-  font-size: 10px;
+  min-height: 38px;
 }
 .sidebar > .side-top,
 .sidebar > .house-switch,
@@ -176,7 +229,7 @@ a {
   font-size: 12px;
   line-height: 1.35;
   pointer-events: none;
-  white-space: nowrap;
+  white-space: normal;
 }
 .side-top {
   display: flex;
@@ -220,6 +273,9 @@ a {
   border-radius: 7px;
   color: #245a4e;
   background: #eaf1ed;
+}
+.house-abbreviation {
+  display: none;
 }
 .house-name {
   min-width: 0;

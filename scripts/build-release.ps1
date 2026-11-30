@@ -5,7 +5,6 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'release-common.ps1')
 
 $context = Get-OurHomeReleaseContext
-Assert-OurHomeReleaseSigningEnvironment
 
 if ($ValidateOnly) {
     $tools = Get-OurHomeAndroidTools
