@@ -23,6 +23,7 @@ Assert-Equal (Compare-OurHomeSemVer '0.1.999' '0.2.0') -1 'Older version compari
 Assert-Equal ((ConvertFrom-OurHomeSemVer '0.1.0').VersionCode) 1001 'Deterministic Android versionCode'
 
 $gradleText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\android\app\build.gradle'))
+$gradleText = $gradleText.Replace("`r`n", "`n").Replace("`r", "`n")
 $androidBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-android.mjs'))
 $releaseBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-release.ps1'))
 $windowsBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-windows.ps1'))
