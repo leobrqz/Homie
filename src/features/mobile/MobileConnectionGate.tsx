@@ -66,7 +66,7 @@ function OfflineScreen({ onRetry, onPairAgain }: { onRetry: () => void; onPairAg
         <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
         <span className="mobile-pair-eyebrow">Conexão com o computador</span>
         <h1 id="mobile-offline-title">Computador indisponível</h1>
-        <p className="muted">Os dados ficam no computador. Confira se ele e o servidor estão ligados e se este aparelho está na mesma rede Wi‑Fi. O OurHome não guarda alterações para enviar depois.</p>
+        <p className="muted">Os dados ficam no computador. Confira se ele e o servidor estão ligados e se este aparelho tem uma rota privada local ou Tailscale até o computador. O OurHome não guarda alterações para enviar depois.</p>
         <div className="mobile-pair-form"><Button onClick={onRetry}>Tentar novamente</Button><Button variant="secondary" onClick={onPairAgain}>Ler novo QR de conexão</Button></div>
         <p className="mobile-pair-note"><WifiOff size={15} />Nenhuma gravação foi enviada enquanto o computador estava indisponível.</p>
       </section>
@@ -126,7 +126,7 @@ function MobilePairScreen({ onPaired }: { onPaired: () => void }) {
         <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
         <span className="mobile-pair-eyebrow">Conexão com o computador</span>
         <h1 id="mobile-pair-title">Conecte esta casa</h1>
-        <p className="muted">No computador, abra Configurações → Acesso pelo celular e mostre o QR de pareamento. O computador precisa estar ligado e na mesma rede Wi‑Fi.</p>
+        <p className="muted">No computador, abra Configurações → Acesso pelo celular e mostre o QR de pareamento. O computador precisa estar ligado e acessível por uma rede privada local ou Tailscale.</p>
         <form onSubmit={(event) => void connect(event)} className="mobile-pair-form">
           <label className="field-label" htmlFor="mobile-device-name">Nome deste aparelho</label>
           <input id="mobile-device-name" value={deviceLabel} maxLength={80} onChange={(event) => setDeviceLabel(event.target.value)} />

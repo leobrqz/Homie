@@ -5,7 +5,7 @@ import { createPrivateKey, X509Certificate } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../core/db.js";
 import { MobileAccess } from "./mobile-access.js";
-import { LanServerController, loadOrCreateCertificate } from "./lan-server.js";
+import { getLanInterfaces, isAllowedLanIpv4, LanServerController, loadOrCreateCertificate } from "./lan-server.js";
 
 const temporaryDirectories: string[] = [];
 const databases: ReturnType<typeof openDatabase>[] = [];
@@ -28,6 +28,35 @@ function expectValidPair(identity: { key: string; cert: string }, address: strin
 }
 
 describe("LAN server lifecycle and TLS identity", () => {
+  it("accepts only RFC1918 and the complete Tailscale shared range", () => {
+    expect(isAllowedLanIpv4("10.0.0.1")).toBe(true);
+    expect(isAllowedLanIpv4("172.31.255.255")).toBe(true);
+    expect(isAllowedLanIpv4("192.168.1.1")).toBe(true);
+    expect(isAllowedLanIpv4("100.63.255.255")).toBe(false);
+    expect(isAllowedLanIpv4("100.64.0.0")).toBe(true);
+    expect(isAllowedLanIpv4("100.127.255.255")).toBe(true);
+    expect(isAllowedLanIpv4("100.128.0.0")).toBe(false);
+    expect(isAllowedLanIpv4("8.8.8.8")).toBe(false);
+    expect(isAllowedLanIpv4("100.0.0.1")).toBe(false);
+    expect(isAllowedLanIpv4("0x64.64.0.1")).toBe(false);
+    expect(isAllowedLanIpv4("100.64..1")).toBe(false);
+    expect(isAllowedLanIpv4("100.064.0.1")).toBe(false);
+    expect(isAllowedLanIpv4("100.64.0")).toBe(false);
+  });
+
+  it("enumerates an active Tailscale address without widening interface selection", () => {
+    const interfaces = getLanInterfaces({
+      Ethernet: [{ address: "192.168.1.53", netmask: "255.255.255.0", family: "IPv4", mac: "", internal: false, cidr: "192.168.1.53/24" }],
+      Tailscale: [{ address: "100.100.10.20", netmask: "255.192.0.0", family: "IPv4", mac: "", internal: false, cidr: "100.100.10.20/10" }],
+      Public: [{ address: "203.0.113.10", netmask: "255.255.255.0", family: "IPv4", mac: "", internal: false, cidr: "203.0.113.10/24" }],
+      InvalidTail: [{ address: "100.128.0.1", netmask: "255.192.0.0", family: "IPv4", mac: "", internal: false, cidr: "100.128.0.1/10" }],
+    });
+    expect(interfaces).toEqual([
+      { name: "Ethernet", address: "192.168.1.53" },
+      { name: "Tailscale", address: "100.100.10.20" },
+    ]);
+  });
+
   it("atomically repairs a partial key/certificate file and preserves a valid identity", async () => {
     const directory = await newDirectory();
     const address = "192.168.12.34";
@@ -92,5 +121,41 @@ describe("LAN server lifecycle and TLS identity", () => {
     expect(listenCount).toBe(1);
     expect(closeCount).toBe(1);
     expect(controller.status()).toMatchObject({ running: false, address: null, fingerprint: null });
+  });
+
+  it("binds the listener to the selected Tailscale address", async () => {
+    const database = openDatabase(":memory:");
+    databases.push(database);
+    const access = new MobileAccess(database);
+    let listenOptions: { host: string; port: number } | undefined;
+    const controller = new LanServerController(
+      access,
+      () => ({
+        listen: async (options) => { listenOptions = options; return "https://100.100.10.20:3032"; },
+        close: async () => undefined,
+      }),
+      () => [{ name: "Tailscale", address: "100.100.10.20" }],
+      async () => ({ key: "test-key", cert: "test-cert", fingerprint: "cd".repeat(32) }),
+    );
+
+    await controller.start("100.100.10.20");
+    expect(listenOptions).toEqual({ host: "100.100.10.20", port: 3032 });
+    await controller.stop();
+  });
+
+  it("rejects a public address even when an injected provider reports it", async () => {
+    const database = openDatabase(":memory:");
+    databases.push(database);
+    const access = new MobileAccess(database);
+    let certificateCalls = 0;
+    const controller = new LanServerController(
+      access,
+      () => ({ listen: async () => "https://203.0.113.10:3032", close: async () => undefined }),
+      () => [{ name: "Public", address: "203.0.113.10" }],
+      async () => { certificateCalls += 1; return { key: "key", cert: "cert", fingerprint: "ef".repeat(32) }; },
+    );
+
+    await expect(controller.start("203.0.113.10")).rejects.toThrow("IPv4 privado ou Tailscale");
+    expect(certificateCalls).toBe(0);
   });
 });

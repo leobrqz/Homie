@@ -13,7 +13,6 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -220,15 +219,30 @@ public class OurHomeApiPlugin extends Plugin {
                 .build();
     }
 
-    private boolean isPrivateHttpsUrl(String value) {
+    /**
+     * Pairing accepts only the literal IPv4 address advertised by the PC.
+     * Tailscale uses the RFC 6598 shared range 100.64.0.0/10; accepting that
+     * range explicitly keeps tailnet pairing available without falling back to
+     * DNS resolution or permitting arbitrary hosts.
+     */
+    static boolean isPrivateHttpsUrl(String value) {
         try {
             URL url = new URL(value);
-            if (!"https".equals(url.getProtocol()) || !url.getPath().isEmpty() || url.getUserInfo() != null) return false;
-            byte[] address = InetAddress.getByName(url.getHost()).getAddress();
-            if (address.length != 4) return false;
-            int first = address[0] & 0xff;
-            int second = address[1] & 0xff;
-            return first == 10 || (first == 192 && second == 168) || (first == 172 && second >= 16 && second <= 31);
+            if (!"https".equals(url.getProtocol()) || !url.getPath().isEmpty() || url.getQuery() != null
+                    || url.getRef() != null || url.getUserInfo() != null || url.getPort() != 3032) return false;
+            String host = url.getHost();
+            if (!host.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}")) return false;
+            String[] octets = host.split("\\.", -1);
+            int[] address = new int[4];
+            for (int index = 0; index < octets.length; index++) {
+                if ((octets[index].length() > 1 && octets[index].startsWith("0"))) return false;
+                address[index] = Integer.parseInt(octets[index]);
+                if (address[index] > 255) return false;
+            }
+            int first = address[0];
+            int second = address[1];
+            return first == 10 || (first == 192 && second == 168) || (first == 172 && second >= 16 && second <= 31)
+                    || (first == 100 && second >= 64 && second <= 127);
         } catch (Exception ignored) {
             return false;
         }

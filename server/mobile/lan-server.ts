@@ -33,19 +33,28 @@ export type MobileLanServerFactory = (options: {
   cert: string;
 }) => MobileLanServer;
 
-function isPrivateIpv4(address: string): boolean {
+/** Addresses that can be selected for the mobile listener.
+ *
+ * Tailscale assigns addresses from RFC 6598's shared address space.  Keep the
+ * range explicit instead of accepting the whole 100/8, which may contain
+ * public or otherwise unrelated addresses on a host.
+ */
+export function isAllowedLanIpv4(address: string): boolean {
+  if (!/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(address)) return false;
   const parts = address.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((value) => !Number.isInteger(value) || value < 0 || value > 255)) return false;
+  if (parts.some((value) => value < 0 || value > 255)) return false;
   const [first, second] = parts;
-  return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168);
+  return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168)
+    || (first === 100 && second >= 64 && second <= 127);
 }
 
-export function getLanInterfaces(): LanInterface[] {
+export function getLanInterfaces(source: ReturnType<typeof networkInterfaces> = networkInterfaces()): LanInterface[] {
   const rows: LanInterface[] = [];
-  for (const [name, entries] of Object.entries(networkInterfaces())) {
+  for (const [name, entries] of Object.entries(source)) {
     for (const entry of entries ?? []) {
-      if (entry.family !== "IPv4" || entry.internal || !isPrivateIpv4(entry.address)) continue;
-      rows.push({ address: entry.address, name });
+      if (entry.family !== "IPv4" || entry.internal || !isAllowedLanIpv4(entry.address)) continue;
+      const address = entry.address;
+      rows.push({ address, name });
     }
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name) || a.address.localeCompare(b.address));
@@ -154,8 +163,8 @@ export class LanServerController {
 
   start(address: string): Promise<ReturnType<LanServerController["status"]>> {
     return this.enqueue(async () => {
-      if (!this.interfaces().some((entry) => entry.address === address)) {
-        throw new Error("Escolha um endereço IPv4 privado ativo deste computador.");
+      if (!isAllowedLanIpv4(address) || !this.interfaces().some((entry) => entry.address === address)) {
+        throw new Error("Escolha um endereço IPv4 privado ou Tailscale ativo deste computador.");
       }
       await this.stopActive();
       const identity = await this.certificateProvider(address);

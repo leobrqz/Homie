@@ -25,6 +25,10 @@
 - Trabalhe com diligência até concluir o escopo. Investigue falhas até a causa, implemente correções sustentáveis e rejeite gambiarras e validações superficiais.
 - Mantenha a interface profissional, limpa e acessível, com a clareza do Linear como referência e identidade visual própria. Inclua textos e estados que apoiem a navegação, a decisão ou a execução de uma tarefa. Elimine ornamentos gratuitos, textos genéricos e mensagens de infraestrutura como `Servidor ligado`.
 
+## Integridade do ambiente local
+
+- Preserve a configuração de rede do computador durante desenvolvimento, revisão e validação: não altere, reinicie, desative ou inspecione Tailscale, adaptadores, rotas, firewall ou serviços de rede. O código trata endereços Tailscale somente como dados fornecidos pela API do sistema e mantém o listener limitado ao endereço explicitamente escolhido.
+
 ## Versionamento e releases
 
 - Siga o procedimento atual em `docs/releasing.md` para gerar e publicar releases Android no GitHub.
