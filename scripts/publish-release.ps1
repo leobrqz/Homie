@@ -56,16 +56,7 @@ if (-not $PSCmdlet.ShouldProcess("GitHub release $($context.Tag)", 'Push tag, cr
     return
 }
 
-$branch = (& git -C $context.Root branch --show-current 2>&1 | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or $branch -ne 'main') { throw 'GitHub releases must be cut from main.' }
-$changes = & git -C $context.Root status --porcelain 2>&1
-if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect the Git working tree.' }
-if ($changes) { throw 'Commit and push all intended source changes before publishing a release.' }
-Invoke-OurHomeCommand -FilePath 'git' -ArgumentList @('-C', $context.Root, 'fetch', 'origin', 'main') -FailureMessage 'Unable to refresh origin/main'
-$head = (& git -C $context.Root rev-parse HEAD 2>&1 | Out-String).Trim()
-if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve HEAD.' }
-$originMain = (& git -C $context.Root rev-parse origin/main 2>&1 | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or $head -cne $originMain) { throw 'Release commit must already be pushed to origin/main.' }
+Assert-OurHomeReleaseSourceState -Context $context | Out-Null
 Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('auth', 'status') -FailureMessage 'GitHub CLI authentication is required'
 Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('repo', 'view', '--json', 'nameWithOwner') -FailureMessage 'GitHub repository could not be resolved'
 

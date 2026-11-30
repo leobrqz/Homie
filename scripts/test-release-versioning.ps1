@@ -26,11 +26,16 @@ $gradleText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\android\app\bu
 $androidBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-android.mjs'))
 $releaseBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-release.ps1'))
 $releaseCommonScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release-common.ps1'))
+$publishReleaseScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'publish-release.ps1'))
 $releaseSigningEnvPattern = 'OURHOME_ANDROID_(?:KEYSTORE|KEY_ALIAS|STORE_PASSWORD|KEY_PASSWORD)'
 Assert-Equal ([regex]::IsMatch($gradleText, 'signingConfig\s+signingConfigs\.debug')) $true 'Release variant uses the Android SDK debug signing identity'
 Assert-Equal ([regex]::IsMatch($gradleText, $releaseSigningEnvPattern)) $false 'Gradle does not require external release signing variables'
 Assert-Equal ([regex]::IsMatch($androidBuildScript, $releaseSigningEnvPattern)) $false 'Android build wrapper does not require external signing variables'
 Assert-Equal ([regex]::IsMatch($releaseBuildScript + $releaseCommonScript, 'Assert-OurHomeReleaseSigningEnvironment')) $false 'Legacy release signing preflight is absent'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'git.*worktree.*add.*--detach')) $true 'Release build uses a detached temporary worktree'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Push-Location\s+\$worktreePath')) $true 'Release npm commands run from the temporary worktree'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Assert-OurHomeReleaseSourceState')) $true 'Release build validates clean main before creating a worktree'
+Assert-Equal ([regex]::IsMatch($publishReleaseScript, 'Assert-OurHomeReleaseSourceState')) $true 'Publisher retains clean main and origin sync validation'
 $gradleSemverMatch = [regex]::Match($gradleText, '(?m)^def semver = appVersion =~ /(.+)/$')
 if (-not $gradleSemverMatch.Success) { throw 'Gradle stable SemVer validation pattern was not found.' }
 $gradleSemverPattern = $gradleSemverMatch.Groups[1].Value

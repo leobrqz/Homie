@@ -115,6 +115,23 @@ function Get-OurHomeReleaseContext {
     }
 }
 
+function Assert-OurHomeReleaseSourceState {
+    param([Parameter(Mandatory = $true)]$Context)
+
+    $branch = (& git -C $Context.Root branch --show-current 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $branch -ne 'main') { throw 'Release builds must use main.' }
+    $changes = @(& git -C $Context.Root status --porcelain 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect the Git working tree.' }
+    if ($changes.Count -gt 0) { throw 'Release builds require a clean working tree.' }
+
+    Invoke-OurHomeCommand -FilePath 'git' -ArgumentList @('-C', $Context.Root, 'fetch', 'origin', 'main') -FailureMessage 'Unable to refresh origin/main'
+    $head = (& git -C $Context.Root rev-parse HEAD 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve HEAD.' }
+    $originMain = (& git -C $Context.Root rev-parse origin/main 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $head -cne $originMain) { throw 'Release commit must already be pushed to origin/main.' }
+    return $head
+}
+
 function Get-OurHomeAndroidTools {
     $sdkRoots = @(
         $env:ANDROID_HOME,
