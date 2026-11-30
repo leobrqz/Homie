@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     host: '127.0.0.1',
+    watch: { ignored: ['**/dist/**'] },
     proxy: {
       '/api': {
         target: apiTarget,
