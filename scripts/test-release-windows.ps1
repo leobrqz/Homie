@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 $checks = 0
 $windowsBuildSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-windows.ps1'))
 $updateValidationSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'validate-windows-update.ps1'))
+$hostBuildSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-windows-host.mjs'))
+$electronBuilderConfig = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\electron-builder.config.cjs'))
 function Assert-Equal {
     param($Actual, $Expected, [string]$Message)
     if ($Actual -ne $Expected) { throw "$Message. Expected '$Expected', received '$Actual'." }
@@ -43,6 +45,8 @@ Assert-Equal ([regex]::IsMatch($windowsBuildSource, "--noInst")) $true 'Release 
 Assert-Equal ([regex]::IsMatch($updateValidationSource, "--noInst")) $true 'Upgrade fixture disables installer output'
 Assert-Equal ([regex]::IsMatch($windowsBuildSource, '\$\(\$context\.WindowsPackageId\)-\$\(\$context\.WindowsChannel\)-Portable\.zip')) $true 'Release build expects the channel-specific Portable ZIP name'
 Assert-Equal ([regex]::IsMatch($updateValidationSource, '\$\(\$context\.WindowsPackageId\)-\$\(\$context\.WindowsChannel\)-Portable\.zip')) $true 'Upgrade fixture expects the channel-specific Portable ZIP name'
+Assert-Equal ([regex]::IsMatch($electronBuilderConfig, 'dist/shared/\*\*/\*')) $true 'Windows package includes compiled shared modules required by the API'
+Assert-Equal ([regex]::IsMatch($hostBuildSource, 'dist", "shared", "pantry\.js')) $true 'Windows host build rejects missing packaged shared modules'
 
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
 $testRoot = Join-Path $tempRoot ("ourhome-windows-release-test-" + [guid]::NewGuid().ToString('N'))

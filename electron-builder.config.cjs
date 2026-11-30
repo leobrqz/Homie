@@ -11,6 +11,7 @@ module.exports = {
   },
   files: [
     "dist/public/**/*",
+    "dist/shared/**/*",
     "dist/server/**/*",
     "dist/windows-main/**/*",
     "desktop/main/preload.cjs",

@@ -56,6 +56,9 @@ if (!existsSync(join(appOutput, "resources", "runtime", "node.exe"))) {
 if (!existsSync(join(appOutput, "resources", "app", "dist", "server", "migrations"))) {
   throw new Error("O build não incluiu as migrations ao lado do servidor empacotado.");
 }
+if (!existsSync(join(appOutput, "resources", "app", "dist", "shared", "pantry.js"))) {
+  throw new Error("O pacote desktop não incluiu os módulos shared importados pela API local.");
+}
 if (!readdirSync(join(appOutput, "resources", "app", "dist", "server", "migrations")).some((name) => name.endsWith(".sql"))) {
   throw new Error("A pasta de migrations empacotada está vazia.");
 }
