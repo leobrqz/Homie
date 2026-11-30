@@ -21,12 +21,15 @@ $tempPrefix = $tempRoot + [IO.Path]::DirectorySeparatorChar
 if (-not $resolvedWorktree.StartsWith($tempPrefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Refusing to create a release worktree outside the system temporary directory.'
 }
+if (Test-Path -LiteralPath $resolvedWorktree) {
+    throw 'The generated temporary release worktree path already exists.'
+}
 
-$worktreeRegistered = $false
+$worktreeCreationAttempted = $false
 Push-Location $context.Root
 try {
+    $worktreeCreationAttempted = $true
     Invoke-OurHomeCommand -FilePath 'git' -ArgumentList @('-C', $context.Root, 'worktree', 'add', '--detach', $worktreePath, $commit) -FailureMessage 'Unable to create an isolated release worktree'
-    $worktreeRegistered = $true
 
     $buildContext = [pscustomobject]@{
         Root = $worktreePath
@@ -76,7 +79,24 @@ try {
 }
 finally {
     Pop-Location
-    if ($worktreeRegistered) {
-        Invoke-OurHomeCommand -FilePath 'git' -ArgumentList @('-C', $context.Root, 'worktree', 'remove', '--force', $resolvedWorktree) -FailureMessage 'Unable to remove the isolated release worktree'
+    if ($worktreeCreationAttempted) {
+        $worktreeEntries = @(& git -C $context.Root worktree list --porcelain 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect temporary release worktrees during cleanup.' }
+        $registeredPaths = @(
+            $worktreeEntries |
+                Where-Object { $_.StartsWith('worktree ', [StringComparison]::Ordinal) } |
+                ForEach-Object { Get-OurHomeWorktreeComparisonPath -Path $_.Substring(9) }
+        )
+        $comparisonPath = Get-OurHomeWorktreeComparisonPath -Path $resolvedWorktree
+        if ($registeredPaths -ccontains $comparisonPath) {
+            Invoke-OurHomeCommand -FilePath 'git' -ArgumentList @('-C', $context.Root, 'worktree', 'remove', '--force', $resolvedWorktree) -FailureMessage 'Unable to remove the isolated release worktree'
+        }
+        elseif (Test-Path -LiteralPath $resolvedWorktree) {
+            $orphanPath = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $resolvedWorktree).Path)
+            if ($orphanPath -cne $resolvedWorktree -or -not $orphanPath.StartsWith($tempPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Refusing to remove an orphan outside the validated temporary release path.'
+            }
+            Remove-Item -LiteralPath $orphanPath -Recurse -Force
+        }
     }
 }

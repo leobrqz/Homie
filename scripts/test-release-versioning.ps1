@@ -36,6 +36,9 @@ Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'git.*worktree.*add.*--detac
 Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Push-Location\s+\$worktreePath')) $true 'Release npm commands run from the temporary worktree'
 Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Assert-OurHomeReleaseSourceState')) $true 'Release build validates clean main before creating a worktree'
 Assert-Equal ([regex]::IsMatch($publishReleaseScript, 'Assert-OurHomeReleaseSourceState')) $true 'Publisher retains clean main and origin sync validation'
+$windowsWorktreePath = 'C:\Users\Conta\AppData\Local\Temp\ourhome-release-build-check'
+$gitWorktreePath = $windowsWorktreePath.Replace('\', '/')
+Assert-Equal (Get-OurHomeWorktreeComparisonPath $gitWorktreePath) (Get-OurHomeWorktreeComparisonPath $windowsWorktreePath) 'Git slash paths normalize to the registered Windows worktree path'
 $gradleSemverMatch = [regex]::Match($gradleText, '(?m)^def semver = appVersion =~ /(.+)/$')
 if (-not $gradleSemverMatch.Success) { throw 'Gradle stable SemVer validation pattern was not found.' }
 $gradleSemverPattern = $gradleSemverMatch.Groups[1].Value
