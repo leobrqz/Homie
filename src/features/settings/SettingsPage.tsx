@@ -14,6 +14,8 @@ import { Field, Input, Select } from "../../components/ui/Field";
 import { FieldsSettingsPanel } from "../fields/FieldsSettingsPanel";
 import { MobileSharingPanel } from "../mobile/MobileSharingPanel";
 import { AndroidUpdateCard } from "../updates/AndroidUpdateCard";
+import { WindowsUpdateCard } from "../updates/WindowsUpdateCard";
+import { getWindowsUpdateBridge } from "../updates/windows-update-contract";
 
 const CATALOG_LABELS: Record<CatalogKind, string> = {
   category: "Categorias",
@@ -46,7 +48,8 @@ const TIMEZONE_OPTIONS = [
 ] as const;
 
 export function SettingsPage() {
-  const [section, setSection] = useState<"household" | "members" | "fields" | "mobile" | "updates" | CatalogKind>("household");
+  const [section, setSection] = useState<"household" | "members" | "fields" | "mobile" | "updates" | "windows-updates" | CatalogKind>("household");
+  const hasWindowsUpdater = !isNativeApp() && getWindowsUpdateBridge() !== null;
 
   return (
     <div className="content-wrap">
@@ -62,10 +65,11 @@ export function SettingsPage() {
           {KINDS.map((kind) => <button key={kind} className={section === kind ? "selected" : ""} onClick={() => setSection(kind)}>{CATALOG_LABELS[kind]}</button>)}
           <button className={section === "fields" ? "selected" : ""} onClick={() => setSection("fields")}>Campos adicionais</button>
           {isNativeApp() && <button className={section === "updates" ? "selected" : ""} onClick={() => setSection("updates")}><Download size={16} />Atualizações</button>}
+          {hasWindowsUpdater && <button className={section === "windows-updates" ? "selected" : ""} onClick={() => setSection("windows-updates")}><Download size={16} />Atualizações</button>}
           {!isNativeApp() && <button className={section === "mobile" ? "selected" : ""} onClick={() => setSection("mobile")}><Smartphone size={16} />Acesso pelo celular</button>}
         </nav>
         <section className="settings-content">
-          {section === "household" ? <HouseholdPanel /> : section === "members" ? <MembersPanel /> : section === "fields" ? <FieldsSettingsPanel /> : section === "mobile" ? <MobileSharingPanel /> : section === "updates" ? <AndroidUpdateCard /> : <CatalogPanel kind={section} />}
+          {section === "household" ? <HouseholdPanel /> : section === "members" ? <MembersPanel /> : section === "fields" ? <FieldsSettingsPanel /> : section === "mobile" ? <MobileSharingPanel /> : section === "updates" ? <AndroidUpdateCard /> : section === "windows-updates" ? <WindowsUpdateCard /> : <CatalogPanel kind={section} />}
         </section>
       </div>
     </div>

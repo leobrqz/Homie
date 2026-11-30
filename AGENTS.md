@@ -31,10 +31,10 @@
 
 ## Versionamento e releases
 
-- Siga o procedimento atual em `docs/releasing.md` para gerar e publicar releases Android no GitHub.
+- Siga o procedimento atual em `docs/releasing.md` para gerar e publicar releases integradas Android/Windows no GitHub.
 - Use a versão SemVer estável de `package.json` como fonte do `versionName`; mantenha a fórmula e os limites de `versionCode` descritos no guia de release.
-- Distribua somente o APK universal `release`, assinado com `signingConfigs.debug` do Android SDK. Preserve e faça backup seguro do `debug.keystore` fora do repositório, pois ele define a identidade de assinatura das releases. Nunca inclua keystore no Git, logs, notas ou artefatos.
-- Gere releases somente com a árvore `main` limpa e sincronizada; execute instalação de dependências, lint, testes e build Android em worktree temporário detached para não substituir `node_modules` do workspace ativo. Valide APK, manifesto e checksums antes de copiar somente os três artefatos para `dist` do workspace principal.
+- Para Android, distribua somente o APK universal `release`, assinado com `signingConfigs.debug` do Android SDK. Preserve e faça backup seguro do `debug.keystore` fora do repositório, pois ele define a identidade das releases. Windows usa o ZIP portátil x64 e artefatos Velopack integrados, sem certificado externo. Nunca inclua keystore no Git, logs, notas ou artefatos.
+- Gere releases integradas Android/Windows somente com `main` limpo e sincronizado. Use `scripts/build-release.ps1`, que instala dependências, roda lint e testes e compila os dois hosts em worktree temporário detached; o build Windows requer Node x64 e .NET SDK 8. Valide APK, manifesto, ZIP, pacote/feed Velopack e checksums antes de copiar os seis artefatos validados para `dist`.
 - Remova o worktree temporário de release em caminhos de sucesso e falha. Não acumule clones, worktrees ou cópias de dependências de build; limite a limpeza ao caminho temporário criado e validado pela execução.
 - O publicador deve validar a árvore limpa em `main`, a versão/tag, assinatura, continuidade do certificado, checksum e os bytes baixados antes de tornar uma release pública.
 - A validação e simulação são o padrão. Use a opção explícita `-Publish` somente quando o usuário solicitar a publicação da release.

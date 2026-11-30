@@ -1,0 +1,54 @@
+.windows-update-card {
+  display: grid;
+  gap: 15px;
+  margin-top: 18px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.windows-update-card__summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.windows-update-card__summary span,
+.windows-update-card__summary strong,
+.windows-update-card__message,
+.windows-update-card__progress {
+  font-size: 13px;
+}
+
+.windows-update-card__summary span,
+.windows-update-card__message {
+  color: var(--muted);
+}
+
+.windows-update-card__summary strong { color: var(--ink); }
+.windows-update-card__message { display: flex; align-items: center; gap: 7px; margin: 0; }
+.windows-update-card__progress { display: grid; gap: 8px; }
+.windows-update-card__progress-copy { display: flex; justify-content: space-between; }
+.windows-update-card__progress progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.windows-update-card__actions,
+.windows-update-card__consent { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.windows-update-card__consent { padding-top: 14px; border-top: 1px solid var(--line); }
+.windows-update-card__consent > span { flex: 1 1 100%; color: var(--ink); font-size: 13px; }
+.windows-update-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 560px) {
+  .windows-update-card { padding: 15px; }
+  .windows-update-card__actions .button { flex: 1 1 auto; }
+}

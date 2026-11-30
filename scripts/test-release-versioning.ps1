@@ -25,6 +25,7 @@ Assert-Equal ((ConvertFrom-OurHomeSemVer '0.1.0').VersionCode) 1001 'Determinist
 $gradleText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\android\app\build.gradle'))
 $androidBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-android.mjs'))
 $releaseBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-release.ps1'))
+$windowsBuildScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-windows.ps1'))
 $releaseCommonScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release-common.ps1'))
 $publishReleaseScript = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'publish-release.ps1'))
 $releaseSigningEnvPattern = 'OURHOME_ANDROID_(?:KEYSTORE|KEY_ALIAS|STORE_PASSWORD|KEY_PASSWORD)'
@@ -36,6 +37,24 @@ Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'git.*worktree.*add.*--detac
 Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Push-Location\s+\$worktreePath')) $true 'Release npm commands run from the temporary worktree'
 Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Assert-OurHomeReleaseSourceState')) $true 'Release build validates clean main before creating a worktree'
 Assert-Equal ([regex]::IsMatch($publishReleaseScript, 'Assert-OurHomeReleaseSourceState')) $true 'Publisher retains clean main and origin sync validation'
+$releaseCommonText = $releaseCommonScript
+Assert-Equal ([regex]::IsMatch($releaseCommonText, "WindowsPackageId = 'ourhome'")) $true 'Windows package identity is fixed'
+Assert-Equal ([regex]::IsMatch($releaseCommonText, "WindowsChannel = 'win-x64'")) $true 'Windows Velopack channel is fixed'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'build-windows\.ps1')) $true 'Release build integrates Windows packaging'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Get-OurHomeWindowsBuildTools')) $true 'ValidateOnly checks Windows build prerequisites'
+Assert-Equal ([regex]::IsMatch($releaseCommonText, 'process\.arch') -and [regex]::IsMatch($releaseCommonText, "Node.js must be the x64 build")) $true 'Windows prerequisite check requires x64 Node.js'
+Assert-Equal ([regex]::IsMatch($releaseCommonText, "\.NET SDK 8 is required for Velopack packaging")) $true 'Windows prerequisite check requires .NET SDK 8'
+$packageLockText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\package-lock.json'))
+$velopackPackageMatch = [regex]::Match($packageLockText, '(?s)"node_modules/velopack"\s*:\s*\{.*?"version"\s*:\s*"([^"]+)"')
+if (-not $velopackPackageMatch.Success) { throw 'Pinned Velopack package version was not found in package-lock.json.' }
+$lockedVpkVersion = $velopackPackageMatch.Groups[1].Value
+$vpkVersionDeclaration = [regex]::Escape("`$vpkVersion = '$lockedVpkVersion'")
+Assert-Equal ([regex]::IsMatch($windowsBuildScript, $vpkVersionDeclaration)) $true 'VPK CLI matches locked Velopack app package version'
+$releasePayloadAssetCount = ([regex]::Matches($releaseCommonText, '\[pscustomobject\]@\{ Name =')).Count
+Assert-Equal $releasePayloadAssetCount 5 'Checksum inventory covers exactly five non-checksum assets'
+$expectedReleaseNames = @('ourhome-universal.apk', 'android-update.json', 'OurHome-Windows-x64.zip', "ourhome-$((Get-Content -Raw (Join-Path $PSScriptRoot '..\package.json') | ConvertFrom-Json).version)-win-x64-full.nupkg", 'releases.win-x64.json', 'SHA256SUMS.txt')
+Assert-Equal $expectedReleaseNames.Count 6 'Publisher release set contains exactly six assets'
+Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'WindowsPackagePath\s*=\s*Join-Path\s+\$worktreePath\s+"dist\\ourhome-')) $true 'Integrated build uses the canonical lowercase Velopack package filename'
 $windowsWorktreePath = 'C:\Users\Conta\AppData\Local\Temp\ourhome-release-build-check'
 $gitWorktreePath = $windowsWorktreePath.Replace('\', '/')
 Assert-Equal (Get-OurHomeWorktreeComparisonPath $gitWorktreePath) (Get-OurHomeWorktreeComparisonPath $windowsWorktreePath) 'Git slash paths normalize to the registered Windows worktree path'

@@ -2,7 +2,7 @@ import { createHash, createPrivateKey, randomUUID, X509Certificate } from "node:
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import selfsigned from "selfsigned";
 import { createMobileDiscoveryServer, isRfc1918Ipv4, type MobileDiscoveryServer, type MobileDiscoveryServerFactory } from "./discovery.js";
 import type { MobileAccess } from "./mobile-access.js";
@@ -62,19 +62,36 @@ export function getLanInterfaces(source: ReturnType<typeof networkInterfaces> = 
 }
 
 function dataDirectory(): string {
+  const base = process.env.OURHOME_DATA_DIR || join(
+    process.env.LOCALAPPDATA || join(homedir(), ".local", "share"),
+    "OurHomeData",
+  );
+  return resolve(base, "tls");
+}
+
+function legacyDataDirectory(): string {
+  const explicit = process.env.OURHOME_LEGACY_TLS_DIR;
+  if (explicit) return resolve(explicit);
   const base = process.env.LOCALAPPDATA || join(homedir(), ".local", "share");
-  return join(base, "OurHome", "tls");
+  return resolve(base, "OurHome", "tls");
 }
 
 export async function loadOrCreateCertificate(
   address: string,
   directory = dataDirectory(),
+  legacyDirectory?: string,
 ): Promise<{ key: string; cert: string; fingerprint: string }> {
   const safeName = address.replace(/[^0-9a-fA-F.-]/g, "_");
-  const identityPath = join(directory, `${safeName}.identity.json`);
-  await mkdir(directory, { recursive: true });
+  const destinationDirectory = resolve(directory);
+  const identityPath = join(destinationDirectory, `${safeName}.identity.json`);
+  await mkdir(destinationDirectory, { recursive: true });
   const parseIdentity = (key: string, cert: string) => {
     const parsed = new X509Certificate(cert);
+    const validFrom = Date.parse(parsed.validFrom);
+    const validTo = Date.parse(parsed.validTo);
+    const now = Date.now();
+    if (!Number.isFinite(validFrom) || !Number.isFinite(validTo) || validFrom > now || validTo < now)
+      throw new Error("Certificado local expirado ou ainda não válido.");
     if (!parsed.checkPrivateKey(createPrivateKey(key)) || !parsed.checkIP(address))
       throw new Error("Certificado local não corresponde à chave ou ao endereço da rede.");
     return {
@@ -99,6 +116,30 @@ export async function loadOrCreateCertificate(
     }
   }
 
+  if (legacyDirectory && resolve(legacyDirectory) !== destinationDirectory) {
+    const legacyPath = join(resolve(legacyDirectory), `${safeName}.identity.json`);
+    let legacyContents: string | undefined;
+    try {
+      legacyContents = await readFile(legacyPath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    if (legacyContents) {
+      let migrated: { key: string; cert: string; fingerprint: string } | undefined;
+      try {
+        const legacyIdentity = JSON.parse(legacyContents) as { key?: unknown; cert?: unknown };
+        if (typeof legacyIdentity.key === "string" && typeof legacyIdentity.cert === "string")
+          migrated = parseIdentity(legacyIdentity.key, legacyIdentity.cert);
+      } catch {
+        // Invalid legacy identity is left intact; create a new identity below.
+      }
+      if (migrated) {
+        await persistIdentity(identityPath, migrated);
+        return migrated;
+      }
+    }
+  }
+
   const generated = await selfsigned.generate(
     [{ name: "commonName", value: `OurHome ${address}` }],
     {
@@ -115,6 +156,14 @@ export async function loadOrCreateCertificate(
     },
   );
   const identity = parseIdentity(generated.private, generated.cert);
+  await persistIdentity(identityPath, identity);
+  return identity;
+}
+
+async function persistIdentity(
+  identityPath: string,
+  identity: { key: string; cert: string },
+): Promise<void> {
   const temporaryPath = `${identityPath}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporaryPath, JSON.stringify({ key: identity.key, cert: identity.cert }), {
@@ -126,7 +175,6 @@ export async function loadOrCreateCertificate(
   } finally {
     await rm(temporaryPath, { force: true });
   }
-  return identity;
 }
 
 export class LanServerController {
@@ -170,7 +218,7 @@ export class LanServerController {
         throw new Error("Escolha um endereço IPv4 privado ou Tailscale ativo deste computador.");
       }
       await this.stopActive();
-      const identity = await this.certificateProvider(address);
+      const identity = await this.certificateProvider(address, undefined, legacyDataDirectory());
       const server = this.serverFactory({ address, key: identity.key, cert: identity.cert });
       try {
         await server.listen({ host: address, port: MOBILE_API_PORT });

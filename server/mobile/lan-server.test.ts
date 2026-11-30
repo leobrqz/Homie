@@ -1,7 +1,8 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPrivateKey, X509Certificate } from "node:crypto";
+import { createHash, createPrivateKey, X509Certificate } from "node:crypto";
+import selfsigned from "selfsigned";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../core/db.js";
 import { MobileAccess } from "./mobile-access.js";
@@ -26,6 +27,30 @@ function expectValidPair(identity: { key: string; cert: string }, address: strin
   const certificate = new X509Certificate(identity.cert);
   expect(certificate.checkPrivateKey(createPrivateKey(identity.key))).toBe(true);
   expect(certificate.checkIP(address)).toBeTruthy();
+  expect(Date.parse(certificate.validFrom)).toBeLessThanOrEqual(Date.now());
+  expect(Date.parse(certificate.validTo)).toBeGreaterThanOrEqual(Date.now());
+}
+
+async function makeOutOfDateIdentity(address: string, validity: "expired" | "future") {
+  const now = Date.now();
+  const offset = validity === "expired" ? -2 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  const generated = await selfsigned.generate(
+    [{ name: "commonName", value: `OurHome ${address}` }],
+    {
+      keyType: "ec",
+      curve: "P-256",
+      algorithm: "sha256",
+      notBeforeDate: new Date(validity === "expired" ? now - 10 * 24 * 60 * 60 * 1000 : now + offset),
+      notAfterDate: new Date(validity === "expired" ? now + offset : now + 365 * 24 * 60 * 60 * 1000),
+      extensions: [
+        { name: "basicConstraints", cA: false },
+        { name: "keyUsage", digitalSignature: true, keyEncipherment: true },
+        { name: "extKeyUsage", serverAuth: true },
+        { name: "subjectAltName", altNames: [{ type: 7, ip: address }] },
+      ],
+    },
+  );
+  return { key: generated.private, cert: generated.cert };
 }
 
 const noDiscovery: MobileDiscoveryServerFactory = () => ({ start: async () => undefined, close: async () => undefined });
@@ -77,6 +102,42 @@ describe("LAN server lifecycle and TLS identity", () => {
     expect((await readdir(directory)).filter((name) => name.endsWith(".tmp"))).toHaveLength(0);
   });
 
+  it("migrates a valid legacy TLS identity without changing its fingerprint or deleting the source", async () => {
+    const legacyDirectory = await newDirectory();
+    const currentDirectory = await newDirectory();
+    const address = "192.168.41.23";
+    const legacyPath = join(legacyDirectory, `${address}.identity.json`);
+    const currentPath = join(currentDirectory, `${address}.identity.json`);
+    const original = await loadOrCreateCertificate(address, legacyDirectory);
+    const originalContents = await readFile(legacyPath, "utf8");
+
+    const migrated = await loadOrCreateCertificate(address, currentDirectory, legacyDirectory);
+
+    expect(migrated.fingerprint).toBe(original.fingerprint);
+    expectValidPair(migrated, address);
+    expect(JSON.parse(await readFile(currentPath, "utf8"))).toEqual(JSON.parse(originalContents));
+    expect(await readFile(legacyPath, "utf8")).toBe(originalContents);
+    expect((await readdir(currentDirectory)).filter((name) => name.endsWith(".tmp"))).toHaveLength(0);
+  });
+
+  it("creates a fresh identity when the legacy certificate does not match the selected IP", async () => {
+    const legacyDirectory = await newDirectory();
+    const currentDirectory = await newDirectory();
+    const address = "10.42.0.7";
+    const wrongAddress = "10.42.0.8";
+    const invalidIdentity = await loadOrCreateCertificate(wrongAddress, legacyDirectory);
+    const legacyPath = join(legacyDirectory, `${address}.identity.json`);
+    const legacyContents = JSON.stringify({ key: invalidIdentity.key, cert: invalidIdentity.cert });
+    await writeFile(legacyPath, legacyContents);
+
+    const created = await loadOrCreateCertificate(address, currentDirectory, legacyDirectory);
+
+    expectValidPair(created, address);
+    expect(created.fingerprint).not.toBe(invalidIdentity.fingerprint);
+    expect(await readFile(legacyPath, "utf8")).toBe(legacyContents);
+    expect((await readdir(currentDirectory)).filter((name) => name.endsWith(".tmp"))).toHaveLength(0);
+  });
+
   it("repairs a key/certificate mismatch instead of retaining an unusable identity", async () => {
     const directory = await newDirectory();
     const address = "10.30.4.5";
@@ -88,6 +149,32 @@ describe("LAN server lifecycle and TLS identity", () => {
     const repaired = await loadOrCreateCertificate(address, directory);
     expectValidPair(repaired, address);
     expect(repaired.fingerprint).not.toBe(other.fingerprint);
+  });
+
+  it.each([
+    { validity: "expired" as const, location: "persisted" as const },
+    { validity: "future" as const, location: "persisted" as const },
+    { validity: "expired" as const, location: "legacy" as const },
+    { validity: "future" as const, location: "legacy" as const },
+  ])("replaces a $validity $location certificate with a valid paired identity", async ({ validity, location }) => {
+    const currentDirectory = await newDirectory();
+    const legacyDirectory = location === "legacy" ? await newDirectory() : undefined;
+    const address = "192.168.45.67";
+    const invalidIdentity = await makeOutOfDateIdentity(address, validity);
+    const sourceDirectory = location === "legacy" ? legacyDirectory! : currentDirectory;
+    const sourcePath = join(sourceDirectory, `${address}.identity.json`);
+    const sourceContents = JSON.stringify(invalidIdentity);
+    await writeFile(sourcePath, sourceContents);
+    const invalidCertificate = new X509Certificate(invalidIdentity.cert);
+    const invalidFingerprint = createHash("sha256").update(invalidCertificate.raw).digest("hex");
+
+    const replacement = await loadOrCreateCertificate(address, currentDirectory, legacyDirectory);
+
+    expect(replacement.fingerprint).not.toBe(invalidFingerprint);
+    expectValidPair(replacement, address);
+    expect(JSON.parse(await readFile(join(currentDirectory, `${address}.identity.json`), "utf8")))
+      .toEqual({ key: replacement.key, cert: replacement.cert });
+    if (location === "legacy") expect(await readFile(sourcePath, "utf8")).toBe(sourceContents);
   });
 
   it("serializes stop behind an in-progress start so no listener remains active", async () => {

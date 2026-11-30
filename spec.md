@@ -1,6 +1,6 @@
 # Especificação do OurHome
 
-O OurHome é um aplicativo web para organizar uma casa compartilhada. Reúne o que falta, o que precisa ser feito, o que já foi feito, as compras, o estoque e as despesas em registros consultáveis por data e pessoa.
+O OurHome é um aplicativo local para organizar uma casa compartilhada, com interface web, host desktop Windows e aplicativo Android. Reúne o que falta, o que precisa ser feito, o que já foi feito, as compras, o estoque e as despesas em registros consultáveis por data e pessoa.
 
 ## Casa, pessoas e cadastros
 
@@ -55,6 +55,14 @@ O OurHome é um aplicativo web para organizar uma casa compartilhada. Reúne o q
 - Use o valor total informado da compra. Na ausência dele, some as linhas precificadas e indique quando a soma for parcial. Exiba `Sem valor informado` quando nenhum valor estiver preenchido e preserve zeros explícitos. Nos agrupamentos por item ou categoria, use os valores atribuídos e mostre a parcela sem rateio quando houver.
 - Exporte em CSV as listagens e relatórios com os filtros aplicados.
 
+## Host desktop Windows e atualizações
+
+- Ofereça um host desktop para Windows x64 distribuído como ZIP portátil. O pacote inclui a interface, API local, migrações e runtime necessários; sua execução não exige instalação global de Node.js. O usuário extrai o pacote completo para uma pasta gravável e inicia `OurHome.exe` na raiz, preservando junto `Update.exe`, `current/` e `packages/`.
+- O host desktop mantém o SQLite, perfil e logs fora da pasta do pacote, sob `%LOCALAPPDATA%\OurHomeData`; o banco padrão é `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite`. Atualizar ou substituir os arquivos do pacote preserva esses dados. A variável `OURHOME_DB` continua sendo respeitada para selecionar explicitamente um arquivo de banco existente; recomenda-se caminho absoluto.
+- Preserve bancos existentes e aplique as migrações versionadas na inicialização. Antes da primeira abertura com um banco reaproveitado, feche todas as instâncias, faça backup do arquivo SQLite e de eventuais sidecars `-wal`/`-shm`, e valide os dados após a migração. Não sobrescreva um banco de destino existente nem execute dois servidores OurHome simultaneamente sobre o mesmo arquivo.
+- O host Windows consulta releases estáveis no GitHub pelo atualizador Velopack. O PackageId é `ourhome` e o canal é `win-x64`; ambos são identidades persistentes e só podem mudar com migração compatível dos clientes instalados. A verificação ocorre automaticamente após a abertura e também pode ser iniciada em Configurações. O download e o reinício para aplicar uma atualização exigem confirmação explícita. Erros de consulta, download ou aplicação permanecem visíveis e não são apresentados como sucesso.
+- Releases Android e Windows compartilham versão e tag SemVer e são validadas como um conjunto antes da publicação. A validação confere identidade, versão, estrutura e checksums do ZIP/pacote/feed Windows, e identidade, versão, certificado e checksums do APK/manifesto Android. Não é exigida assinatura Authenticode nem chave/certificado externo: o APK usa `signingConfigs.debug` do Android SDK, cuja identidade deve ser preservada entre releases.
+
 ## Consistência e experiência de uso
 
 - Preserve os vínculos ao renomear ou arquivar cadastros. Registre autoria e data das correções e cancelamentos. Reflita essas operações no saldo, nas pendências e nos relatórios de forma consistente. Se uma correção deixar o saldo negativo, solicite conciliação com os movimentos que explicam a diferença.
@@ -85,6 +93,10 @@ O OurHome é um aplicativo web para organizar uma casa compartilhada. Reúne o q
 - Uma tarefa recorrente pode ser concluída por outro morador em data informada. Uma atividade avulsa aparece no mesmo histórico com sua própria autoria e data.
 - Uma conta recorrente aceita valores distintos por competência. Uma compra com cartão e a quitação da fatura aparecem nos respectivos relatórios sem duplicar o gasto.
 - Renomear uma categoria atualiza sua exibição nos filtros e gráficos e preserva as relações com os lançamentos.
+- O ZIP portátil Windows x64 abre pelo `OurHome.exe` extraído com sua estrutura completa, inicia o host sem Node.js global e mantém API local disponível em loopback.
+- O host desktop cria seu banco padrão em `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite`, reutiliza o arquivo apontado por `OURHOME_DB` e aplica migrações sem perder os registros existentes.
+- Uma atualização Windows estável usa PackageId `ourhome` e canal `win-x64`; o usuário confirma download e reinício, os dados em `OurHomeData` permanecem, e falhas não são mostradas como atualização concluída.
+- A release integrada Android/Windows publica somente após validar versões e identidades, estrutura do pacote e feed Windows, assinatura Android e checksums dos ativos locais e baixados. Não exige certificado Windows ou material de assinatura externo.
 - O APK universal instalado no Android consulta e altera os mesmos dados autoritativos do PC pela rede privada local ou Tailscale enquanto PC e servidor estão ligados; não exige nuvem nem login de morador, e o seletor de moradores serve apenas para atribuir autoria. Os fluxos principais são utilizáveis em tela de toque.
 - Com o PC desligado ou fora da rede, o Android informa que está offline, não aparenta salvar alterações e não mantém gravações para envio posterior. Com um token revogado, informa que o aparelho precisa ser pareado novamente; a revogação no PC bloqueia novas chamadas desse dispositivo sem afetar outros.
 - Uma chamada sem token válido no listener móvel é negada, requisição de pareamento só troca um QR temporário uma vez, pin TLS divergente falha fechado, e requests repetidos acima dos limites são limitados. A API loopback continua disponível ao assistente mesmo quando o listener móvel está desligado.

@@ -1,40 +1,56 @@
-# Releases do OurHome
+# Builds e releases do OurHome
 
-Uma release distribui um APK Android universal pela GitHub Releases. Ela corresponde ao commit já enviado de `main` cuja versão do pacote coincide com a tag. A publicação aceita somente o variant `release` e exige continuidade exata do certificado assinante.
+Uma release estável integra o APK Android universal e o host desktop Windows x64. A versão SemVer estável em `package.json` define o `versionName` Android, a versão Velopack Windows e a tag `vMAJOR.MINOR.PATCH`. Os artefatos devem corresponder ao mesmo commit enviado de `main`.
 
-## Assinatura
+## Assinatura e identidade
 
-O variant `release` usa `signingConfigs.debug` do Android SDK, que assina com o `debug.keystore` do perfil local do SDK (no Windows, normalmente `%USERPROFILE%\.android\debug.keystore`). Essa chave define a identidade permanente das releases: mantenha o arquivo fora do repositório e faça backup seguro. Use para a compilação a máquina que possui essa mesma chave; outra chave de debug será rejeitada pela verificação de continuidade do certificado. Não substitua nem regenere o arquivo. O publicador compara exatamente os fingerprints SHA-256 com a release estável publicada mais recente; uma divergência interrompe a publicação. Para a primeira release, defina `OURHOME_ANDROID_SIGNER_SHA256` com o digest SHA-256 confiável do certificado permitido.
-## Versioning
+Não é necessária chave privada nem certificado de assinatura externo. O APK `release` usa `signingConfigs.debug` e o `debug.keystore` do Android SDK local (normalmente `%USERPROFILE%\.android\debug.keystore`); preserve o arquivo e mantenha backup seguro fora do repositório para conservar a identidade entre versões. O Windows x64 não usa assinatura Authenticode.
 
-Defina a versão estável `MAJOR.MINOR.PATCH` em `package.json`, sem zeros à esquerda; o Android usa o mesmo valor como `versionName`. O `versionCode` determinístico é `MAJOR × 1.000.000 + MINOR × 1.000 + PATCH + 1`. `MAJOR` deve ser no máximo 2099; `MINOR` e `PATCH`, no máximo 999. As tags usam `vMAJOR.MINOR.PATCH`. O publicador compara SemVer e `versionCode` com a release estável publicada mais recente e recusa rollback ou repetição de uma versão publicada; ele só retoma um draft com a mesma tag, commit e artefatos validados.
+O publicador verifica continuidade do fingerprint SHA-256 Android. Na primeira publicação, informe `OURHOME_ANDROID_SIGNER_SHA256` com o fingerprint confiável; esse valor é uma referência pública de integridade, não uma chave de assinatura. Não regenere o `debug.keystore` nem o inclua no Git, logs, notas ou artefatos.
 
-## Build and validate
+O atualizador Windows usa o PackageId fixo `ourhome` e o canal fixo `win-x64`. O pacote Velopack do host e a ferramenta VPK ficam pinados na versão `1.3.39-g8d2844f`; altere esses identificadores somente junto com uma migração compatível do fluxo de atualização. O build Windows requer o .NET SDK no computador de compilação.
 
-Execute a partir da raiz do repositório com PowerShell 5.1 ou mais recente, Node.js 24+, Git, Java, Android SDK build-tools e GitHub CLI (`gh`) instalados.
+## Versionamento
+
+Defina a versão estável `MAJOR.MINOR.PATCH` em `package.json`, sem zeros à esquerda. O `versionCode` Android é `MAJOR × 1.000.000 + MINOR × 1.000 + PATCH + 1`; `MAJOR` deve ser no máximo 2099, e `MINOR` e `PATCH`, no máximo 999. As tags usam `vMAJOR.MINOR.PATCH`. O publicador recusa rollback, repetição de versão publicada e tags que apontem para outro commit.
+
+## Pré-requisitos e build
+
+Execute no Windows x64 com PowerShell 5.1 ou mais recente, Node.js 24 x64, .NET SDK 8, Git, Java, Android SDK build-tools e GitHub CLI (`gh`). O SDK Android local deve ter o `debug.keystore` usado para assinar as releases.
 
 ```powershell
 powershell -NoProfile -File scripts/build-release.ps1 -ValidateOnly
 powershell -NoProfile -File scripts/build-release.ps1
-powershell -NoProfile -File scripts/publish-release.ps1
-powershell -NoProfile -File scripts/publish-release.ps1 -ValidateOnly -Version '0.1.3' -NotesFile 'C:\release-notes\ourhome.md'
-powershell -NoProfile -File scripts/test-release-versioning.ps1
 ```
 
-A compilação exige a árvore `main` limpa e sincronizada com `origin/main`. Ela cria um worktree temporário detached no commit validado e executa nele `npm ci`, lint, testes e `npm run android:apk -- release`, sem substituir `node_modules` do workspace ativo. O Android SDK do mesmo perfil fornece a identidade `debug` de assinatura. Após validar o APK universal, manifesto e checksums dentro do worktree, o script copia somente `ourhome-universal.apk`, `android-update.json` e `SHA256SUMS.txt` para `dist` do workspace principal e confere novamente os artefatos copiados; o worktree temporário é removido ao terminar. Depois que o APK estiver assinado, extrai com `aapt` versão, SDKs e ABIs e com `apksigner` os fingerprints dos certificados; usa esses dados para gerar `dist/android-update.json`. Valida o manifesto contra o APK e então gera checksums SHA-256 de ambos em `dist/SHA256SUMS.txt`. O APK, catálogo e checksums são artefatos ignorados pelo Git e não devem ser commitados.
+O build exige `main` limpo e sincronizado com `origin/main`. `build-release.ps1` cria um worktree temporário detached no commit validado, executa `npm ci`, lint, testes, build do APK universal `release` e build do host Windows x64. O build Windows inclui runtime Node.js e API local no pacote; sua validação requer `OurHome.exe` e `Update.exe` na raiz do ZIP, diretórios `current/` e `packages/`, caminhos seguros sem entradas duplicadas, pacote Velopack completo e feed correspondente ao PackageId, canal, versão e bytes.
 
-O publicador começa com uma pré-validação local, somente leitura. Ele valida o APK e o checksum e mostra a versão e a tag previstas. `-ValidateOnly` aceita versão e notas para conferir o pacote sem consultar Git ou GitHub. `-WhatIf` simula uma compilação ou publicação solicitada. Para criar ou retomar um rascunho no GitHub, enviar os dois artefatos, baixá-los e conferi-los antes de publicar, informe explicitamente versão e notas:
+O fluxo valida o manifesto Android contra o APK assinado, versões, identidade do pacote, certificado e hashes. Gera `SHA256SUMS.txt` para os cinco artefatos e copia para `dist` do workspace principal somente os arquivos validados. Remove o worktree temporário em sucesso ou falha e não substitui `node_modules` do workspace ativo. Não acumule worktrees, clones ou dependências temporárias.
+
+Como parte do build Windows, `validate-windows-update.ps1` empacota e aplica localmente uma atualização do host v1 para v2. O teste inicia ambas as versões com `LOCALAPPDATA`, `OURHOME_DATA_DIR`, `OURHOME_DB` e o diretório TLS legado isolados em uma pasta temporária; usa uma porta livre apenas em `127.0.0.1`; configura e verifica casa e preferências pela API real; e confirma que SQLite, perfil Electron, pairing móvel e fingerprint TLS persistem após a atualização. Cada instância deve encerrar graciosamente antes de atualizar o pacote ou limpar os dados temporários.
+
+Os ativos da release são:
+
+- `ourhome-universal.apk`
+- `android-update.json`
+- `OurHome-Windows-x64.zip`
+- `ourhome-<versão>-win-x64-full.nupkg`
+- `releases.win-x64.json`
+- `SHA256SUMS.txt`
+
+O contrato do manifesto Android exige `maxSdk: null`. O ZIP Windows deve conter o host portátil Velopack validado. O host mantém dados fora da pasta do pacote em `%LOCALAPPDATA%\OurHomeData` e respeita o caminho definido em `OURHOME_DB`; atualizações do pacote não devem substituir o banco. Para reutilizar um banco existente, feche todas as instâncias, faça backup do SQLite e aponte `OURHOME_DB` para seu caminho absoluto antes de iniciar o host. Não sobrescreva um banco de destino existente nem rode dois servidores sobre o mesmo arquivo.
+
+Na primeira inicialização que não encontrar uma identidade TLS no diretório novo, o host migra por endereço a identidade válida de `%LOCALAPPDATA%\OurHome\tls` para `%LOCALAPPDATA%\OurHomeData\tls`, preservando o fingerprint usado pelo Android. A migração confere a chave privada, o certificado, o SAN/IP e a validade temporal (`notBefore`/`notAfter`), grava o destino por substituição atômica e mantém a cópia legada. Uma identidade legada inválida ou expirada segue o fluxo normal de geração de certificado; uma nova identidade altera o fingerprint e exige parear novamente os aparelhos Android.
+
+## Validação e publicação
+
+O publicador valida localmente manifesto, APK, assinatura, pacote e feed Velopack e checksums. `-ValidateOnly` não altera Git nem GitHub. A publicação exige a versão igual a `package.json` e um arquivo de notas fora do repositório:
 
 ```powershell
-powershell -NoProfile -File scripts/publish-release.ps1 -Publish -Version '0.1.3' -NotesFile 'C:\release-notes\ourhome.md'
+powershell -NoProfile -File scripts/publish-release.ps1 -ValidateOnly -Version '<versão>' -NotesFile 'C:\release-notes\ourhome.md'
+powershell -NoProfile -File scripts/publish-release.ps1 -Publish -Version '<versão>' -NotesFile 'C:\release-notes\ourhome.md'
 ```
 
-O arquivo de notas deve conter texto e ficar fora do repositório. O publicador exige uma árvore `main` limpa e sincronizada com `origin/main`, valida a autenticação do GitHub, cria uma tag anotada e envia somente essa tag. Releases publicadas e tags apontando para outro commit são imutáveis. Um rascunho validado pode ser retomado após falha no envio; artefatos divergentes ou inesperados interrompem a publicação para inspeção.
+Use `-Publish` somente quando a publicação for explicitamente solicitada. O publicador exige `main` limpo e sincronizado, valida autenticação GitHub, cria ou retoma um draft e envia os seis ativos. Antes de publicar, baixa os ativos do draft e compara pacote, metadados, certificados, feed e bytes com os artefatos locais validados. Em caso de divergência, interrompe e deixa o draft sem publicar. Tags e releases publicadas são imutáveis.
 
-## Artifacts and signing continuity
-
-O campo `maxSdk` do manifesto gerado precisa ser `null` para o consumidor de atualização atual; o APK do OurHome não declara limite superior. Se a extração de `aapt` passar a reportar um valor inteiro, a atualização no app rejeitará o manifesto até que a validação nativa desse atributo seja implementada e revisada.
-
-A release do GitHub contém `ourhome-universal.apk`, `android-update.json` e `SHA256SUMS.txt`. O catálogo tem `schemaVersion: 1`, `packageName`, `versionName`, `versionCode`, `minSdk`, `targetSdk`, `maxSdk`, `abis`, `signerSha256` e `asset` (`name`, `size`, `sha256`). Ele é gerado somente depois da assinatura do APK e seus valores são comparados com o binário antes do upload.
-
-O cliente Android consulta `https://api.github.com/repos/leobrqz/OurHome/releases/latest`, aceita somente uma release estável (`draft: false`, `prerelease: false`) com tag igual a `v<versionName>`, e confere os nomes dos ativos. Os `browser_download_url` devem ser HTTPS e corresponder exatamente a `github.com/leobrqz/OurHome/releases/download/<tag>/<nome-do-ativo>` antes de baixar o catálogo ou APK. O publicador verifica metadados do pacote/versão, assinatura, continuidade do certificado, checksums e bytes dos três artefatos baixados antes de publicar o rascunho. Credenciais e keystores ficam fora do Git e dos artefatos.
+O Android e o host Windows consultam somente releases estáveis. O Android valida manifesto, versão, SDK, ABI, tamanho, SHA-256 e certificado. O Windows usa o GitHub como fonte Velopack estável para `ourhome`/`win-x64`; o usuário confirma download e reinício para instalar. A identidade do pacote e o canal devem permanecer fixos para que os hosts existentes continuem recebendo atualizações.

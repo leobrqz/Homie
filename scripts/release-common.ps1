@@ -111,6 +111,11 @@ function Get-OurHomeReleaseContext {
         Tag = "v$($version.Version)"
         ApkPath = Join-Path $root 'dist\ourhome-universal.apk'
         ManifestPath = Join-Path $root 'dist\android-update.json'
+        WindowsPackageId = 'ourhome'
+        WindowsChannel = 'win-x64'
+        WindowsZipPath = Join-Path $root 'dist\OurHome-Windows-x64.zip'
+        WindowsPackagePath = Join-Path $root "dist\ourhome-$($version.Version)-win-x64-full.nupkg"
+        WindowsFeedPath = Join-Path $root 'dist\releases.win-x64.json'
         ChecksumPath = Join-Path $root 'dist\SHA256SUMS.txt'
     }
 }
@@ -163,6 +168,29 @@ function Get-OurHomeAndroidTools {
     }
 
     throw 'Android SDK build-tools (aapt.exe and apksigner.bat) were not found. Set ANDROID_HOME or ANDROID_SDK_ROOT.'
+}
+
+function Get-OurHomeWindowsBuildTools {
+    $nodeCommand = Get-Command 'node' -ErrorAction SilentlyContinue
+    if (-not $nodeCommand) { throw 'Windows release prerequisite missing: Node.js x64 was not found on PATH.' }
+    $nodeArchitecture = @(& $nodeCommand.Source -p 'process.arch' 2>&1)
+    if ($LASTEXITCODE -ne 0 -or $nodeArchitecture.Count -ne 1 -or $nodeArchitecture[0].Trim() -cne 'x64') {
+        throw 'Windows release prerequisite invalid: Node.js must be the x64 build.'
+    }
+
+    $dotnetCommand = Get-Command 'dotnet' -ErrorAction SilentlyContinue
+    if (-not $dotnetCommand) { throw 'Windows release prerequisite missing: .NET SDK 8 was not found on PATH.' }
+    $sdkList = @(& $dotnetCommand.Source --list-sdks 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw 'Windows release prerequisite check failed: dotnet --list-sdks returned an error.' }
+    $sdk8 = @($sdkList | Where-Object { $_ -match '^8\.' })
+    if ($sdk8.Count -eq 0) { throw 'Windows release prerequisite missing: .NET SDK 8 is required for Velopack packaging.' }
+
+    return [pscustomobject]@{
+        Node = $nodeCommand.Source
+        NodeArchitecture = 'x64'
+        Dotnet = $dotnetCommand.Source
+        DotnetSdk8 = [string]$sdk8[0]
+    }
 }
 
 function ConvertFrom-OurHomeApkInspection {
@@ -241,38 +269,201 @@ function Assert-OurHomeReleaseApk {
 function Write-OurHomeReleaseChecksums {
     param([Parameter(Mandatory = $true)]$Context)
 
-    $apkHash = (Get-FileHash -LiteralPath $Context.ApkPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    $manifestHash = (Get-FileHash -LiteralPath $Context.ManifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath $Context.ChecksumPath -Value @(
-        "$apkHash  ourhome-universal.apk",
-        "$manifestHash  android-update.json"
-    ) -Encoding ascii
+    $assets = @(Get-OurHomeReleasePayloadAssets -Context $Context)
+    $lines = foreach ($asset in $assets) {
+        if (-not (Test-Path -LiteralPath $asset.Path -PathType Leaf)) {
+            throw "Release asset is missing: $($asset.Name)."
+        }
+        $hash = (Get-FileHash -LiteralPath $asset.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $($asset.Name)"
+    }
+    Set-Content -LiteralPath $Context.ChecksumPath -Value $lines -Encoding ascii
+}
+
+function Get-OurHomeReleasePayloadAssets {
+    param([Parameter(Mandatory = $true)]$Context)
+
+    return @(
+        [pscustomobject]@{ Name = 'ourhome-universal.apk'; Path = $Context.ApkPath },
+        [pscustomobject]@{ Name = 'android-update.json'; Path = $Context.ManifestPath },
+        [pscustomobject]@{ Name = 'OurHome-Windows-x64.zip'; Path = $Context.WindowsZipPath },
+        [pscustomobject]@{ Name = (Split-Path -Leaf $Context.WindowsPackagePath); Path = $Context.WindowsPackagePath },
+        [pscustomobject]@{ Name = 'releases.win-x64.json'; Path = $Context.WindowsFeedPath }
+    )
+}
+
+function Get-OurHomePeMachine {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        return Get-OurHomePeMachineFromStream -Stream $stream -Length $stream.Length
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Get-OurHomePeMachineFromStream {
+    param(
+        [Parameter(Mandatory = $true)][IO.Stream]$Stream,
+        [Parameter(Mandatory = $true)][long]$Length
+    )
+
+    if ($Length -lt 70) { throw 'Windows executable has an invalid MZ header.' }
+    $dosHeader = New-Object byte[] 64
+    $readBytes = 0
+    while ($readBytes -lt $dosHeader.Length) {
+        $read = $Stream.Read($dosHeader, $readBytes, $dosHeader.Length - $readBytes)
+        if ($read -le 0) { throw 'Windows executable has a truncated MZ header.' }
+        $readBytes += $read
+    }
+    if ($dosHeader[0] -ne 0x4D -or $dosHeader[1] -ne 0x5A) { throw 'Windows executable has an invalid MZ header.' }
+    $peOffset = [BitConverter]::ToInt32($dosHeader, 0x3C)
+    if ($peOffset -lt 64 -or $peOffset -gt ($Length - 6)) { throw 'Windows executable has an invalid PE offset.' }
+    if ($Stream.CanSeek) {
+        $Stream.Position = $peOffset
+    }
+    else {
+        $remaining = $peOffset - $dosHeader.Length
+        $skipBuffer = New-Object byte[] 8192
+        while ($remaining -gt 0) {
+            $read = $Stream.Read($skipBuffer, 0, [Math]::Min($skipBuffer.Length, $remaining))
+            if ($read -le 0) { throw 'Windows executable has a truncated PE header.' }
+            $remaining -= $read
+        }
+    }
+    $peHeader = New-Object byte[] 6
+    $readBytes = 0
+    while ($readBytes -lt $peHeader.Length) {
+        $read = $Stream.Read($peHeader, $readBytes, $peHeader.Length - $readBytes)
+        if ($read -le 0) { throw 'Windows executable has a truncated PE header.' }
+        $readBytes += $read
+    }
+    if ($peHeader[0] -ne 0x50 -or $peHeader[1] -ne 0x45 -or $peHeader[2] -ne 0 -or $peHeader[3] -ne 0) {
+        throw 'Windows executable has no PE signature.'
+    }
+    return [BitConverter]::ToUInt16($peHeader, 4)
+}
+
+function Assert-OurHomeWindowsPayload {
+    param([Parameter(Mandatory = $true)][string]$PayloadDirectory)
+
+    $resolvedPayload = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $PayloadDirectory).Path)
+    $exePath = Join-Path $resolvedPayload 'OurHome.exe'
+    if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw 'Windows payload must contain OurHome.exe at its root.' }
+    if ((Get-OurHomePeMachine -Path $exePath) -ne 0x8664) { throw 'Windows OurHome.exe must target x64 (AMD64).' }
+    return $exePath
+}
+
+function Assert-OurHomeWindowsPortableZip {
+    param([Parameter(Mandatory = $true)][string]$ZipPath)
+
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+        if (@($names | Where-Object { $_ -ceq 'OurHome.exe' }).Count -ne 1 -or
+            @($names | Where-Object { $_ -ceq 'Update.exe' }).Count -ne 1 -or
+            @($names | Where-Object { $_ -match '^current/.+' }).Count -eq 0 -or
+            @($names | Where-Object { $_ -match '^packages/.+' }).Count -eq 0) {
+            throw 'Velopack portable ZIP must contain root OurHome.exe and Update.exe, plus current/ and packages/ contents.'
+        }
+        $badNames = @($names | Where-Object {
+            $_.StartsWith('/') -or $_ -match '^[A-Za-z]:' -or
+            @($_.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count -gt 0
+        })
+        if ($badNames.Count -gt 0) { throw 'Velopack portable ZIP contains an unsafe entry path.' }
+        if (@($names | Sort-Object -Unique).Count -ne $names.Count) { throw 'Velopack portable ZIP contains duplicate entry paths.' }
+
+        $exeEntry = $archive.Entries | Where-Object { $_.FullName -ceq 'OurHome.exe' } | Select-Object -First 1
+        $exeStream = $exeEntry.Open()
+        try {
+            if ((Get-OurHomePeMachineFromStream -Stream $exeStream -Length $exeEntry.Length) -ne 0x8664) { throw 'Portable ZIP OurHome.exe must target x64 (AMD64).' }
+        }
+        finally {
+            $exeStream.Dispose()
+        }
+
+    }
+    finally {
+        $archive.Dispose()
+    }
+}
+
+function Assert-OurHomeVelopackAssets {
+    param([Parameter(Mandatory = $true)]$Context)
+
+    Assert-OurHomeWindowsPortableZip -ZipPath $Context.WindowsZipPath
+    if (-not (Test-Path -LiteralPath $Context.WindowsPackagePath -PathType Leaf)) { throw 'Velopack full update package is missing.' }
+    if (-not (Test-Path -LiteralPath $Context.WindowsFeedPath -PathType Leaf)) { throw 'Velopack update feed is missing.' }
+
+    Add-Type -AssemblyName System.IO.Compression
+    $package = [IO.Compression.ZipFile]::OpenRead($Context.WindowsPackagePath)
+    try {
+        $nuspecEntries = @($package.Entries | Where-Object { $_.FullName -match '^[^/]+\.nuspec$' })
+        if ($nuspecEntries.Count -ne 1) { throw 'Velopack package must contain exactly one root nuspec file.' }
+        $reader = [IO.StreamReader]::new($nuspecEntries[0].Open())
+        try { [xml]$nuspec = $reader.ReadToEnd() }
+        finally { $reader.Dispose() }
+        $packageId = $nuspec.SelectSingleNode("/*[local-name()='package']/*[local-name()='metadata']/*[local-name()='id']")
+        $packageVersion = $nuspec.SelectSingleNode("/*[local-name()='package']/*[local-name()='metadata']/*[local-name()='version']")
+        if ($null -eq $packageId -or $packageId.InnerText -cne $Context.WindowsPackageId -or
+            $null -eq $packageVersion -or $packageVersion.InnerText -cne $Context.Version) {
+            throw 'Velopack package identity or version does not match the release.'
+        }
+    }
+    finally {
+        $package.Dispose()
+    }
+
+    $feed = Get-Content -Raw -LiteralPath $Context.WindowsFeedPath | ConvertFrom-Json
+    $assets = @($feed.Assets)
+    if ($assets.Count -ne 1) { throw 'Velopack feed must contain exactly one full package for this release.' }
+    $asset = $assets[0]
+    $packageName = Split-Path -Leaf $Context.WindowsPackagePath
+    $packageSize = [int64](Get-Item -LiteralPath $Context.WindowsPackagePath).Length
+    $packageHash = (Get-FileHash -LiteralPath $Context.WindowsPackagePath -Algorithm SHA1).Hash.ToLowerInvariant()
+    if ([string]$asset.PackageId -cne $Context.WindowsPackageId -or
+        [string]$asset.Version -cne $Context.Version -or
+        [string]$asset.Type -cne 'Full' -or
+        [string]$asset.FileName -cne $packageName -or
+        [int64]$asset.Size -ne $packageSize -or
+        ([string]$asset.SHA1).ToLowerInvariant() -cne $packageHash) {
+        throw 'Velopack feed entry does not match the full package bytes, package ID, channel, and version.'
+    }
 }
 
 function Assert-OurHomeSha256File {
     param(
         [Parameter(Mandatory = $true)][string]$ChecksumPath,
-        [Parameter(Mandatory = $true)][string]$ApkPath,
-        [Parameter(Mandatory = $true)][string]$ManifestPath
+        [Parameter(Mandatory = $true)]$Context
     )
 
     $lines = @(Get-Content -LiteralPath $ChecksumPath)
-    if ($lines.Count -ne 2) { throw 'SHA256SUMS.txt must contain exactly the APK and update catalog checksums.' }
-    $apkLine = @($lines | Where-Object { $_ -match '^([A-Fa-f0-9]{64})  ourhome-universal\.apk$' })
-    if ($apkLine.Count -ne 1) { throw 'SHA256SUMS.txt must contain one checksum for ourhome-universal.apk.' }
-    $apkExpected = [regex]::Match($apkLine[0], '^([A-Fa-f0-9]{64})  ').Groups[1].Value.ToLowerInvariant()
-    $manifestLine = @($lines | Where-Object { $_ -match '^([A-Fa-f0-9]{64})  android-update\.json$' })
-    if ($manifestLine.Count -ne 1) { throw 'SHA256SUMS.txt must contain one checksum for android-update.json.' }
-    $manifestExpected = [regex]::Match($manifestLine[0], '^([A-Fa-f0-9]{64})  ').Groups[1].Value.ToLowerInvariant()
+    $assets = @(Get-OurHomeReleasePayloadAssets -Context $Context)
+    if ($lines.Count -ne $assets.Count) { throw 'SHA256SUMS.txt must contain exactly one entry for every release payload asset.' }
 
-    $apkActual = (Get-FileHash -LiteralPath $ApkPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($apkActual -cne $apkExpected) { throw 'APK checksum does not match SHA256SUMS.txt.' }
-    $manifestActual = (Get-FileHash -LiteralPath $ManifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($manifestActual -cne $manifestExpected) { throw 'Update catalog checksum does not match SHA256SUMS.txt.' }
-    return [pscustomobject]@{
-        ApkSha256 = $apkActual
-        ManifestSha256 = $manifestActual
+    $expectedNames = @($assets | ForEach-Object { $_.Name })
+    $hashes = [ordered]@{}
+    foreach ($line in $lines) {
+        $match = [regex]::Match($line, '^([A-Fa-f0-9]{64})  ([^\\/:*?"<>|]+)$')
+        if (-not $match.Success) { throw 'SHA256SUMS.txt contains an invalid checksum line.' }
+        $name = $match.Groups[2].Value
+        if ($expectedNames -cnotcontains $name -or $hashes.Contains($name)) {
+            throw 'SHA256SUMS.txt contains an unexpected or duplicate asset name.'
+        }
+        $hashes[$name] = $match.Groups[1].Value.ToLowerInvariant()
     }
+
+    foreach ($asset in $assets) {
+        if (-not (Test-Path -LiteralPath $asset.Path -PathType Leaf)) { throw "Release asset is missing: $($asset.Name)." }
+        $actual = (Get-FileHash -LiteralPath $asset.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -cne $hashes[$asset.Name]) { throw "Release asset checksum mismatch: $($asset.Name)." }
+    }
+
+    return [pscustomobject]@{ Hashes = $hashes }
 }
 
 function New-OurHomeUpdateManifestData {

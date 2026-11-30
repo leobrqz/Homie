@@ -41,7 +41,10 @@ function renderSettings() {
 }
 
 describe("Household timezone selector", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    delete window.ourHomeDesktop;
+  });
 
   beforeEach(() => {
     mocks.api.mockReset().mockResolvedValue(mocks.context);
@@ -75,5 +78,29 @@ describe("Household timezone selector", () => {
       method: "PATCH",
       body: { name: "Casa", timezone: "America/Manaus" },
     }));
+  });
+
+  it("offers the Windows update panel in desktop settings when the secure bridge exists", async () => {
+    const getState = vi.fn().mockResolvedValue({
+      status: "idle",
+      currentVersion: "0.1.4",
+      availableVersion: null,
+      progress: null,
+      error: null,
+    });
+    window.ourHomeDesktop = {
+      updates: {
+        getState,
+        check: vi.fn(),
+        download: vi.fn(),
+        installAndRestart: vi.fn(),
+        subscribe: vi.fn(() => () => undefined),
+      },
+    };
+    renderSettings();
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizações" }));
+    expect(screen.getByRole("heading", { name: "Atualizações do aplicativo Windows" })).toBeTruthy();
+    await waitFor(() => expect(getState).toHaveBeenCalledOnce());
   });
 });

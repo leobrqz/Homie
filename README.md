@@ -11,6 +11,7 @@
 <p align="center">
   <a href="#features">Features</a> &nbsp;·&nbsp;
   <a href="#get-started">Get started</a> &nbsp;·&nbsp;
+  <a href="#windows">Windows</a> &nbsp;·&nbsp;
   <a href="#android">Android</a> &nbsp;·&nbsp;
   <a href="#build-and-develop">Build</a> &nbsp;·&nbsp;
   <a href="#repository">Repository</a>
@@ -48,6 +49,34 @@ By default, the SQLite database is created as `ourhome.sqlite` in the working di
 
 Start from **Visão geral** to review the household's open items. Use the navigation to manage **Estoque**, **Faltas**, **Compras**, **Tarefas**, **Contas**, **Agenda e avisos**, **Histórico**, **Relatórios** and **Configurações**. The quick add on the home page also lets you put a free-form item on the shopping list before adding catalog details.
 
+## Windows desktop
+
+Download `OurHome-Windows-x64.zip` and `SHA256SUMS.txt` from the same [latest stable release](https://github.com/leobrqz/OurHome/releases/latest). In PowerShell, verify the ZIP against the checksum file before extracting it:
+
+```powershell
+$line = Get-Content .\SHA256SUMS.txt | Where-Object { $_ -match '  OurHome-Windows-x64\.zip$' }
+$expected = ($line -split '\s+')[0]
+$actual = (Get-FileHash .\OurHome-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+if (-not $expected -or $actual -ne $expected.ToLowerInvariant()) { throw 'The OurHome ZIP checksum does not match.' }
+```
+
+Extract the complete ZIP, preserving its folders, into a location writable by your Windows user. Start `OurHome.exe` from the extracted folder. Keep the root launcher, `Update.exe`, `current/` and `packages/` together so Velopack can update the portable app. The desktop package includes the local interface, API and Node runtime; Node.js is not needed to run the released ZIP.
+
+The app checks for a stable update shortly after launch. You can also open **Configurações > Atualizações** and check manually. When an update is available, choose **Baixar atualização**, confirm the download, then confirm **Reiniciar e atualizar** to apply it. Keep the extracted app folder in place and writable while updating. The updater uses the fixed Velopack PackageId `ourhome` and channel `win-x64`.
+
+Windows desktop data is stored outside the extracted package at `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite`; user profile and diagnostic logs are also kept under `%LOCALAPPDATA%\OurHomeData`. Updating or replacing the app ZIP does not replace this database. The desktop launcher honors `OURHOME_DB` as an explicit database file path. Prefer an absolute path when selecting an existing database.
+
+When the current TLS directory has no identity for a selected address, the server checks the previous location `%LOCALAPPDATA%\OurHome\tls`. It copies a legacy identity only after validating that the private key matches its certificate, the certificate contains the selected IP address, and the current time is within its `notBefore`/`notAfter` validity period. The copy is written atomically to `%LOCALAPPDATA%\OurHomeData\tls`; the legacy file is left in place. If the legacy identity is invalid or expired, a new certificate is generated using the normal repair flow; because that changes the fingerprint, Android devices must be paired again.
+
+To reuse a database from an existing OurHome setup, close every OurHome window and server first and keep a backup of the SQLite file before the new app starts migrations. You can leave the database where it is and launch the portable app with that file selected:
+
+```powershell
+$env:OURHOME_DB = 'D:\OurHome\ourhome.sqlite'
+& 'D:\Apps\OurHome\OurHome.exe'
+```
+
+Do not overwrite an existing `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite` with a second database. If you want the existing database at the default path instead, back up both files, confirm the app is closed, and copy only when the destination does not already exist. Keep any remaining SQLite `-wal` and `-shm` sidecars with their database during a closed-app copy. Allow the app to apply its versioned migrations, then verify the household before removing the backup. Do not run two OurHome servers against the same database simultaneously.
+
 ## Android
 
 Download the latest [OurHome Android APK from GitHub Releases](https://github.com/leobrqz/OurHome/releases/latest) and install it on the phone.
@@ -77,7 +106,7 @@ Install Java and the Android SDK before building a debug APK.
 npm run android:apk
 ```
 
-The APK is written to `dist/ourhome-universal.apk`. See [`docs/releasing.md`](docs/releasing.md) for signed release builds and verification.
+The APK is written to `dist/ourhome-universal.apk`. See [`docs/releasing.md`](docs/releasing.md) for integrated Android and Windows release builds and verification.
 
 ## Repository
 
@@ -87,10 +116,10 @@ The APK is written to `dist/ourhome-universal.apk`. See [`docs/releasing.md`](do
 | `server/` | Local Fastify API, SQLite persistence and migrations |
 | `shared/` | Shared domain types and validation schemas |
 | `android/` | Capacitor Android application |
-| `scripts/` | Android build and release scripts |
+| `scripts/` | Android/Windows builds and integrated release tooling |
 | [`spec.md`](spec.md) | Current product specification |
-| [`docs/releasing.md`](docs/releasing.md) | Android release and verification procedure |
+| [`docs/releasing.md`](docs/releasing.md) | Integrated Android and Windows release procedure |
 
 ## Data and privacy
 
-Household data stays in the local SQLite database. The desktop API listens on `127.0.0.1` by default. Anyone who can reach the web interface can use it. Android access starts disabled and uses HTTPS pairing on the private address selected in **Configurações**.
+Household data stays in a local SQLite database. The Windows desktop host stores it at `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite` by default and honors `OURHOME_DB` when an explicit database path is set. The desktop API listens on `127.0.0.1` by default. Android uses the paired HTTPS listener on the selected private address; no cloud account or resident login is required.

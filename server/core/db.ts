@@ -1,8 +1,10 @@
 import Database from "better-sqlite3";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const migrationsDir = resolve(process.cwd(), "server/migrations");
+/** Resolve migrations beside this module so installed builds do not depend on cwd. */
+export const migrationsDirectory = fileURLToPath(new URL("../migrations/", import.meta.url));
 
 interface LegacyMovementQuantity {
   id: string;
@@ -209,12 +211,12 @@ export function openDatabase(filename: string): Database.Database {
         }[]
       ).map((x) => x.version),
     );
-    for (const file of readdirSync(migrationsDir)
+    for (const file of readdirSync(migrationsDirectory)
       .filter((x) => /^\d+_.*\.sql$/.test(x))
       .sort((a, b) => Number(a.split("_")[0]) - Number(b.split("_")[0]))) {
       const version = Number(file.split("_")[0]);
       if (applied.has(version)) continue;
-      const sql = readFileSync(resolve(migrationsDir, file), "utf8");
+      const sql = readFileSync(resolve(migrationsDirectory, file), "utf8");
       const rebuildsReferencedTable = version === 11;
       if (rebuildsReferencedTable) db.pragma("foreign_keys = OFF");
       try {

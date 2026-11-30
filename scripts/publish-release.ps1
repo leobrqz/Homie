@@ -35,9 +35,10 @@ if ($Build) {
 $tools = Get-OurHomeAndroidTools
 $metadata = Assert-OurHomeReleaseApk -Context $context -AndroidTools $tools
 Assert-OurHomeUpdateManifest -ManifestPath $context.ManifestPath -ApkPath $context.ApkPath -Context $context -AndroidTools $tools | Out-Null
-$checksums = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -ApkPath $context.ApkPath -ManifestPath $context.ManifestPath
-$apkHash = $checksums.ApkSha256
-$manifestHash = $checksums.ManifestSha256
+Assert-OurHomeVelopackAssets -Context $context
+$checksums = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -Context $context
+$apkHash = $checksums.Hashes['ourhome-universal.apk']
+$manifestHash = $checksums.Hashes['android-update.json']
 $title = "OurHome $($context.Tag)"
 
 if ($ValidateOnly -or -not $Publish) {
@@ -47,6 +48,8 @@ if ($ValidateOnly -or -not $Publish) {
     Write-Output "Signer SHA-256: $($metadata.SignerSha256Digests -join ',')"
     Write-Output "APK SHA-256: $apkHash"
     Write-Output "Catalog SHA-256: $manifestHash"
+    Write-Output "Windows package ID/channel: $($context.WindowsPackageId)/$($context.WindowsChannel)"
+    Write-Output "Windows ZIP SHA-256: $($checksums.Hashes['OurHome-Windows-x64.zip'])"
     if ($ValidateOnly) { Write-Output 'Validation-only mode performs no Git or GitHub operations.' }
     else { Write-Output 'To create or resume a draft and publish it after verification, provide -Version and -NotesFile and re-run with -Publish.' }
     return
@@ -82,6 +85,51 @@ if ($priorReleases.Count -gt 0) {
         Assert-OurHomeReleaseVersionIsNewer -CandidateVersion $context.Version -CandidateVersionCode $metadata.VersionCode -PreviousVersion $previousVersion.Version -PreviousVersionCode $previousMetadata.VersionCode
         if (($previousMetadata.SignerSha256Digests -join ',') -cne ($metadata.SignerSha256Digests -join ',')) {
             throw 'Android release signer differs from the latest published APK. Do not rotate the key or publish this artifact.'
+        }
+
+        $previousReleaseOutput = & gh release view $previousTag --json assets 2>&1
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect assets on the latest published release.' }
+        $previousRelease = (($previousReleaseOutput | Out-String) | ConvertFrom-Json)
+        $previousWindowsPackage = "ourhome-$($previousVersion.Version)-win-x64-full.nupkg"
+        $windowsAssetNames = @('OurHome-Windows-x64.zip', $previousWindowsPackage, 'releases.win-x64.json')
+        $presentWindowsAssets = @($previousRelease.assets | Where-Object { $_.name -in $windowsAssetNames } | ForEach-Object { $_.name })
+        if ($presentWindowsAssets.Count -gt 0 -and $presentWindowsAssets.Count -ne $windowsAssetNames.Count) {
+            throw 'Latest published release has only part of its Windows assets; inspect it before releasing another version.'
+        }
+        if ($presentWindowsAssets.Count -eq $windowsAssetNames.Count) {
+            $expectedPreviousAssetNames = @(
+                'ourhome-universal.apk', 'android-update.json', 'SHA256SUMS.txt',
+                'OurHome-Windows-x64.zip', $previousWindowsPackage, 'releases.win-x64.json'
+            )
+            $previousNames = @($previousRelease.assets | ForEach-Object { $_.name })
+            if ($previousNames.Count -ne $expectedPreviousAssetNames.Count -or
+                @($previousNames | Where-Object { $_ -notin $expectedPreviousAssetNames }).Count -gt 0 -or
+                @($expectedPreviousAssetNames | Where-Object { $_ -notin $previousNames }).Count -gt 0) {
+                throw 'Latest published cross-platform release does not have the exact expected Android and Windows asset set.'
+            }
+            Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @(
+                'release', 'download', $previousTag,
+                '--pattern', 'android-update.json', '--pattern', 'SHA256SUMS.txt',
+                '--pattern', 'OurHome-Windows-x64.zip', '--pattern', $previousWindowsPackage, '--pattern', 'releases.win-x64.json',
+                '--dir', $verificationRoot
+            ) -FailureMessage 'Unable to download previous cross-platform release assets'
+            $previousContext = [pscustomobject]@{
+                Root = $context.Root
+                Version = $previousVersion.Version
+                VersionCode = $previousMetadata.VersionCode
+                WindowsPackageId = $context.WindowsPackageId
+                WindowsChannel = $context.WindowsChannel
+                ApkPath = Join-Path $verificationRoot 'ourhome-universal.apk'
+                ManifestPath = Join-Path $verificationRoot 'android-update.json'
+                WindowsZipPath = Join-Path $verificationRoot 'OurHome-Windows-x64.zip'
+                WindowsPackagePath = Join-Path $verificationRoot $previousWindowsPackage
+                WindowsFeedPath = Join-Path $verificationRoot 'releases.win-x64.json'
+                ChecksumPath = Join-Path $verificationRoot 'SHA256SUMS.txt'
+            }
+            Assert-OurHomeUpdateManifest -ManifestPath $previousContext.ManifestPath -ApkPath $previousContext.ApkPath -Context $previousContext -AndroidTools $tools | Out-Null
+            Assert-OurHomeVelopackAssets -Context $previousContext
+            $previousChecksums = Assert-OurHomeSha256File -ChecksumPath $previousContext.ChecksumPath -Context $previousContext
+            if ($previousChecksums.Hashes.Count -ne 5) { throw 'Latest published release checksum inventory is incomplete.' }
         }
     }
     finally {
@@ -141,14 +189,20 @@ if ($releaseListExit -ne 0) { throw 'Unable to inspect existing GitHub releases.
 $releaseEntries = @()
 if (($releaseListOutput | Out-String).Trim()) { $releaseEntries = @(($releaseListOutput | Out-String) | ConvertFrom-Json) }
 $listedRelease = Select-OurHomeReleaseListEntry -Entries $releaseEntries -Tag $context.Tag
+$expectedAssetNames = @((Get-OurHomeReleasePayloadAssets -Context $context | ForEach-Object { $_.Name }) + 'SHA256SUMS.txt')
 if ($listedRelease) {
     $releaseOutput = & gh release view $context.Tag --json isDraft,assets 2>&1
     $releaseViewExit = $LASTEXITCODE
     if ($releaseViewExit -ne 0) { throw 'GitHub release was listed but could not be inspected.' }
     $release = (($releaseOutput | Out-String) | ConvertFrom-Json)
     if (-not $release.isDraft) { throw 'Published GitHub releases are immutable; the existing release cannot be replaced.' }
-    $unexpected = @($release.assets | Where-Object { $_.name -notin @('ourhome-universal.apk', 'android-update.json', 'SHA256SUMS.txt') })
-    if ($unexpected.Count -gt 0) { throw 'The existing draft contains unexpected assets; inspect it manually before resuming.' }
+    $unexpected = @($release.assets | Where-Object { $_.name -notin $expectedAssetNames })
+    $duplicateAssets = @($release.assets | Group-Object name | Where-Object { $_.Count -ne 1 })
+    if ($unexpected.Count -gt 0 -or $duplicateAssets.Count -gt 0) { throw 'The existing draft contains unexpected or duplicate assets; inspect it manually before resuming.' }
+    $existingNames = @($release.assets | ForEach-Object { $_.name })
+    if ($existingNames -contains 'SHA256SUMS.txt' -and $existingNames.Count -ne $expectedAssetNames.Count) {
+        throw 'The draft contains a checksum inventory without the complete current asset set; inspect or recreate the draft before resuming.'
+    }
 }
 else {
     $createArguments = @('release', 'create', $context.Tag, '--verify-tag', '--draft', '--title', $title, '--notes-file', $notes)
@@ -158,7 +212,7 @@ else {
     $release = (($releaseOutput | Out-String) | ConvertFrom-Json)
 }
 
-$expectedAssets = @($context.ApkPath, $context.ManifestPath, $context.ChecksumPath)
+$expectedAssets = @((Get-OurHomeReleasePayloadAssets -Context $context | ForEach-Object { $_.Path }) + $context.ChecksumPath)
 $existingNames = @($release.assets | ForEach-Object { $_.name })
 foreach ($asset in $expectedAssets) {
     $assetName = Split-Path -Leaf $asset
@@ -171,10 +225,28 @@ $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $verificationRoot = Join-Path $tempRoot ("ourhome-release-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $verificationRoot | Out-Null
 try {
-    Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('release', 'download', $context.Tag, '--pattern', 'ourhome-universal.apk', '--pattern', 'android-update.json', '--pattern', 'SHA256SUMS.txt', '--dir', $verificationRoot) -FailureMessage 'Unable to download draft assets for verification'
+    $downloadArguments = @('release', 'download', $context.Tag)
+    foreach ($name in $expectedAssetNames) { $downloadArguments += @('--pattern', $name) }
+    $downloadArguments += @('--dir', $verificationRoot)
+    Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList $downloadArguments -FailureMessage 'Unable to download draft assets for verification'
     $remoteApk = Join-Path $verificationRoot 'ourhome-universal.apk'
     $remoteManifest = Join-Path $verificationRoot 'android-update.json'
+    $remoteWindowsZip = Join-Path $verificationRoot 'OurHome-Windows-x64.zip'
+    $remoteWindowsPackage = Join-Path $verificationRoot (Split-Path -Leaf $context.WindowsPackagePath)
+    $remoteWindowsFeed = Join-Path $verificationRoot 'releases.win-x64.json'
     $remoteChecksums = Join-Path $verificationRoot 'SHA256SUMS.txt'
+    $remoteContext = [pscustomobject]@{
+        Version = $context.Version
+        VersionCode = $context.VersionCode
+        WindowsPackageId = $context.WindowsPackageId
+        WindowsChannel = $context.WindowsChannel
+        ApkPath = $remoteApk
+        ManifestPath = $remoteManifest
+        WindowsZipPath = $remoteWindowsZip
+        WindowsPackagePath = $remoteWindowsPackage
+        WindowsFeedPath = $remoteWindowsFeed
+        ChecksumPath = $remoteChecksums
+    }
     $remoteMetadata = Get-OurHomeApkMetadata -ApkPath $remoteApk -AndroidTools $tools
     if ($remoteMetadata.PackageName -ne 'com.ourhome.household' -or
         $remoteMetadata.VersionName -ne $context.Version -or
@@ -182,11 +254,14 @@ try {
         throw 'Downloaded draft APK has invalid OurHome package/version metadata.'
     }
     Assert-OurHomeUpdateManifest -ManifestPath $remoteManifest -ApkPath $remoteApk -Context $context -AndroidTools $tools | Out-Null
-    $remoteHashes = Assert-OurHomeSha256File -ChecksumPath $remoteChecksums -ApkPath $remoteApk -ManifestPath $remoteManifest
-    $remoteManifestHash = (Get-FileHash -LiteralPath $remoteManifest -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($remoteHashes.ApkSha256 -cne $apkHash -or $remoteManifestHash -cne $manifestHash -or
+    Assert-OurHomeVelopackAssets -Context $remoteContext
+    $remoteHashes = Assert-OurHomeSha256File -ChecksumPath $remoteChecksums -Context $remoteContext
+    $remoteChecksumHash = (Get-FileHash -LiteralPath $remoteChecksums -Algorithm SHA256).Hash.ToLowerInvariant()
+    $localChecksumHash = (Get-FileHash -LiteralPath $context.ChecksumPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $differentAssets = @($checksums.Hashes.Keys | Where-Object { $remoteHashes.Hashes[$_] -cne $checksums.Hashes[$_] })
+    if ($differentAssets.Count -gt 0 -or $remoteChecksumHash -cne $localChecksumHash -or
         ($remoteMetadata.SignerSha256Digests -join ',') -cne ($metadata.SignerSha256Digests -join ',')) {
-        throw 'Downloaded draft assets do not match the locally validated release; the draft remains unpublished.'
+        throw "Downloaded draft assets do not match the locally validated release ($($differentAssets -join ', ')); the draft remains unpublished."
     }
 }
 finally {
@@ -201,5 +276,10 @@ Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList $editArguments -FailureMessag
 $publishedOutput = & gh release view $context.Tag --json url,isDraft,assets 2>&1
 if ($LASTEXITCODE -ne 0) { throw 'Release publication was attempted but could not be verified.' }
 $published = (($publishedOutput | Out-String) | ConvertFrom-Json)
-if ($published.isDraft -or @($published.assets).Count -ne 3) { throw 'Published release verification failed.' }
+$publishedNames = @($published.assets | ForEach-Object { $_.name })
+if ($published.isDraft -or $publishedNames.Count -ne $expectedAssetNames.Count -or
+    @($publishedNames | Where-Object { $_ -notin $expectedAssetNames }).Count -gt 0 -or
+    @($expectedAssetNames | Where-Object { $_ -notin $publishedNames }).Count -gt 0) {
+    throw 'Published release verification failed.'
+}
 Write-Output $published.url
