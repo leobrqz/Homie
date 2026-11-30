@@ -41,4 +41,13 @@ Assert-Throws { ConvertFrom-OurHomeSemVer '01.2.3' } 'Leading-zero major'
 Assert-Throws { ConvertFrom-OurHomeSemVer '1.02.3' } 'Leading-zero minor'
 Assert-Throws { ConvertFrom-OurHomeSemVer '1.2.03' } 'Leading-zero patch'
 
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$missingTag = '__ourhome-test-tag-does-not-exist__'
+Assert-Equal (Get-OurHomeLocalTagObject -RepositoryRoot $repositoryRoot -Tag $missingTag) $null 'Absent local tag is reported without an error'
+$annotatedTag = Get-OurHomeLocalTagObject -RepositoryRoot $repositoryRoot -Tag 'v0.1.0'
+Assert-Equal $annotatedTag 'tag' 'Annotated local tag is detected'
+Assert-Equal (Assert-OurHomeLocalTagState -ObjectType 'tag' -ResolvedCommit ('a' * 40) -ExpectedCommit ('a' * 40)) $true 'Annotated tag pointing to expected commit is accepted'
+Assert-Throws { Assert-OurHomeLocalTagState -ObjectType 'commit' -ResolvedCommit ('a' * 40) -ExpectedCommit ('a' * 40) } 'Lightweight tag is rejected'
+Assert-Throws { Assert-OurHomeLocalTagState -ObjectType 'tag' -ResolvedCommit ('a' * 40) -ExpectedCommit ('b' * 40) } 'Annotated tag on another commit is rejected'
+
 Write-Output "Release version tests passed: $checks checks."

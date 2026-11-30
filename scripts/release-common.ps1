@@ -61,6 +61,35 @@ function Assert-OurHomeReleaseVersionIsNewer {
     }
 }
 
+function Get-OurHomeLocalTagObject {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepositoryRoot,
+        [Parameter(Mandatory = $true)][string]$Tag
+    )
+
+    # `git tag --list` exits successfully for an absent tag, so discovery does
+    # not turn the expected miss into a NativeCommandError under strict mode.
+    $names = @(& git -C $RepositoryRoot tag --list --format='%(refname:short)' -- $Tag)
+    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect local tag $Tag." }
+    if (@($names | Where-Object { $_ -ceq $Tag }).Count -eq 0) { return $null }
+    $object = (& git -C $RepositoryRoot cat-file -t $Tag | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect local tag $Tag." }
+    return $object
+}
+
+function Assert-OurHomeLocalTagState {
+    param(
+        [Parameter(Mandatory = $true)][string]$ObjectType,
+        [Parameter(Mandatory = $true)][string]$ResolvedCommit,
+        [Parameter(Mandatory = $true)][string]$ExpectedCommit
+    )
+
+    if ($ObjectType -ne 'tag' -or $ResolvedCommit -cne $ExpectedCommit) {
+        throw 'Existing local release tag is not an annotated tag for the pushed release commit.'
+    }
+    return $true
+}
+
 function Get-OurHomeReleaseContext {
     $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
     $packagePath = Join-Path $root 'package.json'

@@ -114,12 +114,12 @@ $remoteTagExit = $LASTEXITCODE
 $remoteTagLines = @($remoteTagOutput | Where-Object { $_ -match '^[A-Fa-f0-9]{40,64}\s+refs/tags/' })
 if ($remoteTagExit -notin @(0, 2)) { throw 'Unable to check whether the release tag already exists on origin.' }
 
-$localTagObject = & git -C $context.Root cat-file -t $context.Tag 2>$null
-$localTagExists = $LASTEXITCODE -eq 0
+$localTagObject = Get-OurHomeLocalTagObject -RepositoryRoot $context.Root -Tag $context.Tag
+$localTagExists = $null -ne $localTagObject
 if ($localTagExists) {
-    if ($localTagObject -ne 'tag' -or ((& git -C $context.Root rev-list -n 1 $context.Tag).Trim() -cne $head)) {
-        throw 'Existing local release tag is not an annotated tag for the pushed release commit.'
-    }
+    $localTagCommit = (& git -C $context.Root rev-list -n 1 $context.Tag | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect local tag $($context.Tag)." }
+    Assert-OurHomeLocalTagState -ObjectType $localTagObject -ResolvedCommit $localTagCommit -ExpectedCommit $head | Out-Null
 }
 
 if ($remoteTagLines.Count -gt 0) {
@@ -129,10 +129,10 @@ if ($remoteTagLines.Count -gt 0) {
     if ($remoteTagCommit -cne $head) { throw 'Existing remote release tag points to a different commit; tags are immutable.' }
     if (-not $localTagExists) {
         Invoke-OurHomeCommand -FilePath 'git' -ArgumentList @('-C', $context.Root, 'fetch', 'origin', "refs/tags/$($context.Tag):refs/tags/$($context.Tag)") -FailureMessage 'Unable to fetch the existing release tag'
-        $localTagObject = & git -C $context.Root cat-file -t $context.Tag
-        if ($localTagObject -ne 'tag' -or ((& git -C $context.Root rev-list -n 1 $context.Tag).Trim() -cne $head)) {
-            throw 'Existing release tag is not annotated for the pushed release commit.'
-        }
+        $localTagObject = Get-OurHomeLocalTagObject -RepositoryRoot $context.Root -Tag $context.Tag
+        $localTagCommit = (& git -C $context.Root rev-list -n 1 $context.Tag | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { throw "Unable to inspect local tag $($context.Tag)." }
+        Assert-OurHomeLocalTagState -ObjectType $localTagObject -ResolvedCommit $localTagCommit -ExpectedCommit $head | Out-Null
     }
 }
 elseif (-not $localTagExists) {
