@@ -1,6 +1,7 @@
 import type { HistoryType } from "../../../shared/insights";
+import type { TFunction } from "i18next";
 
-export type Translate = (key: string, options?: Record<string, unknown>) => string;
+export type Translate = TFunction<"insights">;
 
 export function getHistoryTypeLabels(t: Translate): Record<HistoryType, string> {
   return {

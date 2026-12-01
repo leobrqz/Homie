@@ -282,7 +282,9 @@ export function FinancePage() {
                 updateQuery("status", value === "todas" ? null : value);
               }}
             >
-              {t(label, value === "atrasadas" && overdueCount ? { count: overdueCount } : undefined)}
+              {value === "atrasadas" && overdueCount > 0
+                ? t(label, { count: overdueCount })
+                : t(label)}
             </button>
           ))}
         </div>

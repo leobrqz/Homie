@@ -45,6 +45,7 @@ import {
   historyStatusLabel,
   getHistoryTypeLabels,
   localizeHistoryCsv,
+  type Translate,
 } from "./history-labels";
 import "./insights.css";
 
@@ -62,16 +63,16 @@ const columnLabelKeys: Record<string, string> = {
   amountCents: "column.amountCents", status: "column.status",
 };
 const allColumns = Object.keys(columnLabelKeys);
-const dateLabel = (v: string | null | undefined, t: (key: string) => string) => v
+const dateLabel = (v: string | null | undefined, t: Translate) => v
   ? new Intl.DateTimeFormat(getAppLocale(), { dateStyle: "short", timeZone: "UTC" }).format(new Date(v.slice(0, 10) + "T12:00:00Z"))
   : t("common.emDash");
-const currency = (value: number | null | undefined, t: (key: string) => string) => value == null
+const currency = (value: number | null | undefined, t: Translate) => value == null
   ? t("value.unavailable")
   : new Intl.NumberFormat(getAppLocale(), { style: "currency", currency: "BRL" }).format(value / 100);
-const reais = (value: number | null | undefined, t: (key: string) => string) => value == null
+const reais = (value: number | null | undefined, t: Translate) => value == null
   ? t("value.unavailable")
   : new Intl.NumberFormat(getAppLocale(), { style: "currency", currency: "BRL" }).format(value);
-const quantity = (value: string | null | undefined, t: (key: string) => string) => value == null
+const quantity = (value: string | null | undefined, t: Translate) => value == null
   ? t("common.emDash")
   : new Intl.NumberFormat(getAppLocale(), { maximumFractionDigits: 4 }).format(Number(value));
 const escape = (v: string) => encodeURIComponent(v);
@@ -123,13 +124,13 @@ function useLookups() {
 function catalogOptions(catalog: CatalogEntryView[], kind: string) {
   return catalog.filter((x) => x.kind === kind);
 }
-function fieldLabel(id: string, fields: CustomFieldDefinition[], t: (key: string, options?: Record<string, unknown>) => string) {
+function fieldLabel(id: string, fields: CustomFieldDefinition[], t: Translate) {
   const field = fields.find((item) => item.id === id);
   return field
     ? field.label + (field.archivedAt ? " " + t("field.archivedSuffix") : "")
     : t("field.archived", { id });
 }
-function formatFieldValue(value: unknown, field: CustomFieldDefinition | undefined, t: (key: string, options?: Record<string, unknown>) => string) {
+function formatFieldValue(value: unknown, field: CustomFieldDefinition | undefined, t: Translate) {
   if (value == null || value === "") return t("value.empty");
   if (field?.kind === "select" && typeof value === "string")
     return field.options.find((option) => option.id === value)?.label ?? t("field.optionArchived", { value });
@@ -139,7 +140,7 @@ function formatFieldValue(value: unknown, field: CustomFieldDefinition | undefin
   if (field?.kind === "date" && typeof value === "string") return dateLabel(value, t);
   return String(value);
 }
-function columnLabel(id: string, fields: CustomFieldDefinition[], t: (key: string, options?: Record<string, unknown>) => string) {
+function columnLabel(id: string, fields: CustomFieldDefinition[], t: Translate) {
   const key = columnLabelKeys[id];
   return key ? t(key) : fieldLabel(id, fields, t);
 }
@@ -580,7 +581,7 @@ function ViewBar({
 function queryUrl(path: string, q: unknown) {
   return `${path}?q=${escape(JSON.stringify(q))}`;
 }
-async function downloadCsv(path: string, q: unknown, name: string, t: (key: string) => string) {
+async function downloadCsv(path: string, q: unknown, name: string, t: Translate) {
   const response = await apiBinary(queryUrl(path, q));
   const source = await response.text();
   const content =
@@ -897,7 +898,7 @@ export function HistoryPage() {
     </main>
   );
 }
-function cell(row: HistoryRow, col: string, fields: CustomFieldDefinition[], t: (key: string) => string) {
+function cell(row: HistoryRow, col: string, fields: CustomFieldDefinition[], t: Translate) {
   const field = fields.find((item) => item.id === col);
   if (field) return formatFieldValue(row.fields[col], field, t);
   const value = (row as unknown as Record<string, unknown>)[col];
