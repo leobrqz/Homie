@@ -177,11 +177,24 @@ function Get-OurHomeWindowsBuildTools {
     $sdk8 = @($sdkList | Where-Object { $_ -match '^8\.' })
     if ($sdk8.Count -eq 0) { throw 'Windows release prerequisite missing: .NET SDK 8 is required for Velopack packaging.' }
 
+    $windows = if ($env:WINDIR) { $env:WINDIR } else { 'C:\Windows' }
+    $framework = Join-Path $windows 'Microsoft.NET\Framework64\v4.0.30319'
+    $compiler = Join-Path $framework 'csc.exe'
+    if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
+        throw 'Windows release prerequisite missing: x64 .NET Framework 4 compiler is required to build the native tray launcher.'
+    }
+    foreach ($reference in @('System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $framework $reference) -PathType Leaf)) {
+            throw "Windows release prerequisite missing: in-box .NET Framework reference $reference."
+        }
+    }
+
     return [pscustomobject]@{
         Node = $nodeCommand.Source
         NodeArchitecture = 'x64'
         Dotnet = $dotnetCommand.Source
         DotnetSdk8 = [string]$sdk8[0]
+        FrameworkCompiler = $compiler
     }
 }
 
@@ -347,6 +360,40 @@ function Assert-OurHomeWindowsPayload {
     $exePath = Join-Path $resolvedPayload 'OurHome.exe'
     if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw 'Windows payload must contain OurHome.exe at its root.' }
     if ((Get-OurHomePeMachine -Path $exePath) -ne 0x8664) { throw 'Windows OurHome.exe must target x64 (AMD64).' }
+    $requiredFiles = @(
+        'resources\runtime\node.exe',
+        'Velopack.dll',
+        'Newtonsoft.Json.dll',
+        'resources\app\package.json',
+        'resources\app\dist\public\index.html',
+        'resources\app\dist\server\main.js',
+        'resources\app\dist\shared\pantry.js',
+        'resources\app\node_modules\fastify\package.json',
+        'resources\app\node_modules\better-sqlite3\package.json',
+        'resources\app\node_modules\better-sqlite3\build\Release\better_sqlite3.node',
+        'resources\app\node_modules\velopack\lib\native\velopack_nodeffi_win_x64_msvc.node'
+    )
+    foreach ($relativePath in $requiredFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $resolvedPayload $relativePath) -PathType Leaf)) {
+            throw "Pruned Windows payload is missing required runtime file $relativePath."
+        }
+    }
+    if (@(Get-ChildItem -LiteralPath (Join-Path $resolvedPayload 'resources\app\dist\server\migrations') -File -Filter '*.sql').Count -eq 0) {
+        throw 'Pruned Windows payload must include SQL migrations.'
+    }
+    $forbidden = @(
+        'resources\app\node_modules\electron',
+        'resources\app\node_modules\electron-builder',
+        'resources\app\node_modules\react',
+        'resources\app\node_modules\react-dom',
+        'resources\app\node_modules\@capacitor',
+        'resources\app\node_modules\@fontsource-variable'
+    )
+    foreach ($relativePath in $forbidden) {
+        if (Test-Path -LiteralPath (Join-Path $resolvedPayload $relativePath)) {
+            throw "Windows runtime payload includes a development or browser dependency: $relativePath."
+        }
+    }
     return $exePath
 }
 
@@ -358,12 +405,38 @@ function Assert-OurHomeWindowsPortableZip {
     $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
     try {
         $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+        $zipBytes = (Get-Item -LiteralPath $ZipPath).Length
+        if ($zipBytes -gt 60MB) { throw "Windows portable ZIP exceeds the 60 MiB limit ($zipBytes bytes)." }
         if (@($names | Where-Object { $_ -ieq 'OurHome.exe' }).Count -ne 1 -or
             @($names | Where-Object { $_ -ieq 'Update.exe' }).Count -ne 1 -or
             @($names | Where-Object { $_ -ceq '.portable' }).Count -ne 1 -or
             @($names | Where-Object { $_ -match '^current/.+' }).Count -eq 0 -or
             @($names | Where-Object { $_ -match '^current/OurHome\.exe$' -or $_ -match '^current/ourhome\.exe$' }).Count -ne 1) {
             throw 'Velopack portable ZIP must contain its marker, root launcher, Update.exe, and current/OurHome.exe.'
+        }
+        $requiredEntries = @(
+            'current/Velopack.dll',
+            'current/Newtonsoft.Json.dll',
+            'current/resources/runtime/node.exe',
+            'current/resources/app/package.json',
+            'current/resources/app/dist/public/index.html',
+            'current/resources/app/dist/server/main.js',
+            'current/resources/app/dist/shared/pantry.js',
+            'current/resources/app/node_modules/fastify/package.json',
+            'current/resources/app/node_modules/better-sqlite3/package.json',
+            'current/resources/app/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+            'current/resources/app/node_modules/velopack/lib/native/velopack_nodeffi_win_x64_msvc.node'
+        )
+        foreach ($requiredEntry in $requiredEntries) {
+            if (@($names | Where-Object { $_ -ceq $requiredEntry }).Count -ne 1) {
+                throw "Velopack portable ZIP is missing required runtime entry $requiredEntry."
+            }
+        }
+        if (@($names | Where-Object { $_ -match '^current/resources/app/dist/server/migrations/[^/]+\.sql$' }).Count -eq 0) {
+            throw 'Velopack portable ZIP must contain SQL migrations.'
+        }
+        if (@($names | Where-Object { $_ -match '(?i)(^|/)(electron\.exe|chrome_.*\.pak|locales/[^/]+\.pak|node_modules/(electron|electron-builder|react|react-dom)(/|$)|node_modules/@capacitor/)' }).Count -gt 0) {
+            throw 'Velopack portable ZIP contains Electron/Chromium or a development-only browser dependency.'
         }
         $badNames = @($names | Where-Object {
             $_.StartsWith('/') -or $_ -match '^[A-Za-z]:' -or
@@ -372,13 +445,15 @@ function Assert-OurHomeWindowsPortableZip {
         if ($badNames.Count -gt 0) { throw 'Velopack portable ZIP contains an unsafe entry path.' }
         if (@($names | Sort-Object -Unique).Count -ne $names.Count) { throw 'Velopack portable ZIP contains duplicate entry paths.' }
 
-        $exeEntry = $archive.Entries | Where-Object { $_.FullName -ieq 'OurHome.exe' } | Select-Object -First 1
-        $exeStream = $exeEntry.Open()
-        try {
-            if ((Get-OurHomePeMachineFromStream -Stream $exeStream -Length $exeEntry.Length) -ne 0x8664) { throw 'Portable ZIP OurHome.exe must target x64 (AMD64).' }
-        }
-        finally {
-            $exeStream.Dispose()
+        foreach ($entryName in @('OurHome.exe', 'current/OurHome.exe')) {
+            $exeEntry = $archive.Entries | Where-Object { $_.FullName -ieq $entryName } | Select-Object -First 1
+            $exeStream = $exeEntry.Open()
+            try {
+                if ((Get-OurHomePeMachineFromStream -Stream $exeStream -Length $exeEntry.Length) -ne 0x8664) {
+                    throw "Portable ZIP $entryName must target x64 (AMD64)."
+                }
+            }
+            finally { $exeStream.Dispose() }
         }
 
     }

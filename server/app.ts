@@ -27,6 +27,7 @@ import { registerInsightRoutes } from "./insights/routes.js";
 import type { MobileAccess } from "./mobile/mobile-access.js";
 import type { LanServerController } from "./mobile/lan-server.js";
 import { MobileRateLimiter } from "./mobile/rate-limiter.js";
+import { registerDesktopUpdateRoutes, type DesktopUpdateController } from "./desktop-updates.js";
 
 const now = () => new Date().toISOString();
 function fail(status: number, code: string, message: string): never {
@@ -56,11 +57,13 @@ export interface AppOptions {
   mobileAccess?: MobileAccess;
   lanController?: LanServerController;
   rateLimit?: { globalMax: number; pairingMax: number; timeWindowMs: number };
+  desktopUpdates?: DesktopUpdateController;
+  desktopUpdateHost?: string;
 }
 
 export function buildApp(options: AppOptions = {}) {
   const app = Fastify({
-    logger: true,
+    logger: options.desktopUpdates ? { stream: process.stderr } : true,
     bodyLimit: 64 * 1024,
     ...(options.https ? { https: options.https } : {}),
   });
@@ -238,6 +241,13 @@ export function buildApp(options: AppOptions = {}) {
         return reply.code(404).send({ error: { code: "not_found", message: "Aparelho não encontrado." } });
       return { id: deviceId, revoked: true };
     });
+  }
+
+  if (options.desktopUpdates && !options.networkAccess) {
+    if (!options.desktopUpdateHost) {
+      throw new Error("O host local do atualizador precisa ser definido explicitamente.");
+    }
+    registerDesktopUpdateRoutes(app, options.desktopUpdates, options.desktopUpdateHost);
   }
 
   app.patch("/api/household", async (request) => {

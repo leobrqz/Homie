@@ -8,7 +8,7 @@ Não é necessária chave privada nem certificado de assinatura externo. O APK `
 
 O publicador verifica continuidade do fingerprint SHA-256 Android. Na primeira publicação, informe `OURHOME_ANDROID_SIGNER_SHA256` com o fingerprint confiável; esse valor é uma referência pública de integridade, não uma chave de assinatura. Não regenere o `debug.keystore` nem o inclua no Git, logs, notas ou artefatos.
 
-O atualizador Windows usa o PackageId fixo `ourhome` e o canal fixo `win-x64`. O pacote Velopack do host e a ferramenta VPK ficam pinados na versão `1.3.39-g8d2844f`; altere esses identificadores somente junto com uma migração compatível do fluxo de atualização. O build Windows requer o .NET SDK no computador de compilação.
+O host consulta releases estaveis com PackageId `ourhome` e canal `win-x64` usando a biblioteca Velopack incluida. As atualizacoes sao coordenadas entre o launcher da bandeja e o processo Node para que a API/SQLite fechem antes do apply e a versao atual reinicie.
 
 ## Versionamento
 
@@ -16,20 +16,19 @@ Defina a versão estável `MAJOR.MINOR.PATCH` em `package.json`, sem zeros à es
 
 ## Pré-requisitos e build
 
-Execute no Windows x64 com PowerShell 5.1 ou mais recente, Node.js 24 x64, .NET SDK 8, Git, Java, Android SDK build-tools e GitHub CLI (`gh`). O SDK Android local deve ter o `debug.keystore` usado para assinar as releases.
+Execute em Windows 10/11 x64 com PowerShell 5.1 ou mais recente, Node.js 24 x64, .NET SDK 8, o compilador e referencias .NET Framework 4 em `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319`, Git, Java, Android SDK build-tools e GitHub CLI (`gh`). O computador de build usa `csc.exe` e as referencias WinForms/Drawing ja presentes no framework do Windows; o host usa o CLR 4 e WinForms fornecidos como componentes do Windows 10/11, sem runtime adicional baixado. O SDK Android local deve ter o `debug.keystore` usado para assinar as releases. O build restaura Velopack `net472` e Newtonsoft.Json em staging local descartavel, sem instalacao global.
 
 ```powershell
 powershell -NoProfile -File scripts/build-release.ps1 -ValidateOnly
 powershell -NoProfile -File scripts/build-release.ps1
 ```
 
-`build-release.ps1` compila o estado atual do checkout, incluindo alterações não commitadas, usando o `node_modules` existente. Não exige estado Git limpo ou sincronizado, não cria worktree, não reinstala dependências e não para nem reinicia um `npm run dev` ativo. Executa lint, testes, build do APK universal `release` e do host Windows x64. O Windows inclui runtime Node.js e API local; o ZIP portátil contém `.portable`, launcher `ourhome.exe`, `Update.exe` e `current/OurHome.exe`, e o build valida o pacote Full e o feed Velopack.
+`build-release.ps1` compila o estado atual do checkout, incluindo alteracoes nao commitadas, usando o `node_modules` existente. Nao exige estado Git limpo ou sincronizado, nao cria worktree, nao reinstala dependencias e nao para nem reinicia um `npm run dev` ativo. Executa lint, testes, build do APK universal `release` e do host Windows x64. O pacote Windows usa launcher nativo de bandeja, navegador padrao e runtime Node incluido, sem Electron/Chromium ou Node global; o host espera READY e healthcheck da API/UI antes de abrir o navegador. O launcher compila contra Velopack `net472` fixado na mesma versao do CLI, executa hooks do pacote com `SetAutoApplyOnStartup(false)` e deixa a aplicacao explicita na UI.
 
 Para publicar, faça commit e push das alterações e gere os artefatos novamente a partir desse commit enviado, com o checkout em `main` limpo e sincronizado. O publicador exige esse estado antes de criar ou publicar a release.
 
-O fluxo valida o manifesto Android contra o APK assinado, versões, identidade do pacote, certificado e hashes. Gera `SHA256SUMS.txt` para os cinco artefatos em `dist`; o build Windows limpa seu staging temporário `dist/windows-host` em sucesso ou falha, mantendo os seis artefatos finais. O build integrado não executa a simulação local de atualização v1→v2.
+O fluxo valida manifesto, APK, pacote Windows, feed, identidades e checksums e exige que o Portable ZIP compactado nao exceda 60 MiB. O inventario compactado por componente e exibido no build. Gera `SHA256SUMS.txt` para os seis ativos em `dist`; o build limpa seu staging temporario `dist/windows-host` em sucesso ou falha. A execucao padrao nao simula uma atualizacao v1 para v2.
 
-`validate-windows-update.ps1` permanece disponível para uso manual opcional com os parâmetros de payload e VPK. Quando executado, isola em uma pasta temporária os dados da aplicação, banco, perfil Electron e diretórios TLS via `LOCALAPPDATA`, `OURHOME_DATA_DIR`, `OURHOME_DB` e `OURHOME_LEGACY_TLS_DIR`. `Update.exe` grava seu log de aplicação nessa pasta com `--log`; a biblioteca Velopack em processo ainda pode gravar seu log padrão em `%LOCALAPPDATA%\velopack\velopack_ourhome.log`, pois não há override de diretório de log no contrato Node disponível. O teste usa uma porta livre apenas em `127.0.0.1`, configura e verifica casa e preferências pela API real, e confirma que SQLite, perfil Electron, pairing móvel e fingerprint TLS persistem após a atualização. Cada instância deve encerrar graciosamente antes de atualizar o pacote ou limpar os dados temporários.
 
 Os ativos da release são:
 
@@ -40,7 +39,7 @@ Os ativos da release são:
 - `releases.win-x64.json`
 - `SHA256SUMS.txt`
 
-O contrato do manifesto Android exige `maxSdk: null`. O ZIP Windows deve conter o host portátil Velopack validado. O host mantém dados fora da pasta do pacote em `%LOCALAPPDATA%\OurHomeData` e respeita o caminho definido em `OURHOME_DB`; atualizações do pacote não devem substituir o banco. Para reutilizar um banco existente, feche todas as instâncias, faça backup do SQLite e aponte `OURHOME_DB` para seu caminho absoluto antes de iniciar o host. Não sobrescreva um banco de destino existente nem rode dois servidores sobre o mesmo arquivo.
+O contrato do manifesto Android exige `maxSdk: null`. O ZIP Windows deve conter o stub Velopack de raiz, `Update.exe`, o host x64 em `current/OurHome.exe`, runtime Node em `current/resources/runtime/node.exe`, UI, API, migrations e somente o grafo de dependencias de servidor.
 
 Na primeira inicialização que não encontrar uma identidade TLS no diretório novo, o host migra por endereço a identidade válida de `%LOCALAPPDATA%\OurHome\tls` para `%LOCALAPPDATA%\OurHomeData\tls`, preservando o fingerprint usado pelo Android. A migração confere a chave privada, o certificado, o SAN/IP e a validade temporal (`notBefore`/`notAfter`), grava o destino por substituição atômica e mantém a cópia legada. Uma identidade legada inválida ou expirada segue o fluxo normal de geração de certificado; uma nova identidade altera o fingerprint e exige parear novamente os aparelhos Android.
 

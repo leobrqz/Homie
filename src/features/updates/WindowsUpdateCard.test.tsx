@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WindowsUpdateCard } from "./WindowsUpdateCard";
 import type { WindowsUpdateBridge, WindowsUpdateSnapshot } from "./windows-update-contract";
 
+const updates = vi.hoisted(() => ({ bridge: null as unknown }));
+vi.mock("./windows-update-contract", () => ({
+  getWindowsUpdateBridge: () => updates.bridge,
+}));
+
 const state = (overrides: Partial<WindowsUpdateSnapshot> = {}): WindowsUpdateSnapshot => ({
   status: "idle",
   currentVersion: "0.1.4",
@@ -24,13 +29,13 @@ function deferred<T>() {
 }
 
 function installBridge(bridge: WindowsUpdateBridge) {
-  window.ourHomeDesktop = { updates: bridge };
+  updates.bridge = bridge;
 }
 
 describe("Windows update settings", () => {
   afterEach(() => {
     cleanup();
-    delete window.ourHomeDesktop;
+    updates.bridge = null;
   });
 
   it("shows distinct checking and preparing/download states with useful progress announcements", async () => {

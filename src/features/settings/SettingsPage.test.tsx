@@ -6,6 +6,7 @@ import { SettingsPage } from "./SettingsPage";
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
+  windowsUpdateBridge: null as unknown,
   context: {
     setupRequired: false,
     context: {
@@ -16,6 +17,10 @@ const mocks = vi.hoisted(() => ({
       memberName: "Ana",
     },
   },
+}));
+
+vi.mock("../updates/windows-update-contract", () => ({
+  getWindowsUpdateBridge: () => mocks.windowsUpdateBridge,
 }));
 
 vi.mock("../../lib/api", () => ({
@@ -43,7 +48,7 @@ function renderSettings() {
 describe("Household timezone selector", () => {
   afterEach(() => {
     cleanup();
-    delete window.ourHomeDesktop;
+    mocks.windowsUpdateBridge = null;
   });
 
   beforeEach(() => {
@@ -88,14 +93,12 @@ describe("Household timezone selector", () => {
       progress: null,
       error: null,
     });
-    window.ourHomeDesktop = {
-      updates: {
+    mocks.windowsUpdateBridge = {
         getState,
         check: vi.fn(),
         download: vi.fn(),
         installAndRestart: vi.fn(),
         subscribe: vi.fn(() => () => undefined),
-      },
     };
     renderSettings();
 

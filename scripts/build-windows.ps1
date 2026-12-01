@@ -32,15 +32,50 @@ try {
         throw 'Building Velopack assets requires the .NET 8 SDK. Install it; the script will not install or update a global tool.'
     }
 
+    New-Item -ItemType Directory -Path $toolRoot -Force | Out-Null
+    Invoke-OurHomeCommand -FilePath 'dotnet' -ArgumentList @(
+        'tool', 'install', '--tool-path', $toolRoot, 'vpk', '--version', $vpkVersion,
+        '--ignore-failed-sources'
+    ) -FailureMessage "Unable to install pinned Velopack CLI v$vpkVersion into temporary staging"
+    $vpk = Join-Path $toolRoot 'vpk.exe'
+    if (-not (Test-Path -LiteralPath $vpk -PathType Leaf)) { throw 'Pinned Velopack CLI executable was not installed.' }
+
+    $sdkProject = Join-Path $toolRoot 'velopack-host-sdk.csproj'
+    $restorePackages = Join-Path $toolRoot '.nuget'
+    $projectText = @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net472</TargetFramework></PropertyGroup>
+  <ItemGroup><PackageReference Include="Velopack" Version="1.3.39-g8d2844f" /></ItemGroup>
+</Project>
+'@
+    [IO.File]::WriteAllText($sdkProject, $projectText, [Text.UTF8Encoding]::new($false))
+    Invoke-OurHomeCommand -FilePath 'dotnet' -ArgumentList @('restore', $sdkProject, '--packages', $restorePackages) `
+        -FailureMessage "Unable to restore the pinned Velopack $vpkVersion .NET Framework SDK into local release staging"
+    $sdkAssembly = Join-Path $restorePackages "velopack\$vpkVersion\lib\net472\Velopack.dll"
+    $jsonAssembly = Join-Path $restorePackages 'newtonsoft.json\13.0.4\lib\net45\Newtonsoft.Json.dll'
+    if (-not (Test-Path -LiteralPath $sdkAssembly -PathType Leaf) -or -not (Test-Path -LiteralPath $jsonAssembly -PathType Leaf)) {
+        throw 'Pinned Velopack .NET Framework SDK dependencies were not restored into local staging.'
+    }
+
     Push-Location $context.Root
     try {
-        Invoke-OurHomeCommand -FilePath 'npm' -ArgumentList @('run', 'desktop:build:windows') -FailureMessage 'Windows x64 host build failed'
+        $oldVelopackAssembly = $env:OURHOME_VELOPACK_SDK_ASSEMBLY
+        $oldNewtonsoftAssembly = $env:OURHOME_NEWTONSOFT_ASSEMBLY
+        try {
+            $env:OURHOME_VELOPACK_SDK_ASSEMBLY = $sdkAssembly
+            $env:OURHOME_NEWTONSOFT_ASSEMBLY = $jsonAssembly
+            Invoke-OurHomeCommand -FilePath 'npm' -ArgumentList @('run', 'desktop:build:windows') -FailureMessage 'Windows x64 host build failed'
+        }
+        finally {
+            $env:OURHOME_VELOPACK_SDK_ASSEMBLY = $oldVelopackAssembly
+            $env:OURHOME_NEWTONSOFT_ASSEMBLY = $oldNewtonsoftAssembly
+        }
     }
     finally {
         Pop-Location
     }
 
-    $hostOutputs = @(Get-ChildItem -LiteralPath $payloadRoot -Force)
+    $hostOutputs = @(Get-ChildItem -LiteralPath $payloadRoot -Force | Where-Object { [IO.Path]::GetFullPath($_.FullName) -ine [IO.Path]::GetFullPath($toolRoot) })
     if ($hostOutputs.Count -eq 0) { throw 'Windows host build produced no payload files.' }
     New-Item -ItemType Directory -Path $appPayload | Out-Null
     foreach ($item in $hostOutputs) {
@@ -49,14 +84,6 @@ try {
         }
     }
     Assert-OurHomeWindowsPayload -PayloadDirectory $appPayload | Out-Null
-
-    New-Item -ItemType Directory -Path $toolRoot -Force | Out-Null
-    Invoke-OurHomeCommand -FilePath 'dotnet' -ArgumentList @(
-        'tool', 'install', '--tool-path', $toolRoot, 'vpk', '--version', $vpkVersion,
-        '--ignore-failed-sources'
-    ) -FailureMessage "Unable to install pinned Velopack CLI v$vpkVersion into temporary staging"
-    $vpk = Join-Path $toolRoot 'vpk.exe'
-    if (-not (Test-Path -LiteralPath $vpk -PathType Leaf)) { throw 'Pinned Velopack CLI executable was not installed.' }
 
     New-Item -ItemType Directory -Path $velopackRoot -Force | Out-Null
     Invoke-OurHomeCommand -FilePath $vpk -ArgumentList @(
@@ -88,6 +115,32 @@ try {
     Copy-Item -LiteralPath $packages[0].FullName -Destination $context.WindowsPackagePath -Force
     Copy-Item -LiteralPath $feed -Destination $context.WindowsFeedPath -Force
 
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $portableBytes = (Get-Item -LiteralPath $context.WindowsZipPath).Length
+    $portableLimit = 60MB
+    if ($portableBytes -gt $portableLimit) {
+        throw "Windows portable ZIP exceeds the 60 MiB limit ($portableBytes bytes)."
+    }
+    $portableArchive = [IO.Compression.ZipFile]::OpenRead($context.WindowsZipPath)
+    try {
+        $inventory = @($portableArchive.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | ForEach-Object {
+            $prefix = ($_.FullName.Replace('\', '/') -split '/', 2)[0]
+            if ($_.FullName.Contains('/')) { $prefix } else { 'root' }
+        } | Group-Object | Sort-Object Name | ForEach-Object {
+            $component = $_.Name
+            $bytes = [long]0
+            foreach ($entry in $portableArchive.Entries) {
+                $normalized = $entry.FullName.Replace('\', '/')
+                $entryPrefix = ($normalized -split '/', 2)[0]
+                $entryComponent = if ($normalized.Contains('/')) { $entryPrefix } else { 'root' }
+                if ($entryComponent -ceq $component -and -not $entry.FullName.EndsWith('/')) { $bytes += $entry.CompressedLength }
+            }
+            [pscustomobject]@{ Component = $component; CompressedBytes = $bytes }
+        })
+    }
+    finally { $portableArchive.Dispose() }
+
     $validationContext = [pscustomobject]@{
         Version = $context.Version
         WindowsPackageId = $context.WindowsPackageId
@@ -98,9 +151,15 @@ try {
     }
     Assert-OurHomeWindowsPayload -PayloadDirectory $appPayload | Out-Null
     Assert-OurHomeVelopackAssets -Context $validationContext
+    Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @(
+        '-NoProfile', '-File', (Join-Path $context.Root 'scripts\test-windows-host-smoke.ps1'),
+        '-PortableZip', $context.WindowsZipPath
+    ) -FailureMessage 'Packaged Windows host loopback/startup/shutdown smoke failed'
 
     Write-Output "Built OurHome Windows x64 artifacts for $($context.Version) using Velopack $vpkVersion."
     Write-Output "Portable ZIP: $($context.WindowsZipPath)"
+    Write-Output "Portable ZIP size: $portableBytes bytes (limit $portableLimit bytes)."
+    foreach ($row in $inventory) { Write-Output "ZIP component $($row.Component): $($row.CompressedBytes) compressed bytes." }
     Write-Output "Full package: $($context.WindowsPackagePath)"
     Write-Output "Update feed: $($context.WindowsFeedPath)"
 }

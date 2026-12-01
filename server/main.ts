@@ -6,12 +6,20 @@ import { openDatabase } from "./core/db.js";
 import { buildApp } from "./app.js";
 import { MobileAccess } from "./mobile/mobile-access.js";
 import { LanServerController } from "./mobile/lan-server.js";
+import { createDesktopUpdateController, type DesktopUpdateController } from "./desktop-updates.js";
+import {
+  coordinateDesktopApply,
+  DesktopControlDecoder,
+  DESKTOP_CONTROL_PREFIX,
+  writeDesktopControlFrame,
+} from "./desktop-control.js";
 
 export type ServerOptions = {
   databasePath?: string;
   host?: string;
   port?: number;
   publicRoot?: string;
+  desktopUpdates?: DesktopUpdateController;
 };
 
 export type RunningServer = {
@@ -42,7 +50,15 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   });
   let app: ReturnType<typeof buildApp>;
   try {
-    app = buildApp({ database: db, lanController, mobileAccess, host });
+    app = buildApp({
+      database: db,
+      lanController,
+      mobileAccess,
+      host,
+      ...(options.desktopUpdates && !process.env.OURHOME_NETWORK_ACCESS
+        ? { desktopUpdates: options.desktopUpdates, desktopUpdateHost: `${host}:${port}` }
+        : {}),
+    });
   } catch (error) {
     db.close();
     throw error;
@@ -101,32 +117,123 @@ export function formatStartupError(error: unknown): string {
 
 if (isDirectExecution()) {
   void (async () => {
+    const launcherManaged = process.env.OURHOME_DESKTOP_LAUNCHER === "1";
+    if (launcherManaged) console.log = (...values: unknown[]) => console.error(...values);
+    let updates: DesktopUpdateController | undefined;
+    let applyingUpdate = false;
+    if (launcherManaged && process.env.OURHOME_DESKTOP_UPDATES === "1") {
+      try {
+        updates = createDesktopUpdateController((frame) => sendControl(frame));
+      } catch (error) {
+        const message = formatStartupError(error);
+        writeControlError(message);
+        console.error(`OurHome startup failed: ${message}`);
+        process.exitCode = 1;
+        return;
+      }
+    }
+
     let running: RunningServer;
     try {
-      running = await startServer();
+      running = await startServer({ desktopUpdates: updates });
     } catch (error) {
       const message = formatStartupError(error);
-      process.send?.({ type: "startup-error", message });
+      if (launcherManaged) writeControlError(message);
       console.error(`OurHome startup failed: ${message}`);
       process.exitCode = 1;
-      process.disconnect?.();
       return;
     }
 
-    process.send?.({ type: "ready", host: running.host, port: running.port });
+    if (launcherManaged) {
+      sendControl(`READY ${running.host} ${running.port}`);
+      const decoder = new DesktopControlDecoder();
+      let shutdownPromise: Promise<void> | undefined;
+      const shutdown = async (apply: boolean) => {
+        shutdownPromise ??= (async () => {
+          const launcherPid = apply && updates ? tryReadLauncherPid() : null;
+          await running.close();
+          if (apply && updates) {
+            const started = await coordinateDesktopApply(
+              () => {
+                if (launcherPid === null) throw new Error("O launcher não informou um PID válido para coordenar a atualização.");
+                updates?.applyAfterLauncherExit();
+              },
+              sendControl,
+              () => waitForProcessExit(launcherPid as number),
+            ).catch((error: unknown) => {
+              console.error(`Update apply was accepted but launcher exit could not be confirmed: ${String(error)}`);
+              return false;
+            });
+            process.exitCode = started ? 0 : 1;
+          } else {
+            sendControl("STOPPED");
+            process.stdin.destroy();
+            process.exitCode = 0;
+          }
+        })();
+        return shutdownPromise;
+      };
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk: string) => {
+        try {
+          for (const line of decoder.push(chunk)) {
+            if (line === `${DESKTOP_CONTROL_PREFIX} STOP`) void shutdown(false);
+          }
+        } catch (error) {
+          console.error(`Invalid launcher control frame: ${String(error)}`);
+          void shutdown(false);
+        }
+      });
+      process.stdin.on("end", () => {
+        try { decoder.finish(); } catch (error) { console.error(String(error)); }
+        if (updates?.getState().status === "applying") applyingUpdate = true;
+        void shutdown(applyingUpdate);
+      });
+      process.on("SIGINT", () => { void shutdown(false); });
+      process.on("SIGTERM", () => { void shutdown(false); });
+      if (updates) {
+        const timer = setTimeout(() => { void updates?.check(); }, 15_000);
+        timer.unref();
+      }
+      return;
+    }
+
     let shutdownPromise: Promise<void> | undefined;
     const shutdown = () => {
-      shutdownPromise ??= running.close().then(() => {
-        process.send?.({ type: "stopped" });
-        process.disconnect?.();
-      });
+      shutdownPromise ??= running.close();
       return shutdownPromise;
     };
-    process.on("message", (message: unknown) => {
-      if (message && typeof message === "object" && "type" in message && message.type === "shutdown")
-        void shutdown();
-    });
     process.on("SIGINT", () => { void shutdown(); });
     process.on("SIGTERM", () => { void shutdown(); });
   })();
+}
+
+function tryReadLauncherPid(): number | null {
+  const value = Number(process.env.OURHOME_DESKTOP_LAUNCHER_PID);
+  if (!Number.isSafeInteger(value) || value <= 0 || value === process.pid) {
+    return null;
+  }
+  return value;
+}
+
+async function waitForProcessExit(pid: number): Promise<void> {
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+      if (code === "ESRCH") return;
+      if (code !== "EPERM") throw error;
+    }
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
+  }
+}
+
+function writeControlError(message: string): void {
+  const encoded = Buffer.from(message, "utf8").toString("base64");
+  sendControl(`ERROR ${encoded}`);
+}
+
+function sendControl(frame: string): void {
+  writeDesktopControlFrame((text) => process.stdout.write(text), frame);
 }
