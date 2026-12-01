@@ -1,3 +1,4 @@
+import "../../i18n";
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -68,7 +69,7 @@ describe("QuickShoppingCapture interactions", () => {
     await user.keyboard("{Enter}");
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("Não foi possível adicionar.");
+    expect(alert.textContent).toContain("concluir esta ação");
     expect(alert.getAttribute("aria-live")).toBe("assertive");
     expect(input.value).toBe("Arroz");
     await waitFor(() => expect(document.activeElement).toBe(input));

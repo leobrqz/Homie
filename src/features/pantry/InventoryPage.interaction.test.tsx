@@ -1,9 +1,11 @@
+import "../../i18n";
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import i18next from "../../i18n";
 import type { CatalogEntryView } from "../../../shared/core";
 import type { PantryData } from "./types";
 import { pantryKey } from "./hooks";
@@ -96,12 +98,57 @@ function setup(initial: { pantry?: PantryData; catalog?: CatalogEntryView[] } = 
   return { user: userEvent.setup(), fetchMock };
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
+  await i18next.changeLanguage("pt-BR");
 });
 
 describe("PantryInventoryPage item setup", () => {
+  it("formats archived unit labels without quote placeholders", () => {
+    expect(i18next.t("inventory.archivedUnit.message", {
+      ns: "pantry",
+      lng: "en",
+      unit: "package",
+    })).toBe("The unit package is archived. Restore this unit to track stock again without changing its history.");
+    expect(i18next.t("inventory.archivedUnit.reactivate", {
+      ns: "pantry",
+      lng: "en",
+      unit: "package",
+    })).toBe("Restore unit package");
+  });
+
+  it("localizes the unavailable unit and optional movement hint", async () => {
+    const pantryWithMissingUnit: PantryData = {
+      ...emptyPantry,
+      items: [{
+        id: "item-missing-unit",
+        name: "Farinha",
+        categoryId: null,
+        unitId: "unit-archived",
+        locationId: null,
+        notes: null,
+        tracked: true,
+        essential: false,
+        occasionalZeroAlert: false,
+        lowThreshold: null,
+        targetQuantity: null,
+        archivedAt: null,
+        balance: "2",
+        alert: null,
+        suggestedQuantity: null,
+        conversions: [],
+        createdAt: "2026-01-01T00:00:00.000Z",
+        createdByMemberId: "member-1",
+      }],
+    };
+    const { user } = setup({ pantry: pantryWithMissingUnit });
+    await user.click(screen.getByRole("button", { name: "Registrar movimentação de estoque para Farinha" }));
+
+    expect(screen.getByRole("option", { name: "Unidade" })).toBeTruthy();
+    expect(screen.getByText("Opcional.")).toBeTruthy();
+  });
+
   it("creates a catalog item using only its name", async () => {
     const { user, fetchMock } = setup();
     await user.click(screen.getByRole("button", { name: "Novo item" }));
@@ -203,7 +250,7 @@ describe("PantryInventoryPage item setup", () => {
     });
   });
 
-  it("never presents balance, unit, movement, or alert for an untracked item", async () => {
+  it("localizes the untracked balance and keeps stock actions inaccessible for an untracked item", async () => {
     const untracked: PantryData = {
       ...emptyPantry,
       items: [{
@@ -230,7 +277,7 @@ describe("PantryInventoryPage item setup", () => {
     const catalog: CatalogEntryView[] = [
       { id: "unit-active", kind: "unit", name: "unidade", archivedAt: null },
     ];
-    setup({ pantry: untracked, catalog });
+    const { user } = setup({ pantry: untracked, catalog });
 
     expect(screen.getByText("Saldo não controlado")).toBeTruthy();
     expect(screen.queryByText("0")).toBeNull();
@@ -239,6 +286,12 @@ describe("PantryInventoryPage item setup", () => {
     expect(screen.queryByText("Ocasional")).toBeNull();
     expect(screen.queryByText("Essencial")).toBeNull();
     expect(screen.queryByRole("button", { name: "Registrar movimento para Lâmpada avulsa" })).toBeNull();
+    await i18next.changeLanguage("en");
+    await waitFor(() => expect(screen.getByText("Stock not tracked")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Details for Lâmpada avulsa" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Record a stock movement for Lâmpada avulsa" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Details for Lâmpada avulsa" }));
+    expect(screen.getByRole("group", { name: "Item purchase filters" })).toBeTruthy();
   });
 
   it("keeps a moved item's unit and conversions when disabling and re-enabling tracking", async () => {
@@ -361,7 +414,7 @@ describe("PantryInventoryPage item setup", () => {
 
     const unitSelect = screen.getByLabelText("Unidade de controle") as HTMLSelectElement;
     expect(unitSelect.value).toBe("unit-old");
-    expect(screen.getByRole("group", { name: "Unidade arquivada" }).textContent).toContain("Reative a mesma unidade");
+    expect(screen.getByRole("group", { name: "Unidade arquivada" }).textContent).toContain("Reative-a para voltar a controlar o saldo");
     await user.click(screen.getByRole("button", { name: "Reativar unidade “pacote”" }));
     await waitFor(() => expect(unitSelect.selectedOptions[0].disabled).toBe(false));
     const catalogPatch = fetchMock.mock.calls.find(

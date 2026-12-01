@@ -1,3 +1,5 @@
+import { tr } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { Check, Download, RotateCw } from "lucide-react";
 import { Button } from "../../components/ui/Button";
@@ -20,29 +22,15 @@ const INITIAL_STATE: WindowsUpdateSnapshot = {
 function friendlyError(error: unknown, operation: Operation): string {
   const raw = error instanceof Error ? error.message.toLocaleLowerCase("en-US") : "";
 
-  if (/checksumfailed|checksum|hash mismatch|integrity/.test(raw)) {
-    return "O arquivo da atualização não passou na verificação de integridade. Verifique novamente e tente baixar outra vez.";
-  }
-  if (/acquirelock|lockfailed|update lock|already in progress/.test(raw)) {
-    return "Outra atualização já está em andamento. Feche outras janelas do OurHome e tente novamente.";
-  }
-  if (/notinstalled|not installed|portable|instalação portátil/.test(raw)) {
-    return "Atualizações estão disponíveis na instalação portátil do OurHome para Windows. Seus dados locais continuam preservados.";
-  }
-  if (/rate.?limit|status code 403|status code 429|http 403|http 429/.test(raw)) {
-    return "O GitHub limitou temporariamente as consultas. Aguarde alguns minutos e tente verificar novamente.";
-  }
-  if (/enotfound|econnreset|etimedout|timeout|fetch failed|network|socket|dns|connection/.test(raw)) {
-    return "Não foi possível conectar ao GitHub. Confira sua conexão com a internet e tente novamente.";
-  }
+  if (/checksum|sha256|integrity|integridade/.test(raw)) return tr("windows.integrityError", "updates");
+  if (/acquirelock|lockfailed|update lock|already in progress|em andamento/.test(raw)) return tr("windows.lockError", "updates");
+  if (/notinstalled|not installed|portable|port.til/.test(raw)) return tr("windows.portableError", "updates");
+  if (/rate.?limit|status code 403|status code 429|http 403|http 429/.test(raw)) return tr("windows.rateLimitError", "updates");
+  if (/enotfound|econnreset|etimedout|timeout|fetch failed|network|socket|dns|connection|conex.o|internet/.test(raw)) return tr("windows.networkError", "updates");
 
-  if (operation === "downloading") {
-    return "Não foi possível baixar a atualização do Windows. Confira sua conexão e tente novamente; a atualização não foi aplicada.";
-  }
-  if (operation === "applying") {
-    return "Não foi possível preparar a atualização para reinício. Feche e abra o OurHome e tente novamente.";
-  }
-  return "Não foi possível verificar atualizações do Windows. Confira sua conexão e tente novamente.";
+  if (operation === "downloading") return tr("windows.downloadError", "updates");
+  if (operation === "applying") return tr("windows.applyError", "updates");
+  return tr("windows.checkError", "updates");
 }
 
 function presentationSnapshot(snapshot: WindowsUpdateSnapshot, operation: Operation): WindowsUpdateSnapshot {
@@ -54,6 +42,7 @@ function presentationSnapshot(snapshot: WindowsUpdateSnapshot, operation: Operat
 }
 
 export function WindowsUpdateCard() {
+  const { i18n } = useTranslation();
   const bridge = getWindowsUpdateBridge();
   const [snapshot, setSnapshot] = useState(INITIAL_STATE);
   const [operation, setOperation] = useState<Operation>(null);
@@ -70,24 +59,17 @@ export function WindowsUpdateCard() {
     });
     const unsubscribe = bridge.subscribe((next) => setSnapshot(presentationSnapshot(next, operationRef.current)));
     return () => { active = false; unsubscribe(); };
-  }, [bridge]);
+  }, [bridge, i18n.language]);
 
   useEffect(() => {
-    if (operation === "checking" || snapshot.status === "checking") setAnnouncement("Verificando se há uma atualização para o aplicativo Windows.");
-    else if (snapshot.status === "downloading" && !snapshot.progress) {
-      setAnnouncement("Preparando o download da atualização do aplicativo Windows.");
-    } else if (snapshot.status === "available" && snapshot.availableVersion) {
-      setAnnouncement(`A versão ${snapshot.availableVersion} está disponível para o aplicativo Windows.`);
-    } else if (snapshot.status === "upToDate") {
-      setAnnouncement("O aplicativo Windows já está na versão mais recente.");
-    } else if (snapshot.status === "downloaded") {
-      setAnnouncement("Download concluído. A atualização está pronta para ser aplicada ao reiniciar o aplicativo.");
-    } else if (operation === "applying" || snapshot.status === "applying") {
-      setAnnouncement("Preparando a atualização e reiniciando o aplicativo Windows.");
-    } else if (snapshot.status === "error" && snapshot.error) {
-      setAnnouncement(snapshot.error);
-    }
-  }, [operation, snapshot.status, snapshot.availableVersion, snapshot.error, snapshot.progress]);
+    if (operation === "checking" || snapshot.status === "checking") setAnnouncement(tr("windows.checking", "updates"));
+    else if (snapshot.status === "downloading" && !snapshot.progress) setAnnouncement(tr("windows.preparingDownload", "updates"));
+    else if (snapshot.status === "available" && snapshot.availableVersion) setAnnouncement(tr("windows.available", "updates", { version: snapshot.availableVersion }));
+    else if (snapshot.status === "upToDate") setAnnouncement(tr("windows.upToDate", "updates"));
+    else if (snapshot.status === "downloaded") setAnnouncement(tr("windows.downloaded", "updates"));
+    else if (operation === "applying" || snapshot.status === "applying") setAnnouncement(tr("windows.applying", "updates"));
+    else if (snapshot.status === "error" && snapshot.error) setAnnouncement(snapshot.error);
+  }, [operation, snapshot.status, snapshot.availableVersion, snapshot.error, snapshot.progress, i18n.language]);
 
   useEffect(() => {
     const percent = snapshot.progress?.percent;
@@ -95,9 +77,9 @@ export function WindowsUpdateCard() {
     const milestone = Math.floor(percent / 25) * 25;
     if (milestone >= 25 && milestone > lastProgressMilestone.current) {
       lastProgressMilestone.current = milestone;
-      setAnnouncement(`Download da atualização do Windows: ${milestone}%.`);
+      setAnnouncement(tr("windows.downloadProgress", "updates", { percent: milestone }));
     }
-  }, [snapshot.status, snapshot.progress, snapshot.progress?.percent]);
+  }, [snapshot.status, snapshot.progress, snapshot.progress?.percent, i18n.language]);
 
   if (!bridge) return null;
   const updateBridge = bridge;
@@ -109,7 +91,7 @@ export function WindowsUpdateCard() {
     setConsent(null);
     if (nextOperation === "downloading") {
       lastProgressMilestone.current = 0;
-      setAnnouncement("Preparando o download da atualização do aplicativo Windows.");
+      setAnnouncement(tr("windows.preparingDownload", "updates"));
       setSnapshot((current) => ({ ...current, status: "downloading", progress: null, error: null }));
     }
     try {
@@ -151,45 +133,45 @@ export function WindowsUpdateCard() {
     <section className="settings-section" aria-labelledby="windows-updates-title">
       <div className="section-heading">
         <div>
-          <h2 id="windows-updates-title">Atualizações do aplicativo Windows</h2>
-          <p>Atualiza o OurHome no Windows. Os dados locais da casa são preservados durante a atualização.</p>
+          <h2 id="windows-updates-title">{tr("updates.windows.app.updates", "updates")}</h2>
+          <p>{tr("updates.updates.ourhome.on.windows.the.home.s.local.data.is.preserved.during.t", "updates")}</p>
         </div>
       </div>
       <div className="windows-update-card">
         <div className="windows-update-card__summary">
-          <span>Versão instalada</span>
-          <strong>{snapshot.currentVersion ? `v${snapshot.currentVersion}` : "Consultando…"}</strong>
+          <span>{tr("updates.installed.version", "updates")}</span>
+          <strong>{snapshot.currentVersion ? `v${snapshot.currentVersion}` : tr("windows.versionPending", "updates")}</strong>
         </div>
-        {hasUpdate && <p className="windows-update-card__message">A versão v{snapshot.availableVersion} está disponível.</p>}
-        {snapshot.status === "upToDate" && <p className="windows-update-card__message"><Check size={15} />O aplicativo Windows já está atualizado.</p>}
-        {preparingDownload && <p className="windows-update-card__message">Preparando download…</p>}
+        {hasUpdate && <p className="windows-update-card__message">{tr("updates.version.v", "updates")}{snapshot.availableVersion} {tr("updates.is.available", "updates")}</p>}
+        {snapshot.status === "upToDate" && <p className="windows-update-card__message"><Check size={15} />{tr("updates.the.windows.app.is.already.up.to.date", "updates")}</p>}
+        {preparingDownload && <p className="windows-update-card__message">{tr("updates.preparing.download", "updates")}</p>}
         {downloading && snapshot.progress && (
           <div className="windows-update-card__progress">
-            <div className="windows-update-card__progress-copy"><span>Baixando atualização do Windows</span><span>{snapshot.progress.percent}%</span></div>
-            <progress aria-label="Progresso do download" max={100} value={snapshot.progress.percent} />
+            <div className="windows-update-card__progress-copy"><span>{tr("updates.downloading.windows.update", "updates")}</span><span>{snapshot.progress.percent}{tr("updates.message", "updates")}</span></div>
+            <progress aria-label={tr("updates.download.progress", "updates")} max={100} value={snapshot.progress.percent} />
           </div>
         )}
-        {downloaded && <p className="windows-update-card__message">Download concluído. Reinicie o OurHome para aplicar.</p>}
-        {applying && <p className="windows-update-card__message">Preparando a atualização e reiniciando…</p>}
-        {snapshot.status === "error" && <p className="form-error">{snapshot.error ?? "Não foi possível verificar atualizações do Windows. Tente novamente."}</p>}
+        {downloaded && <p className="windows-update-card__message">{tr("updates.download.completed.restart.ourhome.to.apply", "updates")}</p>}
+        {applying && <p className="windows-update-card__message">{tr("updates.preparing.update.and.restarting", "updates")}</p>}
+        {snapshot.status === "error" && <p className="form-error">{snapshot.error ?? tr("windows.checkError", "updates")}</p>}
 
         <div className="windows-update-card__actions">
           <Button variant="secondary" busy={checking || downloading} disabled={busy || downloaded} onClick={() => void run("checking", () => updateBridge.check())}>
-            {checking ? "Verificando atualizações…" : preparingDownload ? "Preparando download…" : downloading ? "Baixando atualização…" : "Verificar atualizações"}
+            {checking ? tr("windows.checkButtonBusy", "updates") : preparingDownload ? tr("windows.prepareButtonBusy", "updates") : downloading ? tr("windows.downloadButtonBusy", "updates") : tr("windows.checkButton", "updates")}
           </Button>
-          {hasUpdate && <Button disabled={busy} onClick={() => setConsent("download")}><Download size={15} />Baixar atualização</Button>}
-          {downloaded && <Button disabled={busy} onClick={() => setConsent("restart")}><RotateCw size={15} />Reiniciar e aplicar</Button>}
+          {hasUpdate && <Button disabled={busy} onClick={() => setConsent("download")}><Download size={15} />{tr("updates.download.update", "updates")}</Button>}
+          {downloaded && <Button disabled={busy} onClick={() => setConsent("restart")}><RotateCw size={15} />{tr("updates.restart.and.apply", "updates")}</Button>}
         </div>
 
-        {consent === "download" && <div className="windows-update-card__consent" role="group" aria-label="Confirmar download">
-          <span>Baixar a versão v{snapshot.availableVersion} para o aplicativo Windows?</span>
-          <Button disabled={busy} onClick={() => void run("downloading", () => updateBridge.download())}>Baixar atualização</Button>
-          <Button variant="quiet" disabled={busy} onClick={() => setConsent(null)}>Agora não</Button>
+        {consent === "download" && <div className="windows-update-card__consent" role="group" aria-label={tr("updates.confirm.download", "updates")}>
+          <span>{tr("updates.download.version.v", "updates")}{snapshot.availableVersion} {tr("updates.for.the.windows.app", "updates")}</span>
+          <Button disabled={busy} onClick={() => void run("downloading", () => updateBridge.download())}>{tr("updates.download.update.71552b", "updates")}</Button>
+          <Button variant="quiet" disabled={busy} onClick={() => setConsent(null)}>{tr("updates.not.now", "updates")}</Button>
         </div>}
-        {consent === "restart" && <div className="windows-update-card__consent" role="group" aria-label="Confirmar reinício">
-          <span>O OurHome será fechado e aberto novamente. Os dados locais da casa serão mantidos.</span>
-          <Button disabled={busy} onClick={installAndRestart}>Reiniciar e aplicar atualização</Button>
-          <Button variant="quiet" disabled={busy} onClick={() => setConsent(null)}>Agora não</Button>
+        {consent === "restart" && <div className="windows-update-card__consent" role="group" aria-label={tr("updates.confirm.restart", "updates")}>
+          <span>{tr("updates.ourhome.will.be.closed.and.reopened.the.household.s.local.data.will.be", "updates")}</span>
+          <Button disabled={busy} onClick={installAndRestart}>{tr("updates.restart.and.apply.update", "updates")}</Button>
+          <Button variant="quiet" disabled={busy} onClick={() => setConsent(null)}>{tr("updates.not.now.98b02f", "updates")}</Button>
         </div>}
       </div>
       <span className="windows-update-sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>

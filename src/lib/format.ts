@@ -1,3 +1,5 @@
+import { getAppLocale } from "../i18n";
+
 export const formatDate = (
   value: string | Date,
   options?: Intl.DateTimeFormatOptions,
@@ -5,7 +7,7 @@ export const formatDate = (
 ) => {
   const civilDate =
     typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
-  return new Intl.DateTimeFormat("pt-BR", {
+  return new Intl.DateTimeFormat(getAppLocale(), {
     dateStyle: "medium",
     ...options,
     ...(civilDate || timezone
@@ -15,14 +17,14 @@ export const formatDate = (
 };
 
 export const formatCurrency = (value: number) =>
-  new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
+  new Intl.NumberFormat(getAppLocale(), { style: "currency", currency: "BRL" }).format(
     value,
   );
 
 export const formatQuantity = (value: string | null | undefined) =>
   value == null
     ? ""
-    : new Intl.NumberFormat("pt-BR", {
+    : new Intl.NumberFormat(getAppLocale(), {
         maximumFractionDigits: 6,
         useGrouping: true,
       }).format(Number(value));

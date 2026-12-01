@@ -1,5 +1,6 @@
 import { Button } from "../../components/ui/Button";
 import { Field, Textarea } from "../../components/ui/Field";
+import { useTranslation } from "react-i18next";
 
 export function TaskCancelForm({
   title,
@@ -12,6 +13,7 @@ export function TaskCancelForm({
   onConfirm: (reason?: string) => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation("tasks");
   return (
     <form
       className="pantry-form"
@@ -22,14 +24,14 @@ export function TaskCancelForm({
         onConfirm(reason);
       }}
     >
-      <h2>Cancelar tarefa</h2>
+      <h2>{t("cancel.title")}</h2>
       <p className="muted">{title}</p>
-      <Field label="Motivo do cancelamento (opcional)">
+      <Field label={t("cancel.reasonLabel")}>
         <Textarea name="reason" maxLength={500} />
       </Field>
       <div className="form-actions">
-        <Button type="submit" busy={busy}>Confirmar cancelamento</Button>
-        <Button variant="secondary" onClick={onBack}>Voltar</Button>
+        <Button type="submit" busy={busy}>{t("cancel.confirm")}</Button>
+        <Button variant="secondary" onClick={onBack}>{t("action.back")}</Button>
       </div>
     </form>
   );

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildFinanceFormRequest, financeKindsForMode } from "./form-model";
+import {
+  buildFinanceFormRequest,
+  FinanceFormError,
+  financeKindsForMode,
+} from "./form-model";
 
 describe("finance editor mode", () => {
   it("does not offer avulsa expenses in the recurring form", () => {
@@ -29,8 +33,12 @@ describe("finance editor mode", () => {
   });
 
   it("rejects an avulsa expense sent through the recurring form", () => {
-    expect(() =>
-      buildFinanceFormRequest("series", "expense", null, { title: "Conta" }),
-    ).toThrow("Despesa avulsa não pode ser criada como recorrência.");
+    try {
+      buildFinanceFormRequest("series", "expense", null, { title: "Conta" });
+      throw new Error("Expected the recurring expense to be rejected.");
+    } catch (error) {
+      expect(error).toBeInstanceOf(FinanceFormError);
+      expect((error as FinanceFormError).key).toBe("error.recurringExpenseNotAllowed");
+    }
   });
 });

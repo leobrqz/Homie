@@ -47,6 +47,22 @@ body {
   min-width: 320px;
   min-height: 100vh;
 }
+.language-switcher {
+  position: fixed;
+  z-index: 120;
+  top: 12px;
+  right: 14px;
+}
+.language-switcher select {
+  min-height: 34px;
+  max-width: 170px;
+  padding: 5px 28px 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(25 45 35 / 8%);
+}
 button,
 input,
 select {

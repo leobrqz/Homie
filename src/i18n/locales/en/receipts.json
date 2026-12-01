@@ -1,0 +1,22 @@
+{
+  "title": "Receipts",
+  "listLabel": "Attached receipts",
+  "fileGuidance": "PDF or image, up to 10 MiB per file",
+  "attachFile": "Attach file",
+  "uploading": "Uploading…",
+  "loading": "Loading receipts…",
+  "empty": "No receipts attached.",
+  "loadError": "Could not load receipts. Try again.",
+  "fileTooLarge": "This file exceeds the 10 MiB limit.",
+  "uploaded": "Receipt attached.",
+  "uploadError": "Could not attach the receipt.",
+  "removeConfirm": "Remove '{{fileName}}' from this record?",
+  "removed": "Receipt removed.",
+  "removeError": "Could not remove the receipt.",
+  "downloadError": "Could not download the receipt.",
+  "download": "Download",
+  "remove": "Remove",
+  "downloadNamed": "Download {{fileName}}",
+  "removeNamed": "Remove {{fileName}}",
+  "fileMetadata": "{{size}} - {{type}}"
+}

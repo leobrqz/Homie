@@ -1,3 +1,7 @@
+import { useTranslation } from "react-i18next";
+import { tr } from "../../i18n";
+import { localizedErrorMessage } from "../../i18n/errors";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BarcodeFormat, BarcodeScanner } from "@capacitor-mlkit/barcode-scanning";
@@ -19,6 +23,7 @@ import "./mobile-connection.css";
 const STATUS_INTERVAL_MS = 15_000;
 
 export function MobileConnectionGate({ children }: { children: React.ReactNode }) {
+  useTranslation();
   const queryClient = useQueryClient();
   const [state, setState] = useState<MobileConnectionState | null>(null);
   const [everOnline, setEverOnline] = useState(false);
@@ -59,7 +64,7 @@ export function MobileConnectionGate({ children }: { children: React.ReactNode }
     return () => { active = false; window.clearInterval(timer); };
   }, [queryClient]);
 
-  if (!state) return <div className="boot" role="status"><span className="brand-mark"><House size={18} /></span><span>Conferindo conexão…</span></div>;
+  if (!state) return <div className="boot" role="status"><span className="brand-mark"><House size={18} /></span><span>{tr("mobile.checking.connection", "mobile")}</span></div>;
   if (showRecoverySettings) return <MobileRecoverySettings onBack={closeRecoverySettings} onPairAgain={openPairingFromRecovery} />;
   if (!state.paired || pairAgain) return <MobilePairScreen onPaired={() => { setPairAgain(false); void refresh(); }} onOpenSettings={openRecoverySettings} />;
   if (state.online && !state.authorized) return <RevokedScreen onPairAgain={() => setPairAgain(true)} onOpenSettings={openRecoverySettings} />;
@@ -67,13 +72,14 @@ export function MobileConnectionGate({ children }: { children: React.ReactNode }
 
   return (
     <>
-      {!state.online && <div className="mobile-connection-banner"><WifiOff size={16} /><span role="status">Sem conexão com o computador. O OurHome não está salvando alterações.</span><button type="button" onClick={() => void refresh()}>Tentar novamente</button><button type="button" onClick={() => setPairAgain(true)}>Ler novo QR</button><button type="button" onClick={openRecoverySettings}>Configurações do aplicativo</button></div>}
+      {!state.online && <div className="mobile-connection-banner"><WifiOff size={16} /><span role="status">{tr("mobile.no.connection.to.the.computer.ourhome.is.not.saving.changes", "mobile")}</span><button type="button" onClick={() => void refresh()}>{tr("mobile.try.again", "mobile")}</button><button type="button" onClick={() => setPairAgain(true)}>{tr("mobile.scan.new.qr.code", "mobile")}</button><button type="button" onClick={openRecoverySettings}>{tr("mobile.app.settings", "mobile")}</button></div>}
       {children}
     </>
   );
 }
 
 function MobileRecoverySettings({ onBack, onPairAgain }: { onBack: () => void; onPairAgain: () => void }) {
+  useTranslation();
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     titleRef.current?.focus();
@@ -85,17 +91,17 @@ function MobileRecoverySettings({ onBack, onPairAgain }: { onBack: () => void; o
         <div className="mobile-recovery-header">
           <button type="button" className="mobile-recovery-back" onClick={onBack}>
             <ArrowLeft size={18} />
-            <span>Voltar para conexão</span>
+            <span>{tr("mobile.back.to.connection", "mobile")}</span>
           </button>
-          <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
+          <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>{tr("mobile.ourhome", "mobile")}</strong></div>
         </div>
-        <h1 id="mobile-recovery-title" ref={titleRef} tabIndex={-1}>Configurações de recuperação</h1>
-        <p className="muted">Estas opções funcionam sem conexão com a casa. Elas não exibem nem alteram dados domésticos.</p>
+        <h1 id="mobile-recovery-title" ref={titleRef} tabIndex={-1}>{tr("mobile.recovery.settings", "mobile")}</h1>
+        <p className="muted">{tr("mobile.these.options.work.without.a.connection.to.the.home.they.do.not.displa", "mobile")}</p>
         <AndroidUpdateCard />
         <section className="mobile-recovery-section" aria-labelledby="mobile-recovery-connection-title">
-          <h2 id="mobile-recovery-connection-title">Conexão com a casa</h2>
-          <p className="muted">Use um novo QR quando o endereço da rede ou o vínculo deste aparelho tiver mudado.</p>
-          <Button onClick={onPairAgain}><ScanLine size={16} /> Ler novo QR de conexão</Button>
+          <h2 id="mobile-recovery-connection-title">{tr("mobile.connection.to.the.home", "mobile")}</h2>
+          <p className="muted">{tr("mobile.use.a.new.qr.code.if.the.network.address.or.this.device.pairing.has.ch", "mobile")}</p>
+          <Button onClick={onPairAgain}><ScanLine size={16} /> {tr("mobile.scan.new.connection.qr.code", "mobile")}</Button>
         </section>
       </section>
     </main>
@@ -103,37 +109,46 @@ function MobileRecoverySettings({ onBack, onPairAgain }: { onBack: () => void; o
 }
 
 function OfflineScreen({ onRetry, onPairAgain, onOpenSettings }: { onRetry: () => void; onPairAgain: () => void; onOpenSettings: () => void }) {
+  useTranslation();
   return (
     <main className="setup-shell mobile-pair-shell">
       <section className="setup-card mobile-pair-card" aria-labelledby="mobile-offline-title">
-        <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
-        <span className="mobile-pair-eyebrow">Conexão com o computador</span>
-        <h1 id="mobile-offline-title">Computador indisponível</h1>
-        <p className="muted">Os dados ficam no computador. Confira se ele e o servidor estão ligados e se este aparelho tem uma rota privada local ou Tailscale até o computador. O OurHome não guarda alterações para enviar depois.</p>
-        <div className="mobile-pair-form"><Button onClick={onRetry}>Tentar novamente</Button><Button variant="secondary" onClick={onPairAgain}>Ler novo QR de conexão</Button><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> Configurações do aplicativo</Button></div>
-        <p className="mobile-pair-note"><WifiOff size={15} />Nenhuma gravação foi enviada enquanto o computador estava indisponível.</p>
+        <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>{tr("mobile.ourhome.402233", "mobile")}</strong></div>
+        <span className="mobile-pair-eyebrow">{tr("mobile.connection.to.the.computer", "mobile")}</span>
+        <h1 id="mobile-offline-title">{tr("mobile.computer.unavailable", "mobile")}</h1>
+        <p className="muted">{tr("mobile.the.data.is.stored.on.the.computer.check.that.it.and.the.server.are.sw", "mobile")}</p>
+        <div className="mobile-pair-form"><Button onClick={onRetry}>{tr("mobile.try.again.04fc24", "mobile")}</Button><Button variant="secondary" onClick={onPairAgain}>{tr("mobile.scan.new.connection.qr.code.3566e6", "mobile")}</Button><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> {tr("mobile.app.settings.67a888", "mobile")}</Button></div>
+        <p className="mobile-pair-note"><WifiOff size={15} />{tr("mobile.no.recordings.were.sent.while.the.computer.was.unavailable", "mobile")}</p>
       </section>
     </main>
   );
 }
 
 function RevokedScreen({ onPairAgain, onOpenSettings }: { onPairAgain: () => void; onOpenSettings: () => void }) {
+  useTranslation();
   return (
     <main className="setup-shell mobile-pair-shell">
       <section className="setup-card mobile-pair-card" aria-labelledby="mobile-revoked-title">
-        <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
-        <span className="mobile-pair-eyebrow">Acesso encerrado</span>
-        <h1 id="mobile-revoked-title">Pareie este aparelho novamente</h1>
-        <p className="muted">O acesso deste aparelho foi revogado no computador. Gere um novo QR em Configurações → Acesso pelo celular.</p>
-        <div className="mobile-pair-form"><Button onClick={onPairAgain}>Ler novo QR</Button><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> Configurações do aplicativo</Button></div>
+        <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>{tr("mobile.ourhome.402233", "mobile")}</strong></div>
+        <span className="mobile-pair-eyebrow">{tr("mobile.access.terminated", "mobile")}</span>
+        <h1 id="mobile-revoked-title">{tr("mobile.pair.this.device.again", "mobile")}</h1>
+        <p className="muted">{tr("mobile.access.for.this.device.has.been.revoked.on.the.computer.generate.a.new", "mobile")}</p>
+        <div className="mobile-pair-form"><Button onClick={onPairAgain}>{tr("mobile.scan.new.qr.code.3064f7", "mobile")}</Button><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> {tr("mobile.app.settings.67a888", "mobile")}</Button></div>
       </section>
     </main>
   );
 }
 
+
+function mobileErrorMessage(error: unknown, fallbackKey: string): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? localizedErrorMessage(error) : tr(fallbackKey, "mobile");
+}
+
 function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; onOpenSettings: () => void }) {
+  useTranslation();
   const [qrText, setQrText] = useState("");
-  const [deviceLabel, setDeviceLabel] = useState("Meu celular");
+  const [deviceLabel, setDeviceLabel] = useState(() => tr("pair.deviceDefault", "mobile"));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [candidates, setCandidates] = useState<MobileDiscoveryCandidate[]>([]);
@@ -152,7 +167,7 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
       const result = await discoverMobileComputers();
       if (mounted.current) setCandidates(result);
     } catch {
-      if (mounted.current) setDiscoveryError("Não foi possível buscar computadores nesta rede. Confira se o celular e o computador estão na mesma rede Wi-Fi ou Ethernet.");
+      if (mounted.current) setDiscoveryError(mobileErrorMessage(new Error(), "discovery.failure"));
     } finally {
       discoveryPending.current = false;
       if (mounted.current) setDiscoveryLoading(false);
@@ -171,10 +186,10 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
     try {
       const result = await BarcodeScanner.scan({ formats: [BarcodeFormat.QrCode] });
       const value = result.barcodes[0]?.rawValue;
-      if (!value) throw new Error("Nenhum QR foi lido.");
+      if (!value) { setError(tr("scan.empty", "mobile")); return; }
       setQrText(value);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível ler o QR. Cole o código abaixo para continuar.");
+      setError(mobileErrorMessage(cause, "scan.failure"));
     }
   };
   const connect = async (event: React.FormEvent) => {
@@ -184,11 +199,11 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
     try {
       const payload = JSON.parse(qrText) as MobilePairingPayload;
       if (payload.version !== 1 || typeof payload.baseUrl !== "string" || typeof payload.code !== "string" || typeof payload.certificateSha256 !== "string" || typeof payload.expiresAt !== "string")
-        throw new Error("O conteúdo não é um QR de pareamento do OurHome.");
-      await pairMobileDevice(payload, deviceLabel.trim() || payload.suggestedDeviceLabel || "Aparelho Android");
+        throw Object.assign(new Error("invalid pairing payload"), { code: "invalid_pairing" });
+      await pairMobileDevice(payload, deviceLabel.trim() || payload.suggestedDeviceLabel || tr("pair.deviceAndroid", "mobile"));
       onPaired();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível conectar ao computador.");
+      setError(mobileErrorMessage(cause, "pair.failure"));
     } finally {
       setBusy(false);
     }
@@ -196,25 +211,25 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
   return (
     <main className="setup-shell mobile-pair-shell">
       <section className="setup-card mobile-pair-card" aria-labelledby="mobile-pair-title">
-        <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>OurHome</strong></div>
-        <span className="mobile-pair-eyebrow">Conexão com o computador</span>
-        <h1 id="mobile-pair-title">Conecte esta casa</h1>
-        <p className="muted">No computador, ative Acesso pelo celular e deixe o QR de pareamento à mão. A busca automática encontra PCs apenas na mesma rede Wi-Fi ou Ethernet local; ela não descobre computadores pela Tailscale. Para usar a Tailscale, ative o listener do PC no endereço IP Tailscale e escaneie o QR gerado nesse endereço.</p>
+        <div className="mobile-pair-brand"><span className="brand-mark"><House size={18} /></span><strong>{tr("mobile.ourhome.402233", "mobile")}</strong></div>
+        <span className="mobile-pair-eyebrow">{tr("mobile.connection.to.the.computer.5dad2b", "mobile")}</span>
+        <h1 id="mobile-pair-title">{tr("mobile.connect.this.home", "mobile")}</h1>
+        <p className="muted">{tr("mobile.on.your.computer.enable.mobile.access.and.keep.the.pairing.qr.code.han", "mobile")}</p>
         {discoveryAvailable && <section className="mobile-discovery" aria-labelledby="mobile-discovery-title">
           <div className="mobile-discovery-heading">
             <div>
-              <h2 id="mobile-discovery-title">Computadores nesta rede</h2>
-              <p>Esta lista só ajuda a localizar o computador. Escaneie o QR exibido nele para confirmar a identidade e parear.</p>
+              <h2 id="mobile-discovery-title">{tr("mobile.computers.on.this.network", "mobile")}</h2>
+              <p>{tr("mobile.this.list.only.helps.you.locate.the.computer.scan.the.qr.code.displaye", "mobile")}</p>
             </div>
-            <Button type="button" variant="secondary" onClick={() => void searchComputers()} disabled={discoveryLoading} aria-label="Buscar computadores novamente">
+            <Button type="button" variant="secondary" onClick={() => void searchComputers()} disabled={discoveryLoading} aria-label={tr("mobile.search.for.computers.again", "mobile")}>
               <RefreshCw size={16} className={discoveryLoading ? "is-spinning" : undefined} />
-              {discoveryLoading ? "Buscando…" : "Atualizar"}
+              {discoveryLoading ? tr("mobile.searching", "mobile") : tr("mobile.refresh", "mobile")}
             </Button>
           </div>
-          {discoveryLoading && candidates.length === 0 && <p className="mobile-discovery-status" role="status"><Radar size={16} /> Procurando computadores por alguns instantes…</p>}
-          {!discoveryLoading && candidates.length === 0 && !discoveryError && <p className="mobile-discovery-empty">Nenhum computador encontrado na rede Wi-Fi ou Ethernet local. Para conectar pela Tailscale, ative o listener do PC no endereço IP Tailscale e leia o QR gerado para esse endereço.</p>}
+          {discoveryLoading && candidates.length === 0 && <p className="mobile-discovery-status" role="status"><Radar size={16} /> {tr("mobile.searching.for.computers.for.a.few.moments", "mobile")}</p>}
+          {!discoveryLoading && candidates.length === 0 && !discoveryError && <p className="mobile-discovery-empty">{tr("mobile.no.computers.found.on.the.local.wi.fi.or.ethernet.network.to.connect.v", "mobile")}</p>}
           {discoveryError && <p className="form-error" role="alert">{discoveryError}</p>}
-          {candidates.length > 0 && <ul className="mobile-discovery-list" aria-label="Computadores encontrados">
+          {candidates.length > 0 && <ul className="mobile-discovery-list" aria-label={tr("mobile.computers.found", "mobile")}>
             {candidates.map((candidate) => <li key={candidate.address}>
               <span className="mobile-discovery-icon"><House size={18} /></span>
               <span className="mobile-discovery-details"><strong>{candidate.name}</strong><small>{candidate.address}</small></span>
@@ -222,24 +237,24 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
                 type="button"
                 variant="secondary"
                 onClick={() => void scan()}
-                aria-label={`Abrir a câmera para ler o QR de pareamento de ${candidate.name} (${candidate.address})`}
+                aria-label={tr("mobile.open.camera.for.pairing", "mobile", { name: candidate.name, address: candidate.address })}
               >
-                Ler QR <ArrowRight size={15} />
+                {tr("mobile.scan.qr.code", "mobile")} <ArrowRight size={15} />
               </Button>
             </li>)}
           </ul>}
         </section>}
         <form onSubmit={(event) => void connect(event)} className="mobile-pair-form">
-          <label className="field-label" htmlFor="mobile-device-name">Nome deste aparelho</label>
+          <label className="field-label" htmlFor="mobile-device-name">{tr("mobile.name.of.this.device", "mobile")}</label>
           <input id="mobile-device-name" value={deviceLabel} maxLength={80} onChange={(event) => setDeviceLabel(event.target.value)} />
-          <label className="field-label" htmlFor="mobile-pair-data">QR de pareamento</label>
-          <textarea id="mobile-pair-data" value={qrText} onChange={(event) => setQrText(event.target.value)} placeholder="Aponte a câmera para o QR do computador ou cole aqui o conteúdo do código" required rows={4} />
-          <Button type="button" variant="secondary" onClick={() => void scan()}><ScanLine size={16} /> Ler QR com a câmera</Button>
+          <label className="field-label" htmlFor="mobile-pair-data">{tr("mobile.pairing.qr.code", "mobile")}</label>
+          <textarea id="mobile-pair-data" value={qrText} onChange={(event) => setQrText(event.target.value)} placeholder={tr("mobile.point.the.camera.at.the.computer.s.qr.code.or.paste.the.code.content.h", "mobile")} required rows={4} />
+          <Button type="button" variant="secondary" onClick={() => void scan()}><ScanLine size={16} /> {tr("mobile.scan.qr.code.with.camera", "mobile")}</Button>
           {error && <p className="form-error" role="alert">{error}</p>}
-          <Button type="submit" disabled={!qrText.trim() || busy}>{busy ? "Conectando…" : <>Conectar ao computador <ArrowRight size={16} /></>}</Button>
+          <Button type="submit" disabled={!qrText.trim() || busy}>{busy ? tr("mobile.connecting", "mobile") : <>{tr("mobile.connect.to.computer", "mobile")} <ArrowRight size={16} /></>}</Button>
         </form>
-        <div className="mobile-pair-recovery-action"><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> Configurações do aplicativo</Button></div>
-        <p className="mobile-pair-note"><WifiOff size={15} />Os dados ficam no computador. Sem conexão, o app não grava alterações.</p>
+        <div className="mobile-pair-recovery-action"><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> {tr("mobile.app.settings.67a888", "mobile")}</Button></div>
+        <p className="mobile-pair-note"><WifiOff size={15} />{tr("mobile.the.data.remains.on.the.computer.without.a.connection.the.app.doesn.t.", "mobile")}</p>
       </section>
     </main>
   );

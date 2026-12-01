@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AndroidUpdateCard } from "./AndroidUpdateCard";
 import { androidUpdater, type AndroidDownloadProgress, type AndroidUpdateCheck } from "../../lib/android-updater";
 import { publishUpdateResult, resetUpdateSnapshotForTests } from "./android-update-store";
+import i18n, { changeAppLanguage } from "../../i18n";
 
 vi.mock("../../lib/android-updater", () => ({
   androidUpdater: {
@@ -30,7 +31,8 @@ const available: AndroidUpdateCheck = {
 let progressListener: ((progress: AndroidDownloadProgress) => void) | undefined;
 
 describe("AndroidUpdateCard", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await changeAppLanguage("pt-BR");
     localStorage.clear();
     resetUpdateSnapshotForTests();
     progressListener = undefined;
@@ -40,7 +42,10 @@ describe("AndroidUpdateCard", () => {
       return { remove: vi.fn().mockResolvedValue(undefined) };
     });
   });
-  afterEach(cleanup);
+  afterEach(async () => {
+    cleanup();
+    await changeAppLanguage("pt-BR");
+  });
 
   it("checks manually and displays a stable update offer", async () => {
     nativeUpdater.checkForUpdate.mockResolvedValue(available);
@@ -76,7 +81,7 @@ describe("AndroidUpdateCard", () => {
     render(<AndroidUpdateCard />);
     await userEvent.click(screen.getByRole("button", { name: /Baixar vers/ }));
     expect(await screen.findByRole("button", { name: /Instalar atualiza/ })).toBeTruthy();
-    expect(screen.getByText("Download concluído.").getAttribute("aria-live")).toBe("polite");
+    expect(screen.getByText(i18n.t("android.downloadComplete", { ns: "updates" })).getAttribute("aria-live")).toBe("polite");
   });
 
   it("renders a clear public-signature mismatch without a download action", async () => {
@@ -84,22 +89,22 @@ describe("AndroidUpdateCard", () => {
     render(<AndroidUpdateCard />);
     await userEvent.click(screen.getByRole("button", { name: "Verificar agora" }));
     expect(await screen.findByText("Assinatura incompatível")).toBeTruthy();
-    expect(screen.getByText(/assinatura diferente das versões públicas/)).toBeTruthy();
+    expect(screen.getByText(i18n.t("android.signatureMessage", { ns: "updates" }))).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Baixar versão/ })).toBeNull();
   });
 
   it("shows readable network errors and leaves manual retry available", async () => {
-    nativeUpdater.checkForUpdate.mockRejectedValue(new Error("Não foi possível concluir a atualização. Confira a internet e tente novamente."));
+    nativeUpdater.checkForUpdate.mockRejectedValue(Object.assign(new Error("private native detail"), { code: "update_network_or_integrity_error" }));
     render(<AndroidUpdateCard />);
     await userEvent.click(screen.getByRole("button", { name: "Verificar agora" }));
-    expect(await screen.findByText("Não foi possível verificar")).toBeTruthy();
-    expect(screen.getByText(/Confira a internet/)).toBeTruthy();
+    expect(await screen.findByText(i18n.t("android.checkErrorTitle", { ns: "updates" }))).toBeTruthy();
+    expect(screen.getByText(i18n.t("errors.updateNetwork", { ns: "errors" }))).toBeTruthy();
     expect(screen.getByRole("button", { name: "Verificar agora" })).toBeTruthy();
   });
 
   it("keeps a prior update offer visible when a later check fails", async () => {
     publishUpdateResult(available);
-    nativeUpdater.checkForUpdate.mockRejectedValue(new Error("Não foi possível consultar o GitHub."));
+    nativeUpdater.checkForUpdate.mockRejectedValue(Object.assign(new Error("private native detail"), { code: "update_metadata_error" }));
     render(<AndroidUpdateCard />);
     await userEvent.click(screen.getByRole("button", { name: "Verificar agora" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -108,8 +113,8 @@ describe("AndroidUpdateCard", () => {
   });
 
   it("keeps download and install actions available when those operations fail", async () => {
-    nativeUpdater.downloadUpdate.mockRejectedValueOnce(new Error("Download interrompido. Confira a internet."));
-    nativeUpdater.installUpdate.mockRejectedValueOnce(new Error("O Android não abriu o instalador."));
+    nativeUpdater.downloadUpdate.mockRejectedValueOnce(Object.assign(new Error("private native detail"), { code: "update_network_or_integrity_error" }));
+    nativeUpdater.installUpdate.mockRejectedValueOnce(Object.assign(new Error("private native detail"), { code: "update_metadata_error" }));
     publishUpdateResult(available);
     render(<AndroidUpdateCard />);
     await userEvent.click(screen.getByRole("button", { name: "Baixar versão 0.1.1" }));
@@ -118,7 +123,7 @@ describe("AndroidUpdateCard", () => {
 
     act(() => publishUpdateResult({ ...available, downloaded: true }));
     await userEvent.click(screen.getByRole("button", { name: "Instalar atualização" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/não abriu o instalador/);
+    expect((await screen.findByRole("alert")).textContent).toBe(i18n.t("errors.updateMetadata", { ns: "errors" }));
     expect(screen.getByRole("button", { name: "Instalar atualização" })).toBeTruthy();
   });
 

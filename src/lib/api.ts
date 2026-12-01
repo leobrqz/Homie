@@ -1,8 +1,26 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { apiErrorMessage, localizedErrorMessage } from "../i18n/errors";
 
 export interface ApiError extends Error {
   code?: string;
   fields?: Record<string, string>;
+}
+
+class LocalizedApiError extends Error implements ApiError {
+  code?: string;
+  fields?: Record<string, string>;
+
+  constructor(code?: string, fields?: Record<string, string>) {
+    super();
+    this.name = "ApiError";
+    this.code = code;
+    this.fields = fields;
+    Object.defineProperty(this, "message", {
+      configurable: true,
+      enumerable: true,
+      get: () => apiErrorMessage(this.code),
+    });
+  }
 }
 
 type NativeResponse = {
@@ -73,11 +91,20 @@ export function setActiveMemberId(memberId: string): void {
 }
 
 export async function mobileConnectionStatus(): Promise<MobileConnectionState> {
-  return nativeApi.connectionStatus();
+  try {
+    return await nativeApi.connectionStatus();
+  } catch (error) {
+    throw withLocalizedMessage(error);
+  }
 }
 
 export async function discoverMobileComputers(): Promise<MobileDiscoveryCandidate[]> {
-  const result = await nativeApi.discoverComputers();
+  let result: MobileDiscoveryResult;
+  try {
+    result = await nativeApi.discoverComputers();
+  } catch (error) {
+    throw withLocalizedMessage(error);
+  }
   return result.hosts;
 }
 
@@ -89,7 +116,11 @@ export async function pairMobileDevice(
   payload: MobilePairingPayload,
   deviceLabel: string,
 ): Promise<void> {
-  await nativeApi.pair({ payload, deviceLabel });
+  try {
+    await nativeApi.pair({ payload, deviceLabel });
+  } catch (error) {
+    throw withLocalizedMessage(error);
+  }
 }
 
 export async function disconnectMobileDevice(): Promise<void> {
@@ -97,14 +128,18 @@ export async function disconnectMobileDevice(): Promise<void> {
   if (typeof localStorage !== "undefined") localStorage.removeItem(ACTIVE_MEMBER_KEY);
 }
 
-function apiError(payload: unknown, fallback: string): ApiError {
+function apiError(payload: unknown): ApiError {
   const errorPayload = payload as
     | { error?: { code?: string; message?: string; fields?: Record<string, string> } }
     | undefined;
-  const error = new Error(errorPayload?.error?.message ?? fallback) as ApiError;
-  error.code = errorPayload?.error?.code;
-  error.fields = errorPayload?.error?.fields;
-  return error;
+  return new LocalizedApiError(errorPayload?.error?.code, errorPayload?.error?.fields);
+}
+
+function withLocalizedMessage(error: unknown): Error & { code?: string } {
+  const source = error as { code?: unknown } | null;
+  const code = typeof source?.code === "string" ? source.code : undefined;
+  const localized = new Error(localizedErrorMessage(error));
+  return Object.assign(localized, code ? { code } : {});
 }
 
 function parseJson(value: string | undefined): unknown {
@@ -170,15 +205,19 @@ async function nativeRequest(
     body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
   }
   delete headers["content-type"];
-  return nativeApi.request({
-    path,
-    method: options.method,
-    headers,
-    body,
-    bodyBase64,
-    contentType,
-    responseBase64: options.responseBase64,
-  });
+  try {
+    return await nativeApi.request({
+      path,
+      method: options.method,
+      headers,
+      body,
+      bodyBase64,
+      contentType,
+      responseBase64: options.responseBase64,
+    });
+  } catch (error) {
+    throw withLocalizedMessage(error);
+  }
 }
 
 export async function api<T>(
@@ -198,7 +237,7 @@ export async function api<T>(
     const response = await nativeRequest(apiPath, { method, headers, body: options.body });
     const payload = response.status === 204 ? undefined : parseJson(response.body);
     if (response.status < 200 || response.status >= 300)
-      throw apiError(payload, "Não foi possível concluir. Tente novamente.");
+      throw apiError(payload);
     return payload as T;
   }
   const requestBody: BodyInit | undefined =
@@ -207,15 +246,20 @@ export async function api<T>(
       : isFormData
         ? (options.body as FormData)
         : JSON.stringify(options.body);
-  const response = await fetch(apiPath, {
-    method,
-    credentials: "same-origin",
-    headers,
-    body: requestBody,
-  });
+  let response: Response;
+  try {
+    response = await fetch(apiPath, {
+      method,
+      credentials: "same-origin",
+      headers,
+      body: requestBody,
+    });
+  } catch {
+    throw new LocalizedApiError("request_failed");
+  }
   const payload: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined);
   if (!response.ok)
-    throw apiError(payload, "Não foi possível concluir. Tente novamente.");
+    throw apiError(payload);
   return payload as T;
 }
 
@@ -227,13 +271,18 @@ export async function apiBinary(path: string): Promise<Blob> {
     if (memberId) headers["X-OurHome-Member-Id"] = memberId;
     const response = await nativeRequest(apiPath, { method: "GET", headers: new Headers(headers), responseBase64: true });
     if (response.status < 200 || response.status >= 300)
-      throw apiError(parseJson(response.body), "Não foi possível baixar o arquivo.");
+      throw apiError(parseJson(response.body));
     const binary = atob(response.bodyBase64 ?? "");
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
     return new Blob([bytes], { type: response.contentType || "application/octet-stream" });
   }
-  const response = await fetch(apiPath, { credentials: "same-origin" });
-  if (!response.ok) throw new Error("Não foi possível baixar o arquivo.");
+  let response: Response;
+  try {
+    response = await fetch(apiPath, { credentials: "same-origin" });
+  } catch {
+    throw new LocalizedApiError("request_failed");
+  }
+  if (!response.ok) throw apiError(await response.json().catch(() => undefined));
   return response.blob();
 }

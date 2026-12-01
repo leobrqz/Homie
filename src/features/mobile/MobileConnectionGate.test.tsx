@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MobileConnectionGate } from "./MobileConnectionGate";
+import i18n, { changeAppLanguage } from "../../i18n";
 import { cancelMobileDiscovery, discoverMobileComputers, isNativeApp, mobileConnectionStatus, pairMobileDevice, type MobileDiscoveryCandidate } from "../../lib/api";
 
 vi.mock("../../lib/api", () => ({
@@ -54,7 +55,16 @@ function setup(client = new QueryClient({ defaultOptions: { queries: { retry: fa
 
 describe("MobileConnectionGate", () => {
   beforeEach(() => { vi.clearAllMocks(); native.mockReturnValue(false); });
-  afterEach(() => { cleanup(); vi.useRealTimers(); });
+  afterEach(async () => { cleanup(); vi.useRealTimers(); await changeAppLanguage("pt-BR"); });
+
+  it("updates the mounted Android pairing gate when language changes", async () => {
+    status.mockResolvedValue({ paired: false, online: false, authorized: false });
+    setup();
+    expect(await screen.findByRole("heading", { name: "Conecte esta casa" })).toBeTruthy();
+    await act(async () => { await changeAppLanguage("en"); });
+    expect(await screen.findByRole("heading", { name: "Connect this home" })).toBeTruthy();
+    expect(localStorage.getItem("ourhome.language")).toBe("en");
+  });
 
   it("shows the offline state and retries into the authorized app", async () => {
     status.mockResolvedValueOnce(offline).mockResolvedValueOnce(authorized);
@@ -144,7 +154,7 @@ describe("MobileConnectionGate", () => {
     expect(await screen.findByText("Casa da Ana")).toBeTruthy();
     expect(screen.getByText("192.168.1.23")).toBeTruthy();
     expect(screen.getByText("Casa de campo")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Abrir a câmera para ler o QR de pareamento de Casa da Ana (192.168.1.23)" }));
+    await userEvent.click(screen.getByRole("button", { name: i18n.t("mobile.open.camera.for.pairing", { ns: "mobile", name: "Casa da Ana", address: "192.168.1.23" }) }));
     expect(await screen.findByLabelText("QR de pareamento")).toHaveProperty("value", pairingQr);
     expect(pair).not.toHaveBeenCalled();
     expect(discover).toHaveBeenCalledOnce();

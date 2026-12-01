@@ -8,6 +8,18 @@ export interface FinanceFormRequest {
   body: Record<string, unknown>;
 }
 
+export type FinanceFormErrorKey =
+  | "error.recurringExpenseNotAllowed"
+  | "error.missingRecordForEdit"
+  | "error.recurringExpenseCannotHaveSeries";
+
+export class FinanceFormError extends Error {
+  constructor(readonly key: FinanceFormErrorKey) {
+    super(key);
+    this.name = "FinanceFormError";
+  }
+}
+
 export function financeKindsForMode(
   isRecurring: boolean,
 ): readonly FinanceKind[] {
@@ -23,13 +35,13 @@ export function buildFinanceFormRequest(
   const recurring = mode === "series" || mode === "series-edit";
   const editing = mode === "series-edit" || mode === "charge-edit";
   if (recurring && kind === "expense") {
-    throw new Error("Despesa avulsa não pode ser criada como recorrência.");
+    throw new FinanceFormError("error.recurringExpenseNotAllowed");
   }
   if (editing && !recordId) {
-    throw new Error("Não foi possível identificar o registro para edição.");
+    throw new FinanceFormError("error.missingRecordForEdit");
   }
   if (!recurring && kind === "expense" && body.seriesId) {
-    throw new Error("Despesa avulsa não pode pertencer a uma recorrência.");
+    throw new FinanceFormError("error.recurringExpenseCannotHaveSeries");
   }
   return {
     path: recurring

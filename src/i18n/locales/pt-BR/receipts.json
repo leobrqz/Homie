@@ -1,0 +1,22 @@
+{
+  "title": "Comprovantes",
+  "listLabel": "Comprovantes anexados",
+  "fileGuidance": "PDF ou imagem, até 10 MiB por arquivo",
+  "attachFile": "Anexar arquivo",
+  "uploading": "Enviando…",
+  "loading": "Carregando comprovantes…",
+  "empty": "Nenhum comprovante anexado.",
+  "loadError": "Não foi possível carregar os comprovantes. Tente novamente.",
+  "fileTooLarge": "Este arquivo excede o limite de 10 MiB.",
+  "uploaded": "Comprovante anexado.",
+  "uploadError": "Não foi possível anexar o comprovante.",
+  "removeConfirm": "Retirar '{{fileName}}' deste registro?",
+  "removed": "Comprovante retirado.",
+  "removeError": "Não foi possível retirar o comprovante.",
+  "downloadError": "Não foi possível baixar o comprovante.",
+  "download": "Baixar",
+  "remove": "Retirar",
+  "downloadNamed": "Baixar {{fileName}}",
+  "removeNamed": "Retirar {{fileName}}",
+  "fileMetadata": "{{size}} - {{type}}"
+}

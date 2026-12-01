@@ -1,0 +1,10 @@
+{
+  "setup.ourhome": "OurHome",
+  "setup.set.up.home": "Set up home",
+  "setup.enter.the.name.of.the.household.and.register.the.first.person.responsi": "Enter the name of the household and register the first person responsible for the records.",
+  "setup.householdName": "Household name",
+  "setup.firstResidentName": "First resident's name",
+  "setup.householdExample": "E.g.: Maple House",
+  "setup.residentNameHint": "The name people use for this person",
+  "setup.createHome": "Create home"
+}

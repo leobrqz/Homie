@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { Check, Pencil, Plus, ShoppingCart, X } from "lucide-react";
@@ -58,6 +59,7 @@ function idempotent(
 }
 
 export function ShoppingPage() {
+  const { t } = useTranslation("pantry");
   const [params, setParams] = useSearchParams();
   const query = usePantry();
   const data = query.data;
@@ -143,7 +145,7 @@ export function ShoppingPage() {
     onSuccess: async () => {
       setListForm(false);
       setEditing(null);
-      setNotice(editing ? "Pendência atualizada." : "Item incluído na lista.");
+      setNotice(t(editing ? "shopping.notice.updated" : "shopping.notice.added"));
       await refresh();
     },
   });
@@ -152,7 +154,7 @@ export function ShoppingPage() {
       api(`/api/pantry/shopping/${id}`, { method: "PATCH", body }),
     onSuccess: async () => {
       setEditing(null);
-      setNotice("Pendência atualizada.");
+      setNotice(t("shopping.notice.updated"));
       await refresh();
     },
   });
@@ -163,7 +165,7 @@ export function ShoppingPage() {
         body: { status: "cancelled" },
       }),
     onSuccess: async () => {
-      setNotice("Pendência cancelada.");
+      setNotice(t("shopping.notice.cancelled"));
       await refresh();
     },
   });
@@ -187,10 +189,10 @@ export function ShoppingPage() {
     onSuccess: async (result) => {
       setNotice(
         result.replayed
-          ? "A compra já havia sido registrada."
+          ? t("shopping.notice.purchaseReplayed")
           : editingPurchase
-            ? "Compra substituída; estoque, lista e contas foram atualizados."
-            : "Compra registrada; estoque e lista foram atualizados.",
+            ? t("shopping.notice.purchaseReplaced")
+            : t("Compra registrada; estoque e lista foram atualizados."),
       );
       setSubmitted(null);
       setReconciliations({});
@@ -221,7 +223,7 @@ export function ShoppingPage() {
         },
       }),
     onSuccess: async () => {
-      setNotice("Compra cancelada; estoque e pendências foram atualizados.");
+      setNotice(t("shopping.notice.purchaseCancelled"));
       setReconciliations({});
       setCancelPurchaseTarget(null);
       await Promise.all([
@@ -375,7 +377,7 @@ export function ShoppingPage() {
     setListForm(true);
   }
   return (
-    <PageFrame title="Compras">
+    <PageFrame title={t("Compras")}>
       <PantryNav current="compras" />
       {notice && <StateMessage>{notice}</StateMessage>}
       <ErrorMessage error={query.error ?? shoppingHistory.error} />
@@ -393,12 +395,10 @@ export function ShoppingPage() {
           className="pantry-form"
           aria-labelledby="cancel-purchase-title"
         >
-          <h2 id="cancel-purchase-title">Cancelar compra</h2>
+          <h2 id="cancel-purchase-title">{t("Cancelar compra")}</h2>
           <p>
-            O cancelamento reverte estoque, pendências e resoluções de faltas em
-            conjunto. Confirme o motivo antes de continuar.
-          </p>
-          <Field label="Motivo do cancelamento">
+            {t("O cancelamento reverte estoque, pendências e resoluções de faltas em conjunto. Confirme o motivo antes de continuar.")}</p>
+          <Field label={t("Motivo do cancelamento")}>
             <Input
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
@@ -414,8 +414,10 @@ export function ShoppingPage() {
             .map((line) => (
               <Field
                 key={line.id}
-                label={`Quantidade abatida · ${line.description ?? items.find((i) => i.id === line.itemId)?.name ?? "Item"}`}
-                hint="A compra antiga não guardou esse valor. Informe a quantidade da unidade original da pendência."
+                label={t("shopping.purchase.reconcileLabel", {
+                  item: line.description ?? items.find((i) => i.id === line.itemId)?.name ?? t("fallback.itemUnnamed"),
+                })}
+                hint={t("A compra antiga não guardou esse valor. Informe a quantidade da unidade original da pendência.")}
               >
                 <Input
                   type="number"
@@ -444,14 +446,12 @@ export function ShoppingPage() {
                 })
               }
             >
-              Confirmar cancelamento
-            </Button>
+              {t("Confirmar cancelamento")}</Button>
             <Button
               variant="quiet"
               onClick={() => setCancelPurchaseTarget(null)}
             >
-              Voltar
-            </Button>
+              {t("Voltar")}</Button>
           </div>
         </section>
       )}
@@ -459,13 +459,9 @@ export function ShoppingPage() {
       <section className="pantry-list-section">
         <div className="pantry-section-heading">
           <div>
-            <h2>Lista de compras</h2>
+            <h2>{t("Lista de compras")}</h2>
             <p>
-              {openRows.length}{" "}
-              {openRows.length === 1
-                ? "pendência aberta"
-                : "pendências abertas"}
-              . Selecione uma ou mais para registrar a compra.
+              {t("shopping.pendingCount", { count: openRows.length })} · {t("shopping.list.instruction")}
             </p>
           </div>
           <div className="pantry-toolbar">
@@ -477,12 +473,10 @@ export function ShoppingPage() {
               }}
             >
               <Plus size={15} />
-              Adicionar pendência
-            </Button>
+              {t("Adicionar pendência")}</Button>
             <Button onClick={openDirectPurchase}>
               <ShoppingCart size={15} />
-              Compra direta
-            </Button>
+              {t("Compra direta")}</Button>
           </div>
         </div>
         {openRows.length ? (
@@ -495,6 +489,7 @@ export function ShoppingPage() {
               const shortage = row.shortageId
                 ? shortageById.get(row.shortageId)
                 : null;
+              const displayName = item?.name ?? row.description ?? t("shopping.item.unnamed");
               return (
                 <article key={row.id} className="pantry-shopping-row">
                   <label className="pantry-select-row">
@@ -508,23 +503,27 @@ export function ShoppingPage() {
                             : ids.filter((id) => id !== row.id),
                         )
                       }
-                      aria-label={`Selecionar ${item?.name ?? row.description}`}
+                      aria-label={t("Select {{name}}", { name: displayName })}
                     />
                     <span className="pantry-checkmark">
                       <Check size={13} />
                     </span>
                   </label>
                   <div className="pantry-shopping-main">
-                    <h3>{item?.name ?? row.description ?? "Item sem nome"}</h3>
+                    <h3>{displayName}</h3>
                     <p>
                       {row.remainingQuantity == null
-                        ? "Quantidade não definida"
+                        ? t("shopping.item.quantityUndefined")
                         : `${formatQuantity(row.remainingQuantity)} ${unit}`}
-                      {row.priority === "high" ? " · Prioridade alta" : ""}
+                      {row.priority === "high" && (
+                        <span className="pantry-row-status"> · {t("shopping.item.highPriority")}</span>
+                      )}
                       {row.assignedMemberId
                         ? ` · ${members.find((m) => m.id === row.assignedMemberId)?.name ?? ""}`
                         : ""}
-                      {shortage ? " · vinculada a uma falta" : ""}
+                      {shortage && (
+                        <span className="pantry-row-status"> · {t("shopping.item.linkedShortage")}</span>
+                      )}
                     </p>
                     {row.notes && <p>{row.notes}</p>}
                   </div>
@@ -532,19 +531,17 @@ export function ShoppingPage() {
                     <Button
                       variant="quiet"
                       onClick={() => beginEdit(row)}
-                      aria-label={`Editar ${item?.name ?? row.description}`}
+                      aria-label={t("Edit {{name}}", { name: displayName })}
                     >
                       <Pencil size={14} />
-                      Editar
-                    </Button>
+                      {t("Editar")}</Button>
                     <Button
                       variant="quiet"
                       onClick={() => cancelShopping.mutate(row.id)}
-                      aria-label={`Cancelar ${item?.name ?? row.description}`}
+                      aria-label={t("Cancel {{name}}", { name: displayName })}
                     >
                       <X size={14} />
-                      Cancelar
-                    </Button>
+                      {t("Cancelar")}</Button>
                   </div>
                 </article>
               );
@@ -552,7 +549,7 @@ export function ShoppingPage() {
           </div>
         ) : (
           <EmptyState
-            title="Sua lista está vazia"
+            title={t("Sua lista está vazia")}
             body="Inclua uma pendência manual ou encaminhe uma falta para organizar a próxima reposição."
             action={
               <Button
@@ -563,23 +560,18 @@ export function ShoppingPage() {
                 }}
               >
                 <Plus size={14} />
-                Adicionar pendência
-              </Button>
+                {t("Adicionar pendência")}</Button>
             }
           />
         )}
         {selectedIds.length > 0 && (
           <div className="pantry-selection-bar">
             <span>
-              {selectedIds.length}{" "}
-              {selectedIds.length === 1
-                ? "item selecionado"
-                : "itens selecionados"}
+              {t("shopping.selectionCount", { count: selectedIds.length })}
             </span>
             <Button onClick={openSelectedPurchase}>
               <ShoppingCart size={15} />
-              Registrar compra
-            </Button>
+              {t("Registrar compra")}</Button>
           </div>
         )}
       </section>
@@ -587,11 +579,9 @@ export function ShoppingPage() {
         <form className="pantry-form" onSubmit={submitShopping}>
           <div className="pantry-form-title">
             <div>
-              <h2>{editing ? "Editar pendência" : "Nova pendência"}</h2>
+              <h2>{t(editing ? "shopping.form.title.edit" : "shopping.form.title.create")}</h2>
               <p>
-                Informe quantidade e responsável quando já souber quem vai
-                comprar.
-              </p>
+                {t("shopping.form.details")}</p>
             </div>
             <Button
               variant="quiet"
@@ -600,13 +590,12 @@ export function ShoppingPage() {
                 setEditing(null);
               }}
             >
-              Fechar
-            </Button>
+              {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
-            <Field label="Item do catálogo">
+            <Field label={t("Item do catálogo")}>
               <Select name="itemId" defaultValue={editing?.itemId ?? ""}>
-                <option value="">Descrição livre</option>
+                <option value="">{t("Descrição livre")}</option>
                 {items.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
@@ -614,14 +603,14 @@ export function ShoppingPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Descrição livre">
+            <Field label={t("Descrição livre")}>
               <Input
                 name="description"
                 defaultValue={editing?.description ?? ""}
-                placeholder="Use quando não houver item cadastrado"
+                placeholder={t("Use quando não houver item cadastrado")}
               />
             </Field>
-            <Field label="Quantidade">
+            <Field label={t("Quantidade")}>
               <Input
                 name="quantity"
                 type="number"
@@ -630,9 +619,9 @@ export function ShoppingPage() {
                 defaultValue={editing?.quantity ?? ""}
               />
             </Field>
-            <Field label="Unidade">
+            <Field label={t("Unidade")}>
               <Select name="unitId" defaultValue={editing?.unitId ?? ""}>
-                <option value="">Sem unidade</option>
+                <option value="">{t("Sem unidade")}</option>
                 {unitsForItem(editing?.itemId ?? "").map((unit) => (
                   <option key={unit.id} value={unit.id}>
                     {unit.name}
@@ -640,22 +629,22 @@ export function ShoppingPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Prioridade">
+            <Field label={t("Prioridade")}>
               <Select
                 name="priority"
                 defaultValue={editing?.priority ?? "normal"}
               >
-                <option value="high">Alta</option>
-                <option value="normal">Normal</option>
-                <option value="low">Baixa</option>
+                <option value="high">{t("Alta")}</option>
+                <option value="normal">{t("Normal")}</option>
+                <option value="low">{t("Baixa")}</option>
               </Select>
             </Field>
-            <Field label="Responsável">
+            <Field label={t("Responsável")}>
               <Select
                 name="assignedMemberId"
                 defaultValue={editing?.assignedMemberId ?? ""}
               >
-                <option value="">Sem responsável</option>
+                <option value="">{t("Sem responsável")}</option>
                 {activeMembers.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -663,12 +652,12 @@ export function ShoppingPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Vincular falta">
+            <Field label={t("Vincular falta")}>
               <Select
                 name="shortageId"
                 defaultValue={editing?.shortageId ?? ""}
               >
-                <option value="">Sem vínculo</option>
+                <option value="">{t("Sem vínculo")}</option>
                 {(data?.shortages ?? []).map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.itemId
@@ -679,7 +668,7 @@ export function ShoppingPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Observação">
+            <Field label={t("Observação")}>
               <Input name="notes" defaultValue={editing?.notes ?? ""} />
             </Field>
           </div>
@@ -687,7 +676,7 @@ export function ShoppingPage() {
             type="submit"
             busy={addShopping.isPending || updateShopping.isPending}
           >
-            {editing ? "Salvar pendência" : "Adicionar à lista"}
+            {t(editing ? "shopping.form.update" : "shopping.form.save")}
           </Button>
         </form>
       )}
@@ -699,20 +688,19 @@ export function ShoppingPage() {
           <div className="pantry-form-title">
             <div>
               <h2>
-                {editingPurchase ? "Corrigir compra" : "Registrar compra"}
+                {t(editingPurchase ? "shopping.purchase.title.edit" : "shopping.purchase.title.create")}
               </h2>
               <p>
                 {editingPurchase
-                  ? "Uma nova compra substituirá a anterior. Informe o motivo e concilie pendências antigas quando solicitado."
-                  : "Compras parciais mantêm o restante em aberto. Preços e dados de pagamento são opcionais."}
+                  ? t("shopping.purchase.replacementHint")
+                  : t("shopping.purchase.description.create")}
               </p>
             </div>
             <Button variant="quiet" onClick={() => setPurchaseOpen(false)}>
-              Fechar
-            </Button>
+              {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
-            <Field label="Data da compra">
+            <Field label={t("Data da compra")}>
               <Input
                 name="occurredOn"
                 type="date"
@@ -723,7 +711,7 @@ export function ShoppingPage() {
                 required
               />
             </Field>
-            <Field label="Quem comprou">
+            <Field label={t("Quem comprou")}>
               <Select
                 name="buyerMemberId"
                 defaultValue={
@@ -732,7 +720,7 @@ export function ShoppingPage() {
                   ""
                 }
               >
-                <option value="">Pessoa conectada</option>
+                <option value="">{t("Pessoa conectada")}</option>
                 {activeMembers.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -740,12 +728,12 @@ export function ShoppingPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Quem pagou (opcional)">
+            <Field label={t("Quem pagou (opcional)")}>
               <Select
                 name="payerMemberId"
                 defaultValue={editingPurchase?.payerMemberId ?? ""}
               >
-                <option value="">Não informado</option>
+                <option value="">{t("shopping.purchase.notProvided")}</option>
                 {activeMembers.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -753,13 +741,13 @@ export function ShoppingPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Loja (opcional)">
+            <Field label={t("Loja (opcional)")}>
               <Select
                 name="storeId"
                 value={storeId || editingPurchase?.storeId || ""}
                 onChange={(event) => setStoreId(event.target.value)}
               >
-                <option value="">Não informada</option>
+                <option value="">{t("Não informada")}</option>
                 {stores.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
@@ -768,11 +756,11 @@ export function ShoppingPage() {
               </Select>
             </Field>
             <div className="pantry-inline-store">
-              <Field label="Nova loja">
+              <Field label={t("Nova loja")}>
                 <Input
                   value={newStoreName}
                   onChange={(e) => setNewStoreName(e.target.value)}
-                  placeholder="Nome da loja"
+                  placeholder={t("Nome da loja")}
                 />
               </Field>
               <Button
@@ -781,24 +769,22 @@ export function ShoppingPage() {
                 disabled={!newStoreName.trim()}
                 onClick={() => void createStore()}
               >
-                Criar loja
-              </Button>
+                {t("Criar loja")}</Button>
               {storeError && (
                 <p role="alert">
                   {storeError}{" "}
                   <button type="button" onClick={() => void createStore()}>
-                    Tentar novamente
-                  </button>
+                    {t("Tentar novamente")}</button>
                 </p>
               )}
             </div>
-            <Field label="Total pago (opcional)">
+            <Field label={t("Total pago (opcional)")}>
               <Input
                 name="totalValue"
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder="0,00"
+                placeholder={t("0.00")}
                 defaultValue={
                   editingPurchase?.totalCents == null
                     ? ""
@@ -806,19 +792,19 @@ export function ShoppingPage() {
                 }
               />
             </Field>
-            <Field label="Pago em">
+            <Field label={t("Pago em")}>
               <Input
                 name="paidOn"
                 type="date"
                 defaultValue={editingPurchase?.paidOn ?? ""}
               />
             </Field>
-            <Field label="Meio de pagamento">
+            <Field label={t("Meio de pagamento")}>
               <Select
                 name="paymentMethodId"
                 defaultValue={editingPurchase?.paymentMethodId ?? ""}
               >
-                <option value="">Não informado</option>
+                <option value="">{t(t("shopping.purchase.notProvided"))}</option>
                 {methods.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
@@ -826,12 +812,12 @@ export function ShoppingPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Cartão ou conta">
+            <Field label={t("Cartão ou conta")}>
               <Select
                 name="instrumentId"
                 defaultValue={editingPurchase?.instrumentId ?? ""}
               >
-                <option value="">Não informado</option>
+                <option value="">{t(t("shopping.purchase.notProvided"))}</option>
                 {instruments.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
@@ -843,7 +829,7 @@ export function ShoppingPage() {
           </div>
           {editingPurchase && (
             <>
-              <Field label="Motivo da correção">
+              <Field label={t("Motivo da correção")}>
                 <Input
                   value={purchaseReason}
                   onChange={(e) => setPurchaseReason(e.target.value)}
@@ -858,8 +844,8 @@ export function ShoppingPage() {
                 .map((line) => (
                   <Field
                     key={line.id}
-                    label={`Quantidade da pendência abatida · ${data?.shopping.find((s) => s.id === line.shoppingId)?.description ?? items.find((i) => i.id === line.itemId)?.name ?? "Item"}`}
-                    hint="Compra antiga sem conciliação registrada. Informe quanto foi abatido na unidade original da pendência; não estimamos automaticamente."
+                    label={t("shopping.purchase.reconcileLabel", { item: data?.shopping.find((s) => s.id === line.shoppingId)?.description ?? items.find((i) => i.id === line.itemId)?.name ?? t("fallback.itemUnnamed") })}
+                    hint={t("Compra antiga sem conciliação registrada. Informe quanto foi abatido na unidade original da pendência; não estimamos automaticamente.")}
                   >
                     <Input
                       type="number"
@@ -880,29 +866,27 @@ export function ShoppingPage() {
           )}
           <div className="pantry-section-heading">
             <div>
-              <h3>Itens comprados</h3>
+              <h3>{t("Itens comprados")}</h3>
               <p>
-                Vincule ao catálogo para atualizar o estoque automaticamente.
-              </p>
+                {t("Vincule ao catálogo para atualizar o estoque automaticamente.")}</p>
             </div>
             <Button
               variant="secondary"
               onClick={() => setLines((rows) => [...rows, blankLine()])}
             >
               <Plus size={14} />
-              Adicionar item
-            </Button>
+              {t("Adicionar item")}</Button>
           </div>
           <div className="pantry-purchase-lines">
             {lines.map((line, index) => (
               <div className="pantry-purchase-line" key={line.key}>
                 <span className="pantry-line-number">{index + 1}</span>
-                <Field label="Item">
+                <Field label={t("Item")}>
                   <Select
                     value={line.itemId}
                     onChange={(event) => onItemChange(line, event.target.value)}
                   >
-                    <option value="">Descrição avulsa</option>
+                    <option value="">{t("Descrição avulsa")}</option>
                     {items.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -911,18 +895,18 @@ export function ShoppingPage() {
                   </Select>
                 </Field>
                 {!line.itemId && (
-                  <Field label="Descrição">
+                  <Field label={t("Descrição")}>
                     <Input
                       value={line.description}
                       onChange={(e) =>
                         updateLine(line.key, { description: e.target.value })
                       }
-                      placeholder="Ex.: pão francês"
+                      placeholder={t("Ex.: pão francês")}
                       required
                     />
                   </Field>
                 )}
-                <Field label="Quantidade">
+                <Field label={t("Quantidade")}>
                   <Input
                     type="number"
                     min="0.000001"
@@ -934,14 +918,14 @@ export function ShoppingPage() {
                     required
                   />
                 </Field>
-                <Field label="Unidade">
+                <Field label={t("Unidade")}>
                   <Select
                     value={line.unitId}
                     onChange={(e) =>
                       updateLine(line.key, { unitId: e.target.value })
                     }
                   >
-                    <option value="">Sem unidade</option>
+                    <option value="">{t("Sem unidade")}</option>
                     {unitsForItem(line.itemId).map((unit) => (
                       <option key={unit.id} value={unit.id}>
                         {unit.name}
@@ -949,7 +933,7 @@ export function ShoppingPage() {
                     ))}
                   </Select>
                 </Field>
-                <Field label="Valor do item">
+                <Field label={t("Valor do item")}>
                   <Input
                     type="number"
                     min="0"
@@ -958,13 +942,12 @@ export function ShoppingPage() {
                     onChange={(e) =>
                       updateLine(line.key, { lineValue: e.target.value })
                     }
-                    placeholder="Opcional"
+                    placeholder={t("Opcional")}
                   />
                 </Field>
                 {line.shoppingId && (
                   <span className="pantry-linked-label">
-                    Abate da pendência selecionada
-                  </span>
+                    {t("Abate da pendência selecionada")}</span>
                 )}
                 <Button
                   variant="quiet"
@@ -975,7 +958,7 @@ export function ShoppingPage() {
                         : [blankLine()],
                     )
                   }
-                  aria-label="Remover linha"
+                  aria-label={t("Remover linha")}
                 >
                   <X size={15} />
                 </Button>
@@ -984,7 +967,7 @@ export function ShoppingPage() {
           </div>
           {!!data?.shortages.length && (
             <fieldset className="pantry-resolve-shortages">
-              <legend>Faltas que esta compra resolveu</legend>
+              <legend>{t("Faltas que esta compra resolveu")}</legend>
               {data.shortages.map((row) => (
                 <label key={row.id}>
                   <input
@@ -1000,10 +983,10 @@ export function ShoppingPage() {
               ))}
             </fieldset>
           )}
-          <Field label="Observação">
+          <Field label={t("Observação")}>
             <Textarea
               name="notes"
-              placeholder="Detalhes úteis sobre esta compra"
+              placeholder={t("Detalhes úteis sobre esta compra")}
             />
           </Field>
           <ErrorMessage error={purchase.error} />
@@ -1014,8 +997,7 @@ export function ShoppingPage() {
               onClick={() => purchase.mutate(submitted)}
               busy={purchase.isPending}
             >
-              Tentar novamente com os mesmos dados
-            </Button>
+              {t("Tentar novamente com os mesmos dados")}</Button>
           )}
           <Button
             type="submit"
@@ -1023,7 +1005,7 @@ export function ShoppingPage() {
             disabled={Boolean(editingPurchase && !purchaseReason.trim())}
           >
             <Check size={15} />
-            {editingPurchase ? "Confirmar substituição" : "Confirmar compra"}
+            {t(editingPurchase ? "shopping.purchase.confirmReplacement" : "shopping.purchase.confirm")}
           </Button>
         </form>
       )}
@@ -1032,7 +1014,7 @@ export function ShoppingPage() {
           (row) => row.resolvedPurchaseId === editingPurchase.id,
         ) && (
           <fieldset className="pantry-resolve-shortages">
-            <legend>Faltas resolvidas pela compra original</legend>
+            <legend>{t("Faltas resolvidas pela compra original")}</legend>
             {shortageHistory.data
               .filter((row) => row.resolvedPurchaseId === editingPurchase.id)
               .map((row) => (
@@ -1054,11 +1036,11 @@ export function ShoppingPage() {
       <section className="pantry-list-section">
         <div className="pantry-section-heading">
           <div>
-            <h2>Histórico de compras</h2>
+            <h2>{t("Histórico de compras")}</h2>
           </div>
         </div>
         {query.isLoading ? (
-          <p className="empty-line">Carregando histórico…</p>
+          <p className="empty-line">{t("Carregando histórico…")}</p>
         ) : data?.purchases.length ? (
           <div className="pantry-purchase-history">
             {data.purchases.map((p) => {
@@ -1088,16 +1070,15 @@ export function ShoppingPage() {
                     <span>
                       <strong>{formatDate(p.occurredOn)}</strong>
                       <small>
-                        {p.lines.length}{" "}
-                        {p.lines.length === 1 ? "item" : "itens"} ·{" "}
+                        {t("shopping.purchase.lineCount", { count: p.lines.length })} ·{" "}
                         {members.find((m) => m.id === p.buyerMemberId)?.name ??
-                          "Comprador não identificado"}
+                          t("shopping.purchase.buyerUnknown")}
                       </small>
                     </span>
                     <b>
                       {totalCents === null
-                        ? "Sem valor informado"
-                        : `${formatCurrency(totalCents / 100)}${partialTotal ? " · parcial" : ""}`}
+                        ? t("Sem valor informado")
+                        : `${formatCurrency(totalCents / 100)}${partialTotal ? ` · ${t("shopping.purchase.partial")}` : ""}`}
                     </b>
                   </summary>
                   <div className="pantry-purchase-detail">
@@ -1112,9 +1093,9 @@ export function ShoppingPage() {
                     <p>
                       {p.storeId
                         ? catalog.find((x) => x.id === p.storeId)?.name
-                        : "Loja não informada"}
+                        : t("shopping.purchase.storeUnknown")}
                       {p.payerMemberId
-                        ? ` · Pago por ${members.find((m) => m.id === p.payerMemberId)?.name ?? "Morador"}`
+                        ? ` · ${t("shopping.purchase.paidBy", { name: members.find((m) => m.id === p.payerMemberId)?.name ?? t("shopping.purchase.payerUnknown") })}`
                         : ""}
                       {p.paymentMethodId
                         ? ` · ${catalog.find((x) => x.id === p.paymentMethodId)?.name ?? ""}`
@@ -1122,27 +1103,27 @@ export function ShoppingPage() {
                       {p.instrumentId
                         ? ` · ${catalog.find((x) => x.id === p.instrumentId)?.name ?? ""}`
                         : ""}
-                      {p.paidOn ? ` · Pago em ${formatDate(p.paidOn)}` : ""}
+                      {p.paidOn ? ` · ${t("shopping.purchase.paidOn", { date: formatDate(p.paidOn) })}` : ""}
                     </p>
                     {p.notes && <p>{p.notes}</p>}
                     <p>
-                      Cadastro em {formatDate(p.createdAt.slice(0, 10))} ·
-                      autor:{" "}
-                      {members.find((m) => m.id === p.createdByMemberId)
-                        ?.name ?? "Morador não identificado"}{" "}
-                      · comprador:{" "}
-                      {members.find((m) => m.id === p.buyerMemberId)?.name ??
-                        "Não informado"}
+                      {t("shopping.purchase.createdBy", {
+                        date: formatDate(p.createdAt.slice(0, 10)),
+                        name: members.find((m) => m.id === p.createdByMemberId)?.name ?? t("fallback.memberUnknown"),
+                      })} ·{" "}
+                      {t("shopping.purchase.buyer", {
+                        name: members.find((m) => m.id === p.buyerMemberId)?.name ?? t("shopping.purchase.notProvided"),
+                      })}
                       {p.payerMemberId
-                        ? ` · pagador: ${members.find((m) => m.id === p.payerMemberId)?.name ?? "Não identificado"}`
-                        : " · Pagador não informado"}
+                        ? ` · ${t("shopping.purchase.payer", { name: members.find((m) => m.id === p.payerMemberId)?.name ?? t("shopping.purchase.payerUnknown") })}`
+                        : ` · ${t("shopping.purchase.payerNotProvided")}`}
                     </p>
                     {p.cancelledAt && (
                       <p>
-                        Cancelada em {formatDate(p.cancelledAt.slice(0, 10))} ·{" "}
-                        {p.cancelReason}
+                        {t("shopping.purchase.cancelledOn", { date: formatDate(p.cancelledAt.slice(0, 10)) })} ·{" "}
+                        {p.cancelReason ? t("shopping.purchase.cancelReason", { reason: p.cancelReason }) : ""}
                         {p.replacementPurchaseId
-                          ? ` · Substituída pela compra ${p.replacementPurchaseId}`
+                          ? ` · ${t("shopping.purchase.replaced", { id: p.replacementPurchaseId })}`
                           : ""}
                       </p>
                     )}
@@ -1152,8 +1133,7 @@ export function ShoppingPage() {
                           variant="secondary"
                           onClick={() => editPurchase(p)}
                         >
-                          Corrigir compra
-                        </Button>
+                          {t("Corrigir compra")}</Button>
                         <Button
                           variant="quiet"
                           onClick={() => {
@@ -1162,8 +1142,7 @@ export function ShoppingPage() {
                             setReconciliations({});
                           }}
                         >
-                          Cancelar compra
-                        </Button>
+                          {t("Cancelar compra")}</Button>
                       </div>
                     )}
                     <EntityFieldsPanel scope="purchase" recordId={p.id} />
@@ -1175,8 +1154,8 @@ export function ShoppingPage() {
           </div>
         ) : (
           <EmptyState
-            title="Nenhuma compra registrada"
-            body="Confirme uma compra a partir da lista ou registre uma compra direta para começar o histórico."
+            title={t("Nenhuma compra registrada")}
+            body={t("shopping.purchase.empty.body")}
           />
         )}
       </section>
@@ -1184,10 +1163,9 @@ export function ShoppingPage() {
         <section className="pantry-list-section">
           <div className="pantry-section-heading">
             <div>
-              <h2>Histórico da lista</h2>
+              <h2>{t("Histórico da lista")}</h2>
               <p>
-                Resolvidas e arquivadas continuam disponíveis para consulta.
-              </p>
+                {t("Resolvidas e arquivadas continuam disponíveis para consulta.")}</p>
             </div>
           </div>
           <div className="pantry-history-list">
@@ -1198,18 +1176,20 @@ export function ShoppingPage() {
                   <strong>
                     {items.find((i) => i.id === row.itemId)?.name ??
                       row.description ??
-                      "Item"}
+                      t("fallback.itemUnnamed")}
                   </strong>
                   <span>
-                    {row.status === "completed" ? "Concluída" : "Cancelada"} ·
-                    criada em {formatDate(row.createdAt.slice(0, 10))}
+                    {row.status === "completed"
+                      ? t("shopping.history.completedOn", { date: formatDate(row.createdAt.slice(0, 10)) })
+                      : t("shopping.purchase.cancelledOn", { date: formatDate(row.createdAt.slice(0, 10)) })}
                   </span>
                   <span>
-                    Autor:{" "}
-                    {members.find((m) => m.id === row.createdByMemberId)
-                      ?.name ?? "Morador não identificado"}
+                    {t("shopping.history.createdBy", {
+                      date: formatDate(row.createdAt.slice(0, 10)),
+                      name: members.find((m) => m.id === row.createdByMemberId)?.name ?? t("fallback.memberUnknown"),
+                    })}
                     {row.assignedMemberId
-                      ? ` · responsável: ${members.find((m) => m.id === row.assignedMemberId)?.name ?? "Morador não identificado"}`
+                      ? ` · ${t("shopping.history.assignedTo", { name: members.find((m) => m.id === row.assignedMemberId)?.name ?? t("fallback.memberUnknown") })}`
                       : ""}
                   </span>
                 </div>

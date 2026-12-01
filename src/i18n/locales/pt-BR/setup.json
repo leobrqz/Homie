@@ -1,0 +1,10 @@
+{
+  "setup.ourhome": "OurHome",
+  "setup.set.up.home": "Configurar casa",
+  "setup.enter.the.name.of.the.household.and.register.the.first.person.responsi": "Informe o nome da casa e cadastre a primeira pessoa responsável pelos registros.",
+  "setup.householdName": "Nome da casa",
+  "setup.firstResidentName": "Nome do primeiro morador",
+  "setup.householdExample": "Ex.: Casa da Vila",
+  "setup.residentNameHint": "Como as pessoas chamam essa pessoa",
+  "setup.createHome": "Criar casa"
+}

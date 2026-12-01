@@ -1,29 +1,31 @@
-import { describe, expect, it } from "vitest";
+import "../../i18n";
+import i18next from "../../i18n";
+import { afterEach, describe, expect, it } from "vitest";
 import {
-  historyStatusFilterLabels,
+  getHistoryStatusFilterLabels,
   historyStatusLabel,
-  historyTypeLabels,
+  getHistoryTypeLabels,
   localizeHistoryCsv,
 } from "./history-labels";
 
+const pt = i18next.getFixedT("pt-BR", "insights");
+
+afterEach(async () => { await i18next.changeLanguage("pt-BR"); });
+
 describe("history labels", () => {
-  it("keeps stored filter values while providing Portuguese options", () => {
-    expect(historyStatusFilterLabels.direct).toBe("Pagamento direto");
-    expect(historyStatusFilterLabels.consume).toBe("Consumo");
-    expect(historyStatusFilterLabels.correction_created).toBe(
-      "Correção registrada",
-    );
-    expect(historyStatusLabel("movement", "consume")).toBe("Consumo");
-    expect(historyStatusLabel("payment", "voided")).toBe("Pagamento anulado");
-    expect(historyTypeLabels.purchase).toBe("Compra");
+  it("translates stored filter values without changing their identifiers", () => {
+    expect(getHistoryStatusFilterLabels(pt).direct).toBe("Pagamento direto");
+    expect(getHistoryStatusFilterLabels(pt).consume).toBe("Consumo");
+    expect(getHistoryStatusFilterLabels(pt).correction_created).toBe("Correção registrada");
+    expect(historyStatusLabel("movement", "consume", pt)).toBe("Consumo");
+    expect(historyStatusLabel("payment", "voided", pt)).toBe("Pagamento anulado");
+    expect(getHistoryTypeLabels(pt).purchase).toBe("Compra");
   });
 
-  it("localizes type and contextual status in CSV, including Pagador", () => {
-    const csv =
-      '\uFEFF"Tipo","Situação",payerName,title\r\npurchase,direct,Ana,"Compra, mercado"\r\n';
-
-    expect(localizeHistoryCsv(csv)).toBe(
-      '\uFEFFTipo,Situação,Pagador,title\r\nCompra,Pagamento direto,Ana,"Compra, mercado"',
+  it("localizes CSV headers, types, and contextual statuses", () => {
+    const csv = '\uFEFF"type","status",payerName,title\r\npurchase,direct,Ana,"Purchase, market"\r\n';
+    expect(localizeHistoryCsv(csv, pt)).toBe(
+      '\uFEFFTipo,Situação,Pagador,Registro\r\nCompra,Pagamento direto,Ana,"Purchase, market"',
     );
   });
 });

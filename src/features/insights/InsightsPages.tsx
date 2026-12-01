@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { getAppLocale } from "../../i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
@@ -39,70 +41,39 @@ import { Button } from "../../components/ui/Button";
 import { Field, Input, Select } from "../../components/ui/Field";
 import { HistoryReason } from "./HistoryReason";
 import {
-  historyStatusFilterLabels,
+  getHistoryStatusFilterLabels,
   historyStatusLabel,
-  historyTypeLabels,
+  getHistoryTypeLabels,
   localizeHistoryCsv,
 } from "./history-labels";
 import "./insights.css";
 
-const roleLabels: Record<string, string> = {
-  any: "Qualquer papel",
-  author: "Quem cadastrou",
-  executor: "Quem realizou",
-  buyer: "Quem comprou",
-  payer: "Quem pagou",
-  assignee: "Responsável",
-  holder: "Titular",
+const roleLabelKeys: Record<string, string> = {
+  any: "role.any", author: "role.author", executor: "role.executor",
+  buyer: "role.buyer", payer: "role.payer", assignee: "role.assignee", holder: "role.holder",
 };
-const columnLabels: Record<string, string> = {
-  occurredOn: "Data da ocorrência",
-  paidOn: "Data do pagamento",
-  createdAt: "Data do cadastro",
-  title: "Registro",
-  type: "Tipo",
-  createdByName: "Cadastrado por",
-  personName: "Pessoa",
-  personRole: "Papel",
-  payerName: "Pagador",
-  itemId: "Item",
-  quantity: "Quantidade",
-  unitName: "Unidade",
-  categoryName: "Categoria",
-  storeName: "Loja",
-  paymentMethodName: "Meio de pagamento",
-  instrumentName: "Instrumento",
-  amountCents: "Valor",
-  status: "Situação",
+const columnLabelKeys: Record<string, string> = {
+  occurredOn: "column.occurredOn", paidOn: "column.paidOn", createdAt: "column.createdAt",
+  title: "column.title", type: "column.type", createdByName: "column.createdByName",
+  personName: "column.personName", personRole: "column.personRole", payerName: "column.payerName",
+  itemId: "column.itemId", quantity: "column.quantity", unitName: "column.unitName",
+  categoryName: "column.categoryName", storeName: "column.storeName",
+  paymentMethodName: "column.paymentMethodName", instrumentName: "column.instrumentName",
+  amountCents: "column.amountCents", status: "column.status",
 };
-const allColumns = Object.keys(columnLabels);
-const dateLabel = (v: string | null | undefined) =>
-  v
-    ? new Intl.DateTimeFormat("pt-BR", {
-        dateStyle: "short",
-        timeZone: "UTC",
-      }).format(new Date(`${v.slice(0, 10)}T12:00:00Z`))
-    : "—";
-const currency = (c: number | null | undefined) =>
-  c == null
-    ? "Sem valor informado"
-    : new Intl.NumberFormat("pt-BR", {
-        style: "currency",
-        currency: "BRL",
-      }).format(c / 100);
-const reais = (value: number | null | undefined) =>
-  value == null
-    ? "Sem valor informado"
-    : new Intl.NumberFormat("pt-BR", {
-        style: "currency",
-        currency: "BRL",
-      }).format(value);
-const quantity = (v: string | null | undefined) =>
-  v == null
-    ? "—"
-    : new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(
-        Number(v),
-      );
+const allColumns = Object.keys(columnLabelKeys);
+const dateLabel = (v: string | null | undefined, t: (key: string) => string) => v
+  ? new Intl.DateTimeFormat(getAppLocale(), { dateStyle: "short", timeZone: "UTC" }).format(new Date(v.slice(0, 10) + "T12:00:00Z"))
+  : t("common.emDash");
+const currency = (value: number | null | undefined, t: (key: string) => string) => value == null
+  ? t("value.unavailable")
+  : new Intl.NumberFormat(getAppLocale(), { style: "currency", currency: "BRL" }).format(value / 100);
+const reais = (value: number | null | undefined, t: (key: string) => string) => value == null
+  ? t("value.unavailable")
+  : new Intl.NumberFormat(getAppLocale(), { style: "currency", currency: "BRL" }).format(value);
+const quantity = (value: string | null | undefined, t: (key: string) => string) => value == null
+  ? t("common.emDash")
+  : new Intl.NumberFormat(getAppLocale(), { maximumFractionDigits: 4 }).format(Number(value));
 const escape = (v: string) => encodeURIComponent(v);
 const baseHistory: HistoryQuery = {
   page: 1,
@@ -152,34 +123,25 @@ function useLookups() {
 function catalogOptions(catalog: CatalogEntryView[], kind: string) {
   return catalog.filter((x) => x.kind === kind);
 }
-function fieldLabel(id: string, fields: CustomFieldDefinition[]) {
+function fieldLabel(id: string, fields: CustomFieldDefinition[], t: (key: string, options?: Record<string, unknown>) => string) {
   const field = fields.find((item) => item.id === id);
   return field
-    ? `${field.label}${field.archivedAt ? " · arquivado" : ""}`
-    : `Campo arquivado · ${id}`;
+    ? field.label + (field.archivedAt ? " " + t("field.archivedSuffix") : "")
+    : t("field.archived", { id });
 }
-function formatFieldValue(
-  value: unknown,
-  field: CustomFieldDefinition | undefined,
-) {
-  if (value == null || value === "") return "Sem valor";
+function formatFieldValue(value: unknown, field: CustomFieldDefinition | undefined, t: (key: string, options?: Record<string, unknown>) => string) {
+  if (value == null || value === "") return t("value.empty");
   if (field?.kind === "select" && typeof value === "string")
-    return (
-      field.options.find((option) => option.id === value)?.label ??
-      `Opção arquivada · ${value}`
-    );
-  if (field?.kind === "boolean" && typeof value === "boolean")
-    return value ? "Sim" : "Não";
+    return field.options.find((option) => option.id === value)?.label ?? t("field.optionArchived", { value });
+  if (field?.kind === "boolean" && typeof value === "boolean") return value ? t("common.yes") : t("common.no");
   if (field?.kind === "number" && typeof value === "number")
-    return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(
-      value,
-    );
-  if (field?.kind === "date" && typeof value === "string")
-    return dateLabel(value);
+    return new Intl.NumberFormat(getAppLocale(), { maximumFractionDigits: 4 }).format(value);
+  if (field?.kind === "date" && typeof value === "string") return dateLabel(value, t);
   return String(value);
 }
-function columnLabel(id: string, fields: CustomFieldDefinition[]) {
-  return columnLabels[id] ?? fieldLabel(id, fields);
+function columnLabel(id: string, fields: CustomFieldDefinition[], t: (key: string, options?: Record<string, unknown>) => string) {
+  const key = columnLabelKeys[id];
+  return key ? t(key) : fieldLabel(id, fields, t);
 }
 function MultiSelect({
   label,
@@ -226,6 +188,10 @@ export function InsightsFilters({
   members: MemberView[];
   items: { id: string; name: string }[];
 }) {
+  const { t } = useTranslation("insights");
+  const historyTypeLabels = getHistoryTypeLabels(t);
+  const historyStatusFilterLabels = getHistoryStatusFilterLabels(t);
+  const roleLabels = Object.fromEntries(Object.entries(roleLabelKeys).map(([id, key]) => [id, t(key)]));
   const change = (patch: Partial<HistoryQuery>) =>
     onChange({ ...value, ...patch, page: 1 });
   const custom = (
@@ -253,31 +219,31 @@ export function InsightsFilters({
     <details className="insight-filters" open>
       <summary>
         <Filter size={16} />
-        Filtros<span>Ocorrência e cadastro têm períodos independentes</span>
+        {t("Filtros")}<span>{t("Ocorrência e cadastro têm períodos independentes")}</span>
       </summary>
       <div className="insight-filter-grid">
-        <Field label="Buscar">
+        <Field label={t("Buscar")}>
           <Input
             value={value.q ?? ""}
-            placeholder="Título, pessoa, categoria ou loja"
+            placeholder={t("Título, pessoa, categoria ou loja")}
             onChange={(e) => change({ q: e.target.value || undefined })}
           />
         </Field>
-        <Field label="Ocorrência a partir de">
+        <Field label={t("Ocorrência a partir de")}>
           <Input
             type="date"
             value={value.from ?? ""}
             onChange={(e) => change({ from: e.target.value || undefined })}
           />
         </Field>
-        <Field label="Ocorrência até">
+        <Field label={t("Ocorrência até")}>
           <Input
             type="date"
             value={value.to ?? ""}
             onChange={(e) => change({ to: e.target.value || undefined })}
           />
         </Field>
-        <Field label="Cadastro a partir de">
+        <Field label={t("Cadastro a partir de")}>
           <Input
             type="date"
             value={value.createdFrom ?? ""}
@@ -286,7 +252,7 @@ export function InsightsFilters({
             }
           />
         </Field>
-        <Field label="Cadastro até">
+        <Field label={t("Cadastro até")}>
           <Input
             type="date"
             value={value.createdTo ?? ""}
@@ -294,7 +260,7 @@ export function InsightsFilters({
           />
         </Field>
         <MultiSelect
-          label="Tipo de registro"
+          label={t("Tipo de registro")}
           value={value.type ?? []}
           options={Object.entries(historyTypeLabels).map(([id, name]) => ({
             id,
@@ -304,21 +270,21 @@ export function InsightsFilters({
             change({ type: v.length ? (v as HistoryType[]) : undefined })
           }
         />
-        <Field label="Pessoa">
+        <Field label={t("Pessoa")}>
           <Select
             value={value.personId ?? ""}
             onChange={(e) => change({ personId: e.target.value || undefined })}
           >
-            <option value="">Todas as pessoas</option>
+            <option value="">{t("Todas as pessoas")}</option>
             {members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
-                {m.archivedAt ? " · arquivada" : ""}
+                {m.archivedAt ? t("field.archivedSuffix.feminine") : ""}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Papel da pessoa">
+        <Field label={t("Papel da pessoa")}>
           <Select
             value={value.personRole ?? "any"}
             onChange={(e) =>
@@ -334,74 +300,74 @@ export function InsightsFilters({
             ))}
           </Select>
         </Field>
-        <Field label="Categoria">
+        <Field label={t("Categoria")}>
           <Select
             value={value.categoryId ?? ""}
             onChange={(e) =>
               change({ categoryId: e.target.value || undefined })
             }
           >
-            <option value="">Todas as categorias</option>
+            <option value="">{t("Todas as categorias")}</option>
             {catalogOptions(catalog, "category").map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
-                {x.archivedAt ? " · arquivada" : ""}
+                {x.archivedAt ? t("field.archivedSuffix.feminine") : ""}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Loja">
+        <Field label={t("Loja")}>
           <Select
             value={value.storeId ?? ""}
             onChange={(e) => change({ storeId: e.target.value || undefined })}
           >
-            <option value="">Todas as lojas</option>
+            <option value="">{t("Todas as lojas")}</option>
             {catalogOptions(catalog, "store").map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
-                {x.archivedAt ? " · arquivada" : ""}
+                {x.archivedAt ? t("field.archivedSuffix.feminine") : ""}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Meio de pagamento">
+        <Field label={t("Meio de pagamento")}>
           <Select
             value={value.paymentMethodId ?? ""}
             onChange={(e) =>
               change({ paymentMethodId: e.target.value || undefined })
             }
           >
-            <option value="">Todos os meios</option>
+            <option value="">{t("Todos os meios")}</option>
             {catalogOptions(catalog, "payment_method").map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
-                {x.archivedAt ? " · arquivado" : ""}
+                {x.archivedAt ? t("field.archivedSuffix") : ""}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Instrumento">
+        <Field label={t("Instrumento")}>
           <Select
             value={value.instrumentId ?? ""}
             onChange={(e) =>
               change({ instrumentId: e.target.value || undefined })
             }
           >
-            <option value="">Todos os instrumentos</option>
+            <option value="">{t("Todos os instrumentos")}</option>
             {catalogOptions(catalog, "payment_instrument").map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
-                {x.archivedAt ? " · arquivado" : ""}
+                {x.archivedAt ? t("field.archivedSuffix") : ""}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Item">
+        <Field label={t("Item")}>
           <Select
             value={value.itemId ?? ""}
             onChange={(e) => change({ itemId: e.target.value || undefined })}
           >
-            <option value="">Todos os itens</option>
+            <option value="">{t("Todos os itens")}</option>
             {items.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -410,7 +376,7 @@ export function InsightsFilters({
           </Select>
         </Field>
         <MultiSelect
-          label="Situação"
+          label={t("Situação")}
           value={value.status ?? []}
           options={Object.entries(historyStatusFilterLabels).map(
             ([id, name]) => ({ id, name }),
@@ -445,26 +411,26 @@ export function InsightsFilters({
                     value={selected?.operator ?? ""}
                     onChange={(e) => set(e.target.value, "")}
                   >
-                    <option value="">Sem filtro</option>
+                    <option value="">{t("Sem filtro")}</option>
                     {ops.map((op) => (
                       <option key={op} value={op}>
-                        {op.replaceAll("_", " ")}
+                        {t(`operator.${op}`)}
                       </option>
                     ))}
                   </Select>
                 </Field>
                 {selected && !selected.operator.includes("empty") && (
-                  <Field label={`Valor: ${f.label}`}>
+                  <Field label={t("field.filterValue", { label: f.label })}>
                     {f.kind === "select" ? (
                       <Select
                         value={String(selected.value ?? "")}
                         onChange={(e) => set(selected.operator, e.target.value)}
                       >
-                        <option value="">Escolha</option>
+                        <option value="">{t("Escolha")}</option>
                         {f.options.map((o) => (
                           <option key={o.id} value={o.id}>
                             {o.label}
-                            {o.archivedAt ? " · arquivada" : ""}
+                            {o.archivedAt ? t("field.archivedSuffix.feminine") : ""}
                           </option>
                         ))}
                       </Select>
@@ -473,9 +439,9 @@ export function InsightsFilters({
                         value={String(selected.value ?? "")}
                         onChange={(e) => set(selected.operator, e.target.value)}
                       >
-                        <option value="">Escolha</option>
-                        <option value="true">Sim</option>
-                        <option value="false">Não</option>
+                        <option value="">{t("Escolha")}</option>
+                        <option value="true">{t("Sim")}</option>
+                        <option value="false">{t("Não")}</option>
                       </Select>
                     ) : (
                       <Input
@@ -512,6 +478,7 @@ function ViewBar({
   onLoad: (v: View) => void;
   onRefresh: () => void;
 }) {
+  const { t } = useTranslation("insights");
   const qc = useQueryClient();
   const [name, setName] = useState("");
   const [selected, setSelected] = useState("");
@@ -523,7 +490,7 @@ function ViewBar({
     onSuccess: async (v) => {
       setSelected(v.id);
       setName("");
-      setNotice("Visão salva.");
+      setNotice(t("view.saved"));
       await qc.invalidateQueries({ queryKey: ["insight-views", scope] });
     },
     onError: (e) => setNotice((e as Error).message),
@@ -532,7 +499,7 @@ function ViewBar({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
       api<View>(`/api/views/${id}`, { method: "PATCH", body }),
     onSuccess: async () => {
-      setNotice("Visão atualizada.");
+      setNotice(t("view.updated"));
       await qc.invalidateQueries({ queryKey: ["insight-views", scope] });
       onRefresh();
     },
@@ -541,13 +508,13 @@ function ViewBar({
     mutationFn: (id: string) => api(`/api/views/${id}`, { method: "DELETE" }),
     onSuccess: async () => {
       setSelected("");
-      setNotice("Visão removida.");
+      setNotice(t("view.removed"));
       await qc.invalidateQueries({ queryKey: ["insight-views", scope] });
     },
   });
   return (
     <div className="view-bar">
-      <Field label="Visões salvas">
+      <Field label={t("Visões salvas")}>
         <Select
           value={selected}
           onChange={(e) => {
@@ -556,7 +523,7 @@ function ViewBar({
             if (v) onLoad(v);
           }}
         >
-          <option value="">Selecionar visão</option>
+          <option value="">{t("Selecionar visão")}</option>
           {views.map((v) => (
             <option key={v.id} value={v.id}>
               {v.name}
@@ -571,9 +538,8 @@ function ViewBar({
             onClick={() => edit.mutate({ id: current.id, body: { config } })}
           >
             <Save size={15} />
-            Atualizar visão
-          </Button>
-          <Field label="Renomear visão">
+            {t("Atualizar visão")}</Button>
+          <Field label={t("Renomear visão")}>
             <Input
               value={name}
               placeholder={current.name}
@@ -587,18 +553,16 @@ function ViewBar({
               edit.mutate({ id: current.id, body: { name: name.trim() } })
             }
           >
-            Renomear
-          </Button>
+            {t("Renomear")}</Button>
           <Button variant="quiet" onClick={() => remove.mutate(current.id)}>
             <Trash2 size={15} />
-            Excluir
-          </Button>
+            {t("Excluir")}</Button>
         </>
       )}
-      <Field label="Salvar configuração">
+      <Field label={t("Salvar configuração")}>
         <Input
           value={name}
-          placeholder="Nome da nova visão"
+          placeholder={t("Nome da nova visão")}
           onChange={(e) => setName(e.target.value)}
         />
       </Field>
@@ -608,8 +572,7 @@ function ViewBar({
         onClick={() => save.mutate()}
       >
         <Save size={15} />
-        Salvar
-      </Button>
+        {t("Salvar")}</Button>
       {notice && <span role="status">{notice}</span>}
     </div>
   );
@@ -617,11 +580,11 @@ function ViewBar({
 function queryUrl(path: string, q: unknown) {
   return `${path}?q=${escape(JSON.stringify(q))}`;
 }
-async function downloadCsv(path: string, q: unknown, name: string) {
+async function downloadCsv(path: string, q: unknown, name: string, t: (key: string) => string) {
   const response = await apiBinary(queryUrl(path, q));
   const source = await response.text();
   const content =
-    path === "/api/history/export" ? localizeHistoryCsv(source) : source;
+    path === "/api/history/export" ? localizeHistoryCsv(source, t) : source;
   const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -631,6 +594,8 @@ async function downloadCsv(path: string, q: unknown, name: string) {
   URL.revokeObjectURL(url);
 }
 export function HistoryPage() {
+  const { t } = useTranslation("insights");
+  const historyTypeLabels = getHistoryTypeLabels(t);
   const look = useLookups();
   const [filters, setFilters] = useState<HistoryQuery>(baseHistory);
   const [columns, setColumns] = useState<string[]>([
@@ -684,12 +649,12 @@ export function HistoryPage() {
       const field = look.fields.find((item) => item.id === groupBy);
       const key =
         groupBy && field
-          ? formatFieldValue(val, field)
-          : String(val ?? "Sem agrupamento");
+          ? formatFieldValue(val, field, t)
+          : String(val ?? t("group.none"));
       map.set(key, [...(map.get(key) ?? []), row]);
     }
     return [...map.entries()];
-  }, [rows, groupBy, look.fields]);
+  }, [rows, groupBy, look.fields, t]);
   const load = (v: View) => {
     const c = v.config as {
       filters?: HistoryQuery;
@@ -706,9 +671,9 @@ export function HistoryPage() {
   if (look.error)
     return (
       <main className="content-wrap insights-page">
-        <h1>Histórico</h1>
+        <h1>{t("Histórico")}</h1>
         <p role="alert">
-          Não foi possível carregar os cadastros necessários:{" "}
+          {t("Não foi possível carregar os cadastros necessários:")}{" "}
           {(look.error as Error).message}
         </p>
       </main>
@@ -717,11 +682,9 @@ export function HistoryPage() {
     <main className="content-wrap insights-page">
       <header className="insights-heading">
         <div>
-          <h1>Histórico</h1>
+          <h1>{t("Histórico")}</h1>
           <p>
-            Pesquise lançamentos da casa e abra o registro que deu origem a cada
-            linha.
-          </p>
+            {t("Pesquise lançamentos da casa e abra o registro que deu origem a cada linha.")}</p>
         </div>
         <Button
           variant="secondary"
@@ -730,13 +693,13 @@ export function HistoryPage() {
             void downloadCsv(
               "/api/history/export",
               { ...q, page: 1, pageSize: 200 },
-              "historico.csv",
+              "history.csv",
+              t,
             ).catch((e) => setNotice(e.message))
           }
         >
           <ArrowDownToLine size={16} />
-          Exportar CSV
-        </Button>
+          {t("Exportar CSV")}</Button>
       </header>
       <ViewBar
         scope="history"
@@ -754,7 +717,7 @@ export function HistoryPage() {
         items={look.items}
       />
       <div className="insight-toolbar">
-        <Field label="Ordenar por">
+        <Field label={t("Ordenar por")}>
           <Select
             value={filters.sort ?? "occurredOn"}
             onChange={(e) =>
@@ -769,10 +732,10 @@ export function HistoryPage() {
                 {
                   (
                     {
-                      occurredOn: "Data da ocorrência",
-                      createdAt: "Data do cadastro",
-                      title: "Registro",
-                      amountCents: "Valor",
+                      occurredOn: t("sort.occurredOn"),
+                      createdAt: t("sort.createdAt"),
+                      title: t("sort.title"),
+                      amountCents: t("sort.amountCents"),
                     } as Record<string, string>
                   )[k]
                 }
@@ -780,7 +743,7 @@ export function HistoryPage() {
             ))}
           </Select>
         </Field>
-        <Field label="Ordem">
+        <Field label={t("Ordem")}>
           <Select
             value={filters.direction ?? "desc"}
             onChange={(e) =>
@@ -790,20 +753,20 @@ export function HistoryPage() {
               })
             }
           >
-            <option value="desc">Mais recente primeiro</option>
-            <option value="asc">Mais antigo primeiro</option>
+            <option value="desc">{t("Mais recente primeiro")}</option>
+            <option value="asc">{t("Mais antigo primeiro")}</option>
           </Select>
         </Field>
-        <Field label="Agrupar por">
+        <Field label={t("Agrupar por")}>
           <Select value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
-            <option value="">Sem agrupamento</option>
+            <option value="">{t("Sem agrupamento")}</option>
             {[
-              ["type", "Tipo"],
-              ["categoryName", "Categoria"],
-              ["personName", "Pessoa"],
-              ["storeName", "Loja"],
-              ["status", "Situação"],
-              ...look.fields.map((f) => [f.id, fieldLabel(f.id, look.fields)]),
+              ["type", t("group.type")],
+              ["categoryName", t("group.category")],
+              ["personName", t("group.person")],
+              ["storeName", t("group.store")],
+              ["status", t("group.status")],
+              ...look.fields.map((f) => [f.id, fieldLabel(f.id, look.fields, t)]),
             ].map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -814,13 +777,12 @@ export function HistoryPage() {
         <details className="column-picker">
           <summary>
             <SlidersHorizontal size={15} />
-            Colunas
-          </summary>
+            {t("Colunas")}</summary>
           {[
             ...new Set([
               ...allColumns,
               ...look.fields.map((field) => field.id),
-              ...columns.filter((id) => !columnLabels[id]),
+              ...columns.filter((id) => !columnLabelKeys[id]),
             ]),
           ].map((col) => (
             <label key={col}>
@@ -835,11 +797,11 @@ export function HistoryPage() {
                   )
                 }
               />
-              {columnLabel(col, look.fields)}
+              {columnLabel(col, look.fields, t)}
             </label>
           ))}
         </details>
-        <span className="result-count">{query.data?.total ?? 0} registros</span>
+        <span className="result-count">{query.data?.total ?? 0} {t("registros")}</span>
       </div>
       {notice && (
         <p role="alert" className="insight-error">
@@ -850,18 +812,15 @@ export function HistoryPage() {
         <div className="insight-state" role="alert">
           <p>{(query.error as Error).message}</p>
           <Button variant="secondary" onClick={() => void query.refetch()}>
-            Tentar novamente
-          </Button>
+            {t("Tentar novamente")}</Button>
         </div>
       )}
-      {query.isLoading && <p role="status">Carregando histórico…</p>}
+      {query.isLoading && <p role="status">{t("Carregando histórico…")}</p>}
       {!query.isLoading && !query.isError && rows.length === 0 && (
         <div className="insight-state">
-          <h2>Nenhum registro neste recorte</h2>
+          <h2>{t("Nenhum registro neste recorte")}</h2>
           <p>
-            Ajuste ou remova filtros para consultar outras datas e tipos de
-            lançamento.
-          </p>
+            {t("Ajuste ou remova filtros para consultar outras datas e tipos de lançamento.")}</p>
         </div>
       )}
       {grouped.map(([group, groupRows]) => (
@@ -870,19 +829,19 @@ export function HistoryPage() {
             {groupBy === "type"
               ? (historyTypeLabels[group as HistoryType] ?? group)
               : groupBy === "status"
-                ? (historyStatusFilterLabels[group] ?? group)
+                ? (getHistoryStatusFilterLabels(t)[group] ?? group)
                 : groupBy
                   ? group
-                  : `Registros · página ${page}`}
+                  : t("history.group.page", { page })}
           </h2>
           <div className="history-table-wrap">
             <table>
               <thead>
                 <tr>
                   {columns.map((col) => (
-                    <th key={col}>{columnLabel(col, look.fields)}</th>
+                    <th key={col}>{columnLabel(col, look.fields, t)}</th>
                   ))}
-                  <th>Abrir</th>
+                  <th>{t("Abrir")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -892,11 +851,11 @@ export function HistoryPage() {
                       <td key={col}>
                         {col === "title" ? (
                           <>
-                            {cell(row, col, look.fields)}
+                            {cell(row, col, look.fields, t)}
                             <HistoryReason reason={row.reason} />
                           </>
                         ) : (
-                          cell(row, col, look.fields)
+                          cell(row, col, look.fields, t)
                         )}
                       </td>
                     ))}
@@ -904,11 +863,10 @@ export function HistoryPage() {
                       <Link
                         className="insight-open"
                         to={row.source.path}
-                        aria-label={`Abrir ${row.title}`}
+                        aria-label={t("history.openRecord", { title: row.title })}
                       >
                         <Eye size={15} />
-                        Detalhe
-                      </Link>
+                        {t("Detalhe")}</Link>
                     </td>
                   </tr>
                 ))}
@@ -917,55 +875,48 @@ export function HistoryPage() {
           </div>
         </section>
       ))}
-      <nav className="insight-pagination" aria-label="Paginação do histórico">
+      <nav className="insight-pagination" aria-label={t("Paginação do histórico")}>
         <Button
           variant="secondary"
           disabled={page <= 1}
           onClick={() => setPage(page - 1)}
         >
           <ChevronLeft size={16} />
-          Anterior
-        </Button>
+          {t("Anterior")}</Button>
         <span>
-          Página {page} de {totalPages}
+          {t("history.pagination.label", { page, totalPages })}
         </span>
         <Button
           variant="secondary"
           disabled={page >= totalPages}
           onClick={() => setPage(page + 1)}
         >
-          Próxima
-          <ChevronRight size={16} />
+          {t("Próxima")}<ChevronRight size={16} />
         </Button>
       </nav>
     </main>
   );
 }
-function cell(row: HistoryRow, col: string, fields: CustomFieldDefinition[]) {
+function cell(row: HistoryRow, col: string, fields: CustomFieldDefinition[], t: (key: string) => string) {
   const field = fields.find((item) => item.id === col);
-  if (field) return formatFieldValue(row.fields[col], field);
+  if (field) return formatFieldValue(row.fields[col], field, t);
   const value = (row as unknown as Record<string, unknown>)[col];
-  if (col === "occurredOn" || col === "paidOn")
-    return dateLabel(value as string | null);
-  if (col === "createdAt") return dateLabel(String(value ?? "").slice(0, 10));
-  if (col === "amountCents")
-    return value === 0 ? currency(0) : currency(value as number | null);
-  if (col === "type") return historyTypeLabels[row.type];
-  if (col === "status") return historyStatusLabel(row.type, row.status);
-  if (col === "personRole") return roleLabels[row.personRole ?? ""] ?? "—";
-  if (col === "quantity")
-    return `${quantity(row.quantity)} ${row.unitName ?? ""}`;
-  return value == null || value === "" ? "—" : String(value);
+  if (col === "occurredOn" || col === "paidOn") return dateLabel(value as string | null, t);
+  if (col === "createdAt") return dateLabel(String(value ?? "").slice(0, 10), t);
+  if (col === "amountCents") return currency(value as number | null, t);
+  if (col === "type") return getHistoryTypeLabels(t)[row.type];
+  if (col === "status") return historyStatusLabel(row.type, row.status, t);
+  if (col === "personRole") return t(roleLabelKeys[row.personRole ?? ""] ?? "common.emDash");
+  if (col === "quantity") return [quantity(row.quantity, t), row.unitName].filter(Boolean).join(" ");
+  return value == null || value === "" ? t("common.emDash") : String(value);
 }
-const metricNames: Record<ReportQuery["metric"], string> = {
-  spending: "Gastos",
-  cashflow: "Fluxo de caixa",
-  unit_price: "Preço por unidade",
-  consumption: "Consumo",
-  activities: "Atividades realizadas",
-  expected_actual: "Previsto e realizado",
-};
 export function ReportsPage() {
+  const { t } = useTranslation("insights");
+  const metricNames: Record<ReportQuery["metric"], string> = {
+    spending: t("metric.spending"), cashflow: t("metric.cashflow"),
+    unit_price: t("metric.unitPrice"), consumption: t("metric.consumption"),
+    activities: t("metric.activities"), expected_actual: t("metric.expectedActual"),
+  };
   const look = useLookups();
   const [filters, setFilters] = useState<HistoryQuery>(baseHistory);
   const [metric, setMetric] = useState<ReportQuery["metric"]>("spending");
@@ -1009,26 +960,26 @@ export function ReportsPage() {
   if (look.error)
     return (
       <main className="content-wrap insights-page">
-        <h1>Relatórios</h1>
+        <h1>{t("Relatórios")}</h1>
         <p role="alert">
-          Não foi possível carregar os cadastros necessários:{" "}
+          {t("Não foi possível carregar os cadastros necessários:")}{" "}
           {(look.error as Error).message}
         </p>
       </main>
     );
   const decimalLabel = (value: number) =>
-    new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(value);
+    new Intl.NumberFormat(getAppLocale(), { maximumFractionDigits: 4 }).format(value);
   const valueLabel = (g: ReportResponse["groups"][number]) =>
     g.value === null
-      ? "Sem valor informado"
+      ? t("value.unavailable")
       : g.unit === "cents"
-        ? currency(g.value)
+        ? currency(g.value, t)
         : g.unit === "unit_price"
-          ? `${reais(g.value / 100)} por ${g.unitName ?? "unidade"}`
+          ? t("metric.unitPriceValue", { value: reais(g.value / 100, t), unit: g.unitName ?? t("unit.default") })
           : g.unit === "base_quantity"
-            ? `${decimalLabel(g.value)} ${g.unitName ?? "unidades"}`
+            ? `${decimalLabel(g.value)} ${g.unitName ?? t("unit.plural")}`
             : g.unit === "count"
-              ? `${decimalLabel(g.value)} atividades`
+              ? t("metric.activityCount", { count: decimalLabel(g.value) })
               : decimalLabel(g.value);
   const chartGroups = groups.map((group) =>
     metric === "expected_actual"
@@ -1045,28 +996,25 @@ export function ReportsPage() {
   );
   const chartTick = (value: number) =>
     metric === "unit_price" || metric === "expected_actual"
-      ? reais(value)
-      : new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(
+      ? reais(value, t)
+      : new Intl.NumberFormat(getAppLocale(), { maximumFractionDigits: 2 }).format(
           value,
         );
   const exportReport = () =>
-    void downloadCsv("/api/reports/export", q, "relatorio.csv").catch((e) =>
+    void downloadCsv("/api/reports/export", q, "report.csv", t).catch((e) =>
       setNotice(e.message),
     );
   return (
     <main className="content-wrap insights-page">
       <header className="insights-heading">
         <div>
-          <h1>Relatórios</h1>
+          <h1>{t("Relatórios")}</h1>
           <p>
-            Compare despesas, pagamentos, consumo e atividades conforme a data
-            escolhida.
-          </p>
+            {t("Compare despesas, pagamentos, consumo e atividades conforme a data escolhida.")}</p>
         </div>
         <Button variant="secondary" onClick={exportReport}>
           <ArrowDownToLine size={16} />
-          Exportar CSV
-        </Button>
+          {t("Exportar CSV")}</Button>
       </header>
       <ViewBar
         scope="report"
@@ -1076,7 +1024,7 @@ export function ReportsPage() {
         onRefresh={() => {}}
       />
       <section className="report-setup">
-        <Field label="Métrica">
+        <Field label={t("Métrica")}>
           <Select
             value={metric}
             onChange={(e) => setMetric(e.target.value as ReportQuery["metric"])}
@@ -1088,7 +1036,7 @@ export function ReportsPage() {
             ))}
           </Select>
         </Field>
-        <Field label="Agrupar por">
+        <Field label={t("Agrupar por")}>
           <Select
             value={groupBy}
             onChange={(e) =>
@@ -1096,13 +1044,13 @@ export function ReportsPage() {
             }
           >
             {[
-              ["month", "Mês"],
-              ["category", "Categoria"],
-              ["store", "Loja"],
-              ["item", "Item e unidade"],
-              ["person", "Pessoa"],
-              ["unit", "Unidade"],
-              ["custom", "Campo adicional"],
+              ["month", t("group.month")],
+              ["category", t("group.category")],
+              ["store", t("group.store")],
+              ["item", t("group.item")],
+              ["person", t("group.person")],
+              ["unit", t("group.unit")],
+              ["custom", t("group.custom")],
             ].map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -1111,12 +1059,12 @@ export function ReportsPage() {
           </Select>
         </Field>
         {groupBy === "custom" && (
-          <Field label="Campo adicional">
+          <Field label={t("Campo adicional")}>
             <Select
               value={fieldId}
               onChange={(e) => setFieldId(e.target.value)}
             >
-              <option value="">Escolha um campo</option>
+              <option value="">{t("Escolha um campo")}</option>
               {look.fields
                 .filter(
                   (f) =>
@@ -1131,16 +1079,16 @@ export function ReportsPage() {
             </Select>
           </Field>
         )}
-        <Field label="Visualização">
+        <Field label={t("Visualização")}>
           <Select
             value={visualization}
             onChange={(e) =>
               setVisualization(e.target.value as ReportQuery["visualization"])
             }
           >
-            <option value="table">Tabela</option>
-            <option value="bar">Barras</option>
-            <option value="line">Linha</option>
+            <option value="table">{t("Tabela")}</option>
+            <option value="bar">{t("Barras")}</option>
+            <option value="line">{t("Linha")}</option>
           </Select>
         </Field>
       </section>
@@ -1155,10 +1103,10 @@ export function ReportsPage() {
       <p className="report-definition">
         {metricNames[metric]} ·{" "}
         {groupBy === "month"
-          ? "por mês"
+          ? t("report.group.month")
           : groupBy === "custom"
             ? (look.fields.find((f) => f.id === fieldId)?.label ??
-              "campo adicional")
+              t("group.custom"))
             : groupBy}
       </p>
       {notice && (
@@ -1170,24 +1118,21 @@ export function ReportsPage() {
         <div className="insight-state" role="alert">
           <p>{(query.error as Error).message}</p>
           <Button variant="secondary" onClick={() => void query.refetch()}>
-            Tentar novamente
-          </Button>
+            {t("Tentar novamente")}</Button>
         </div>
       )}
-      {query.isLoading && <p role="status">Calculando relatório…</p>}
+      {query.isLoading && <p role="status">{t("Calculando relatório…")}</p>}
       {!query.isLoading && !query.isError && groups.length === 0 && (
         <div className="insight-state">
-          <h2>Sem dados para este relatório</h2>
+          <h2>{t("Sem dados para este relatório")}</h2>
           <p>
-            Amplie o período ou remova filtros para incluir registros
-            compatíveis.
-          </p>
+            {t("Amplie o período ou remova filtros para incluir registros compatíveis.")}</p>
         </div>
       )}
       {groups.length > 0 && visualization !== "table" && (
         <section
           className="report-chart"
-          aria-label={`${metricNames[metric]} em ${visualization === "bar" ? "barras" : "linha"}`}
+          aria-label={t("chart.aria", { metric: metricNames[metric], visualization: visualization === "bar" ? t("visualization.bar") : t("visualization.line") })}
         >
           <ResponsiveContainer width="100%" height={300}>
             {visualization === "bar" ? (
@@ -1202,11 +1147,11 @@ export function ReportsPage() {
                       item as { payload?: ReportResponse["groups"][number] }
                     ).payload?.unitName;
                     return metric === "unit_price"
-                      ? `${reais(amount)} por ${unitName ?? "unidade"}`
+                      ? t("metric.unitPriceValue", { value: reais(amount, t), unit: unitName ?? t("unit.default") })
                       : metric === "expected_actual"
-                        ? reais(amount)
+                        ? reais(amount, t)
                         : metric === "consumption"
-                          ? `${quantity(String(amount))}${unitName ? ` ${unitName}` : " unidades"}`
+                          ? `${quantity(String(amount), t)}${unitName ? ` ${unitName}` : ` ${t("unit.plural")}`}`
                           : String(value);
                   }}
                 />
@@ -1214,13 +1159,13 @@ export function ReportsPage() {
                   <>
                     <Bar
                       dataKey="expectedCents"
-                      name="Previsto"
+                      name={t("metric.expected")}
                       fill="#a6b3aa"
                       radius={[4, 4, 0, 0]}
                     />
                     <Bar
                       dataKey="actualCents"
-                      name="Realizado"
+                      name={t("metric.actual")}
                       fill="#245a4e"
                       radius={[4, 4, 0, 0]}
                     />
@@ -1246,11 +1191,11 @@ export function ReportsPage() {
                       item as { payload?: ReportResponse["groups"][number] }
                     ).payload?.unitName;
                     return metric === "unit_price"
-                      ? `${reais(amount)} por ${unitName ?? "unidade"}`
+                      ? t("metric.unitPriceValue", { value: reais(amount, t), unit: unitName ?? t("unit.default") })
                       : metric === "expected_actual"
-                        ? reais(amount)
+                        ? reais(amount, t)
                         : metric === "consumption"
-                          ? `${quantity(String(amount))}${unitName ? ` ${unitName}` : " unidades"}`
+                          ? `${quantity(String(amount), t)}${unitName ? ` ${unitName}` : t("unit.plural")}`
                           : String(value);
                   }}
                 />
@@ -1259,7 +1204,7 @@ export function ReportsPage() {
                     <Line
                       type="monotone"
                       dataKey="expectedCents"
-                      name="Previsto"
+                      name={t("metric.expected")}
                       stroke="#7d8d82"
                       strokeWidth={2}
                       dot={{ r: 3 }}
@@ -1268,7 +1213,7 @@ export function ReportsPage() {
                     <Line
                       type="monotone"
                       dataKey="actualCents"
-                      name="Realizado"
+                      name={t("metric.actual")}
                       stroke="#245a4e"
                       strokeWidth={2}
                       dot={{ r: 3 }}
@@ -1291,8 +1236,7 @@ export function ReportsPage() {
           </ResponsiveContainer>
           {metric === "expected_actual" && (
             <p className="chart-note">
-              Valores em reais; a tabela abaixo também usa reais.
-            </p>
+              {t("report.chart.currencyNote")}</p>
           )}
         </section>
       )}
@@ -1301,17 +1245,17 @@ export function ReportsPage() {
           <table>
             <thead>
               <tr>
-                <th>Grupo</th>
+                <th>{t("Grupo")}</th>
                 {metric === "expected_actual" ? (
                   <>
-                    <th>Previsto</th>
-                    <th>Realizado</th>
+                    <th>{t("Previsto")}</th>
+                    <th>{t("Realizado")}</th>
                   </>
                 ) : (
                   <th>{metricNames[metric]}</th>
                 )}
-                <th>Registros</th>
-                <th>Detalhes</th>
+                <th>{t("Registros")}</th>
+                <th>{t("Detalhes")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1322,21 +1266,20 @@ export function ReportsPage() {
                     {g.incomplete && (
                       <small className="incomplete-label">
                         {" "}
-                        · soma parcial ou dados incompletos
-                      </small>
+                        {t("· soma parcial ou dados incompletos")}</small>
                     )}
                   </th>
                   {metric === "expected_actual" ? (
                     <>
                       <td>
                         {g.expectedCents == null
-                          ? "Sem valor informado"
-                          : currency(g.expectedCents)}
+                          ? t("value.unavailable")
+                          : currency(g.expectedCents, t)}
                       </td>
                       <td>
                         {g.actualCents == null
-                          ? "Sem valor informado"
-                          : currency(g.actualCents)}
+                          ? t("value.unavailable")
+                          : currency(g.actualCents, t)}
                       </td>
                     </>
                   ) : (
@@ -1345,7 +1288,7 @@ export function ReportsPage() {
                   <td>{g.count}</td>
                   <td>
                     <details>
-                      <summary>Ver {g.recordIds.length} registros</summary>
+                      <summary>{t("drill.viewRecords", { count: g.recordIds.length })}</summary>
                       <ul className="drill-list">
                         {g.recordIds.map((id) => {
                           const row = result?.rows.find((r) => r.id === id);
@@ -1353,10 +1296,10 @@ export function ReportsPage() {
                             <li key={id}>
                               <Link to={row.source.path}>
                                 {row.title} ·{" "}
-                                {dateLabel(row.occurredOn ?? row.paidOn)} ·{" "}
+                                {dateLabel(row.occurredOn ?? row.paidOn, t)} ·{" "}
                                 {row.amountCents === null
-                                  ? "Sem valor informado"
-                                  : currency(row.amountCents)}
+                                  ? t("value.unavailable")
+                                  : currency(row.amountCents, t)}
                               </Link>
                             </li>
                           ) : (

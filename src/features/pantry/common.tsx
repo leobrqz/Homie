@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { useTranslation } from "react-i18next";
 import {
   ArrowRight,
   Check,
@@ -39,12 +40,13 @@ export function PantryNav({
 }: {
   current: "estoque" | "faltas" | "compras";
 }) {
+  const { t } = useTranslation("pantry");
   return (
-    <nav className="pantry-nav" aria-label="Seções da despensa">
+    <nav className="pantry-nav" aria-label={t("navigation.sections")}>
       {[
-        ["estoque", "Estoque"],
-        ["faltas", "Faltas"],
-        ["compras", "Compras"],
+        ["estoque", t("navigation.stock")],
+        ["faltas", t("navigation.shortages")],
+        ["compras", t("navigation.shopping")],
       ].map(([to, label]) => (
         <Link
           key={to}
@@ -77,11 +79,12 @@ export function StateMessage({
   );
 }
 export function ErrorMessage({ error }: { error: unknown }) {
+  const { t } = useTranslation("pantry");
   return error ? (
     <StateMessage error>
       {error instanceof Error
         ? error.message
-        : "Não foi possível concluir. Tente novamente."}
+        : t("error.generic")}
     </StateMessage>
   ) : null;
 }
@@ -104,24 +107,26 @@ export function EmptyState({
   );
 }
 export function QuickCatalogLinks() {
+  const { t } = useTranslation("pantry");
   return (
     <p className="pantry-catalog-links">
-      Cadastros:{" "}
+      {t("catalog.links.prefix")}:{" "}
       <Link to="/configuracoes">
-        unidades, categorias, lojas e locais <ArrowRight size={13} />
+        {t("catalog.links.entries")} <ArrowRight size={13} />
       </Link>
     </p>
   );
 }
 
 export function PantryHomeSummary() {
+  const { t } = useTranslation("pantry");
   const { data, isLoading, error } = usePantry();
   if (isLoading)
     return (
       <section className="home-summary">
         <div>
-          <span className="summary-label">Despensa</span>
-          <strong>Carregando…</strong>
+          <span className="summary-label">{t("summary.title")}</span>
+          <strong>{t("summary.loading")}</strong>
         </div>
       </section>
     );
@@ -129,10 +134,10 @@ export function PantryHomeSummary() {
     return (
       <section className="home-summary">
         <div>
-          <span className="summary-label">Despensa</span>
-          <strong>Indisponível</strong>
+          <span className="summary-label">{t("summary.title")}</span>
+          <strong>{t("summary.unavailable")}</strong>
           <Link className="text-link" to="/estoque">
-            Abrir estoque <ArrowRight size={14} />
+            {t("summary.openStock")} <ArrowRight size={14} />
           </Link>
         </div>
       </section>
@@ -141,20 +146,20 @@ export function PantryHomeSummary() {
   const shortages = data.shortages.filter((row) => !row.resolvedAt).length;
   const open = data.shopping.filter((row) => row.status === "open").length;
   return (
-    <section className="pantry-summary" aria-label="Resumo da despensa">
+    <section className="pantry-summary" aria-label={t("summary.ariaLabel")}>
       <Link to="/estoque">
         <Package size={17} />
-        <span>Itens com alerta</span>
+        <span>{t("summary.itemsWithAlerts")}</span>
         <strong>{alerts}</strong>
       </Link>
       <Link to="/faltas">
         <CircleAlert size={17} />
-        <span>Faltas abertas</span>
+        <span>{t("summary.openShortages")}</span>
         <strong>{shortages}</strong>
       </Link>
       <Link to="/compras">
         <ShoppingBasket size={17} />
-        <span>Na lista</span>
+        <span>{t("summary.onShoppingList")}</span>
         <strong>{open}</strong>
       </Link>
     </section>

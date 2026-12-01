@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
@@ -24,8 +26,11 @@ import { EntityFieldsPanel } from "../fields";
 import { ReceiptPanel } from "../receipts";
 import { api } from "../../lib/api";
 import { financeKey, useFinance } from "./hooks";
+import { formatCurrency, formatDate } from "../../lib/format";
+import { getAppLocale } from "../../i18n";
 import {
   buildFinanceFormRequest,
+  FinanceFormError,
   financeKindsForMode,
   type FinanceEditorMode,
   type FinanceKind,
@@ -39,18 +44,19 @@ import type {
 } from "./types";
 import "./finance.css";
 
-const money = (cents: number | null | undefined) =>
+const money = (cents: number | null | undefined, t: TFunction) =>
   cents == null
-    ? "Sem valor informado"
-    : new Intl.NumberFormat("pt-BR", {
-        style: "currency",
-        currency: "BRL",
-      }).format(cents / 100);
-const dateLabel = (value: string) =>
-  new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "medium",
+    ? t("value.missing")
+    : formatCurrency(cents / 100);
+const dateLabel = (value: string) => formatDate(value);
+const formatCompetence = (value: string) => {
+  const [year, month] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat(getAppLocale(), {
+    month: "short",
+    year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
+  }).format(new Date(Date.UTC(year, month - 1, 1)));
+};
 const today = () => new Date().toLocaleDateString("en-CA");
 const currentCompetence = () => today().slice(0, 7);
 const cents = (value: string) =>
@@ -58,19 +64,13 @@ const cents = (value: string) =>
     ? null
     : Math.round(Number(value.replace(",", ".")) * 100);
 const moneyField = (value: number | null) =>
-  value == null ? "" : (value / 100).toFixed(2).replace(".", ",");
-const formatPeriodicity = (months: number) =>
-  months === 1
-    ? "Todo mês"
-    : months === 12
-      ? "Todo ano"
-      : `A cada ${months} meses`;
-const statusLabel: Record<ChargeDto["status"], string> = {
-  open: "Em aberto",
-  partial: "Parcial",
-  paid: "Quitada",
-  waived: "Dispensada",
-};
+  value == null
+    ? ""
+    : new Intl.NumberFormat(getAppLocale(), {
+        useGrouping: false,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(value / 100);
 type Filter = "todas" | "atrasadas" | "proximas" | "abertas";
 type FinancePurchase = Purchase & {
   cancelledAt?: string | null;
@@ -78,16 +78,20 @@ type FinancePurchase = Purchase & {
 };
 
 function RequestError({ error }: { error: unknown }) {
+  const { t } = useTranslation("finance");
   return error ? (
     <p className="finance-error" role="alert">
-      {error instanceof Error
-        ? error.message
-        : "Não foi possível concluir esta ação."}
+      {error instanceof FinanceFormError
+        ? t(error.key)
+        : error instanceof Error
+          ? error.message
+          : t("error.actionFailed")}
     </p>
   ) : null;
 }
 
 export function FinancePage() {
+  const { t } = useTranslation("finance");
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const query = useFinance();
@@ -104,7 +108,7 @@ export function FinancePage() {
     "series" | "expense" | "series-edit" | "charge-edit" | null
   >(null);
   const [activeId, setActiveId] = useState<string | null>(params.get("id"));
-  const [notice, setNotice] = useState("");
+  const [noticeKey, setNoticeKey] = useState("");
   const data = query.data;
   const charge = data?.charges.find((row) => row.id === activeId) ?? null;
   const activeCatalog = catalog.filter((row) => !row.archivedAt);
@@ -115,9 +119,9 @@ export function FinancePage() {
   );
   const activeMembers = members.filter((row) => !row.archivedAt);
   const memberName = (id: string | null | undefined) =>
-    members.find((row) => row.id === id)?.name ?? "Morador não identificado";
+    members.find((row) => row.id === id)?.name ?? t("value.unknownMember");
   const catalogName = (id: string | null | undefined) =>
-    catalog.find((row) => row.id === id)?.name ?? "Cadastro arquivado";
+    catalog.find((row) => row.id === id)?.name ?? t("value.archivedCatalog");
   const updateQuery = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -185,7 +189,7 @@ export function FinancePage() {
   if (query.isLoading)
     return (
       <main className="content-wrap finance-page">
-        <div className="finance-loading" aria-label="Carregando contas">
+        <div className="finance-loading" aria-label={t("page.loading")}>
           <span />
         </div>
       </main>
@@ -194,10 +198,10 @@ export function FinancePage() {
     return (
       <main className="content-wrap finance-page">
         <div className="page-heading">
-          <h1>Contas e faturas</h1>
+          <h1>{t("page.title")}</h1>
         </div>
         <RequestError error={query.error} />
-        <Button onClick={() => query.refetch()}>Tentar novamente</Button>
+        <Button onClick={() => query.refetch()}>{t("action.retry")}</Button>
       </main>
     );
 
@@ -205,11 +209,8 @@ export function FinancePage() {
     <main className="content-wrap finance-page">
       <header className="finance-heading">
         <div className="page-heading">
-          <h1>Contas e faturas</h1>
-          <p>
-            Acompanhe vencimentos, pagamentos e o que ainda falta identificar em
-            cada fatura.
-          </p>
+          <h1>{t("page.title")}</h1>
+          <p>{t("page.description")}</p>
         </div>
         <Button
           onClick={() => {
@@ -217,31 +218,31 @@ export function FinancePage() {
             setEditor("expense");
           }}
         >
-          <Plus size={15} /> Nova conta
+          <Plus size={15} /> {t("action.newExpense")}
         </Button>
       </header>
-      <section className="finance-summary" aria-label="Resumo financeiro">
+      <section className="finance-summary" aria-label={t("summary.label")}>
         <div>
-          <span>Em aberto</span>
-          <strong>{money(openCents)}</strong>
+          <span>{t("status.open")}</span>
+          <strong>{money(openCents, t)}</strong>
           <small>
             {
               allCharges.filter(
                 (row) => row.status === "open" || row.status === "partial",
               ).length
             }{" "}
-            cobranças
+            {t("summary.chargeCount", { count: allCharges.filter((row) => row.status === "open" || row.status === "partial").length })}
           </small>
         </div>
         <div className={overdueCount ? "summary-alert" : ""}>
-          <span>Vencidas</span>
+          <span>{t("summary.overdue")}</span>
           <strong>{overdueCount}</strong>
           <small>
-            {overdueCount ? "Precisam de atenção" : "Nenhuma cobrança vencida"}
+            {overdueCount ? t("summary.attentionNeeded") : t("summary.noOverdue")}
           </small>
         </div>
         <div>
-          <span>Próximos 14 dias</span>
+          <span>{t("summary.nextDays", { count: 14 })}</span>
           <strong>
             {
               allCharges.filter(
@@ -256,24 +257,21 @@ export function FinancePage() {
               ).length
             }
           </strong>
-          <small>Vencimentos próximos</small>
+          <small>{t("summary.upcomingDueDates")}</small>
         </div>
       </section>
       <div className="finance-toolbar">
         <div
           className="finance-filters"
           role="group"
-          aria-label="Filtrar cobranças"
+          aria-label={t("filter.label")}
         >
           {(
             [
-              ["todas", "Todas"],
-              [
-                "atrasadas",
-                `Atrasadas${overdueCount ? ` · ${overdueCount}` : ""}`,
-              ],
-              ["proximas", "Próximas"],
-              ["abertas", "Em aberto"],
+              ["todas", "filter.all"],
+              ["atrasadas", "filter.overdue"],
+              ["proximas", "filter.upcoming"],
+              ["abertas", "filter.open"],
             ] as [Filter, string][]
           ).map(([value, label]) => (
             <button
@@ -284,29 +282,29 @@ export function FinancePage() {
                 updateQuery("status", value === "todas" ? null : value);
               }}
             >
-              {label}
+              {t(label, value === "atrasadas" && overdueCount ? { count: overdueCount } : undefined)}
             </button>
           ))}
         </div>
         <Button variant="secondary" onClick={() => setEditor("series")}>
-          <CalendarDays size={15} /> Nova recorrência
+          <CalendarDays size={15} /> {t("action.newRecurring")}
         </Button>
       </div>
       <RequestError error={query.error} />
-      {notice && (
+      {noticeKey && (
         <p className="finance-notice" role="status">
           <Check size={15} />
-          {notice}
-          <button onClick={() => setNotice("")} aria-label="Fechar aviso">
+          {t(noticeKey)}
+          <button onClick={() => setNoticeKey("")} aria-label={t("action.dismissNotice")}>
             <X size={14} />
           </button>
         </p>
       )}
-      <section className="finance-list" aria-label="Cobranças">
+      <section className="finance-list" aria-label={t("charge.listLabel")}>
         <div className="finance-list-head">
-          <h2>Cobranças</h2>
+          <h2>{t("charge.title")}</h2>
           <span>
-            {visible.length} {visible.length === 1 ? "registro" : "registros"}
+            {t("charge.recordCount", { count: visible.length })}
           </span>
         </div>
         {visible.length === 0 ? (
@@ -316,13 +314,13 @@ export function FinancePage() {
             </div>
             <strong>
               {allCharges.length
-                ? "Nenhuma cobrança neste filtro"
-                : "Sua lista financeira começa aqui"}
+                ? t("empty.filteredTitle")
+                : t("empty.startTitle")}
             </strong>
             <p>
               {allCharges.length
-                ? "Escolha outro período para ver as cobranças registradas."
-                : "Crie uma conta recorrente ou registre uma despesa avulsa."}
+                ? t("empty.filteredDescription")
+                : t("empty.startDescription")}
             </p>
             {allCharges.length ? (
               <Button
@@ -332,11 +330,11 @@ export function FinancePage() {
                   updateQuery("status", null);
                 }}
               >
-                Ver todas
+                {t("action.showAll")}
               </Button>
             ) : (
               <Button onClick={() => setEditor("series")}>
-                <Plus size={15} /> Criar conta recorrente
+                <Plus size={15} /> {t("action.createRecurring")}
               </Button>
             )}
           </div>
@@ -353,13 +351,13 @@ export function FinancePage() {
       </section>
       <section className="finance-series">
         <div className="finance-list-head">
-          <h2>Contas recorrentes</h2>
+          <h2>{t("series.title")}</h2>
           <span>{data?.series.length ?? 0}</span>
           <button
             className="finance-text-button"
             onClick={() => setEditor("series")}
           >
-            Gerenciar <ChevronRight size={14} />
+            {t("action.manage")} <ChevronRight size={14} />
           </button>
         </div>
         {(data?.series ?? []).length ? (
@@ -377,8 +375,7 @@ export function FinancePage() {
           ))
         ) : (
           <p className="finance-inline-empty">
-            Ainda não há contas recorrentes. Cadastre água, energia, internet ou
-            cartão para acompanhar cada competência.
+            {t("empty.seriesDescription")}
           </p>
         )}
       </section>
@@ -396,7 +393,7 @@ export function FinancePage() {
             setEditor(null);
             setActiveId(null);
             updateQuery("id", null);
-            setNotice(message);
+            setNoticeKey(message);
           }}
         />
       )}
@@ -415,7 +412,7 @@ export function FinancePage() {
           memberName={memberName}
           onClose={closeDetail}
           onEdit={() => setEditor("charge-edit")}
-          onUpdated={(message) => setNotice(message)}
+          onUpdated={(message) => setNoticeKey(message)}
         />
       )}
     </main>
@@ -429,19 +426,11 @@ export function FinancePage() {
     })
       .then(async () => {
         await queryClient.invalidateQueries({ queryKey: financeKey });
-        setNotice(
-          series.pausedAt
-            ? `“${series.title}” retomada.`
-            : `“${series.title}” pausada.`,
+        setNoticeKey(
+          series.pausedAt ? "notice.seriesResumed" : "notice.seriesPaused",
         );
       })
-      .catch((error: unknown) =>
-        setNotice(
-          error instanceof Error
-            ? error.message
-            : "Não foi possível alterar a recorrência.",
-        ),
-      );
+      .catch(() => setNoticeKey("error.seriesUpdate"));
   }
 }
 
@@ -454,12 +443,13 @@ function ChargeRow({
   catalogName: (id: string | null | undefined) => string;
   onOpen: () => void;
 }) {
+  const { t } = useTranslation("finance");
   const due =
     charge.status === "waived"
-      ? "Dispensada"
+      ? t("status.waived")
       : charge.overdue
-        ? `Venceu em ${dateLabel(charge.dueOn)}`
-        : `Vence ${dateLabel(charge.dueOn)}`;
+        ? t("charge.overdueOn", { date: dateLabel(charge.dueOn) })
+        : t("charge.dueOn", { date: dateLabel(charge.dueOn) });
   const outstanding =
     charge.billedCents == null
       ? null
@@ -481,8 +471,8 @@ function ChargeRow({
       <span className="finance-charge-main">
         <strong>{charge.title}</strong>
         <span>
-          {charge.competence.replace("-", "/")} ·{" "}
-          {charge.categoryId ? catalogName(charge.categoryId) : "Sem categoria"}
+          {formatCompetence(charge.competence)} ·{" "}
+          {charge.categoryId ? catalogName(charge.categoryId) : t("value.noCategory")}
         </span>
       </span>
       <span className={`finance-due ${charge.overdue ? "overdue" : ""}`}>
@@ -490,19 +480,19 @@ function ChargeRow({
         {due}
       </span>
       <span className="finance-amount">
-        <strong>{money(charge.billedCents ?? charge.expectedCents)}</strong>
+        <strong>{money(charge.billedCents ?? charge.expectedCents, t)}</strong>
         {charge.expectedCents != null &&
           charge.billedCents != null &&
           charge.expectedCents !== charge.billedCents && (
-            <small>Previsto {money(charge.expectedCents)}</small>
+            <small>{t("charge.expectedAmount", { amount: money(charge.expectedCents, t) })}</small>
           )}
         {outstanding != null && charge.paidCents > 0 && (
-          <small>Falta {money(outstanding)}</small>
+          <small>{t("charge.outstandingAmount", { amount: money(outstanding, t) })}</small>
         )}
       </span>
       <span className={`finance-status status-${charge.status}`}>
         {charge.overdue ? <CircleAlert size={12} /> : null}
-        {statusLabel[charge.status]}
+        {t(`status.${charge.status}`)}
       </span>
       <ChevronRight className="finance-row-chevron" size={16} />
     </button>
@@ -520,6 +510,7 @@ function SeriesRow({
   onEdit: () => void;
   onToggle: () => void;
 }) {
+  const { t } = useTranslation("finance");
   return (
     <article
       className={`finance-series-row ${series.pausedAt ? "is-paused" : ""}`}
@@ -530,22 +521,26 @@ function SeriesRow({
       <div className="finance-series-main">
         <strong>{series.title}</strong>
         <span>
-          {formatPeriodicity(series.periodicityMonths)} · vence dia{" "}
-          {series.dueDay} ·{" "}
-          {series.categoryId ? catalogName(series.categoryId) : "Sem categoria"}
+          {(series.periodicityMonths === 1
+            ? t("periodicity.monthly")
+            : series.periodicityMonths === 12
+              ? t("periodicity.yearly")
+              : t("periodicity.months", { count: series.periodicityMonths }))} · {t("series.dueDay", { day: series.dueDay })}{" "}
+          ·{" "}
+          {series.categoryId ? catalogName(series.categoryId) : t("value.noCategory")}
         </span>
       </div>
       <div className="finance-series-value">
-        {money(series.expectedCents)}
+        {money(series.expectedCents, t)}
         <small>
-          {series.pausedAt ? "Pausada" : `Próxima: ${series.dueDay}º dia`}
+          {series.pausedAt ? t("series.paused") : t("series.nextDay", { day: series.dueDay })}
         </small>
       </div>
       <button className="finance-text-button" onClick={onEdit}>
-        Editar
+        {t("action.edit")}
       </button>
       <button className="finance-text-button" onClick={onToggle}>
-        {series.pausedAt ? "Retomar" : "Pausar"}
+        {series.pausedAt ? t("action.resume") : t("action.pause")}
       </button>
     </article>
   );
@@ -562,8 +557,9 @@ function EditorPanel({
   series: ChargeSeriesDto | null;
   charge: ChargeDto | null;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (messageKey: string) => void;
 }) {
+  const { t } = useTranslation("finance");
   const client = useQueryClient();
   const { data: catalog = [] } = useCatalog();
   const { data: members = [] } = useMembers();
@@ -609,8 +605,8 @@ function EditorPanel({
         expectedCents != null &&
         (!Number.isFinite(expectedCents) || expectedCents < 0)
       )
-        throw new Error("Informe um valor previsto válido.");
-      if (!title.trim()) throw new Error("Informe o nome da conta.");
+        throw new Error(t("error.invalidExpectedAmount"));
+      if (!title.trim()) throw new Error(t("error.accountNameRequired"));
       if (isSeries) {
         const payload = {
           title: title.trim(),
@@ -642,7 +638,7 @@ function EditorPanel({
         billedCents != null &&
         (!Number.isFinite(billedCents) || billedCents < 0)
       )
-        throw new Error("Informe um valor cobrado válido.");
+        throw new Error(t("error.invalidBilledAmount"));
       const payload = {
         title: title.trim(),
         kind,
@@ -673,11 +669,11 @@ function EditorPanel({
       onSaved(
         isSeries
           ? editing
-            ? "Recorrência atualizada."
-            : "Recorrência criada."
+            ? "notice.seriesUpdated"
+            : "notice.seriesCreated"
           : editing
-            ? "Cobrança atualizada."
-            : "Despesa registrada.",
+            ? "notice.chargeUpdated"
+            : "notice.expenseSaved",
       );
     },
     onError: setError,
@@ -701,19 +697,19 @@ function EditorPanel({
             <h2 id="finance-editor-title">
               {editing
                 ? isSeries
-                  ? "Editar recorrência"
-                  : "Editar cobrança"
+                  ? t("form.editSeries")
+                  : t("form.editCharge")
                 : isSeries
-                  ? "Nova conta recorrente"
-                  : "Nova despesa"}
+                  ? t("form.newSeries")
+                  : t("form.newExpense")}
             </h2>
             <p>
               {isSeries
-                ? "Defina como cada competência será prevista."
-                : "Registre vencimento, valores e responsável."}
+                ? t("form.seriesDescription")
+                : t("form.chargeDescription")}
             </p>
           </div>
-          <button className="icon-button" onClick={onClose} aria-label="Fechar">
+          <button className="icon-button" onClick={onClose} aria-label={t("action.close")}>
             <X size={17} />
           </button>
         </header>
@@ -725,17 +721,17 @@ function EditorPanel({
             mutation.mutate();
           }}
         >
-          <Field label="Nome">
+          <Field label={t("field.name")}>
             <Input
               required
               maxLength={160}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Ex.: Internet, água ou energia"
+              placeholder={t("placeholder.accountName")}
             />
           </Field>
           <div className="finance-form-grid">
-            <Field label="Tipo">
+            <Field label={t("field.type")}>
               <Select
                 value={kind}
                 onChange={(event) => setKind(event.target.value as FinanceKind)}
@@ -743,20 +739,20 @@ function EditorPanel({
                 {financeKindsForMode(isSeries).map((value) => (
                   <option key={value} value={value}>
                     {value === "bill"
-                      ? "Conta recorrente"
+                      ? t("kind.bill")
                       : value === "expense"
-                        ? "Despesa avulsa"
-                        : "Fatura de cartão"}
+                        ? t("kind.expense")
+                        : t("kind.invoice")}
                   </option>
                 ))}
               </Select>
             </Field>
-            <Field label="Categoria">
+            <Field label={t("field.category")}>
               <Select
                 value={categoryId}
                 onChange={(event) => setCategoryId(event.target.value)}
               >
-                <option value="">Sem categoria</option>
+                <option value="">{t("value.noCategory")}</option>
                 {categories.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
@@ -768,12 +764,12 @@ function EditorPanel({
           {isSeries ? (
             <>
               {kind === "invoice" && (
-                <Field label="Cartão ou instrumento">
+                <Field label={t("field.cardOrInstrument")}>
                   <Select
                     value={instrumentId}
                     onChange={(event) => setInstrumentId(event.target.value)}
                   >
-                    <option value="">Selecione o cartão</option>
+                    <option value="">{t("value.selectCard")}</option>
                     {instruments.map((row) => (
                       <option key={row.id} value={row.id}>
                         {row.name}
@@ -783,17 +779,17 @@ function EditorPanel({
                 </Field>
               )}
               <div className="finance-form-grid">
-                <Field label="Periodicidade">
+                <Field label={t("field.frequency")}>
                   <Select
                     value={periodicity}
                     onChange={(event) => setPeriodicity(event.target.value)}
                   >
                     {[
-                      [1, "Todo mês"],
-                      [2, "A cada 2 meses"],
-                      [3, "A cada 3 meses"],
-                      [6, "A cada 6 meses"],
-                      [12, "Todo ano"],
+                      [1, t("periodicity.monthly")],
+                      [2, t("periodicity.everyTwoMonths")],
+                      [3, t("periodicity.everyThreeMonths")],
+                      [6, t("periodicity.everySixMonths")],
+                      [12, t("periodicity.yearly")],
                     ].map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
@@ -801,7 +797,7 @@ function EditorPanel({
                     ))}
                   </Select>
                 </Field>
-                <Field label="Início">
+                <Field label={t("field.startDate")}>
                   <Input
                     required
                     type="date"
@@ -811,7 +807,7 @@ function EditorPanel({
                 </Field>
               </div>
               <div className="finance-form-grid">
-                <Field label="Dia do vencimento">
+                <Field label={t("field.dueDay")}>
                   <Input
                     required
                     type="number"
@@ -821,7 +817,7 @@ function EditorPanel({
                     onChange={(event) => setDueDay(event.target.value)}
                   />
                 </Field>
-                <Field label="Mês do vencimento">
+                <Field label={t("field.dueMonthOffset")}>
                   <Input
                     type="number"
                     min={-24}
@@ -830,7 +826,7 @@ function EditorPanel({
                     onChange={(event) => setOffset(event.target.value)}
                   />
                   <span className="field-hint">
-                    Deslocamento em relação à competência (meses).
+                    {t("help.dueMonthOffset")}
                   </span>
                 </Field>
               </div>
@@ -838,7 +834,7 @@ function EditorPanel({
           ) : (
             <>
               <div className="finance-form-grid">
-                <Field label="Competência">
+                <Field label={t("field.competence")}>
                   <Input
                     required
                     type="month"
@@ -846,7 +842,7 @@ function EditorPanel({
                     onChange={(event) => setCompetence(event.target.value)}
                   />
                 </Field>
-                <Field label="Vencimento">
+                <Field label={t("field.dueDate")}>
                   <Input
                     required
                     type="date"
@@ -856,42 +852,42 @@ function EditorPanel({
                 </Field>
               </div>
               <div className="finance-form-grid">
-                <Field label="Valor previsto">
+                <Field label={t("field.expectedAmount")}>
                   <Input
                     inputMode="decimal"
                     value={expected}
                     onChange={(event) => setExpected(event.target.value)}
-                    placeholder="0,00"
+                    placeholder={t("placeholder.amount")}
                   />
                 </Field>
-                <Field label="Valor cobrado">
+                <Field label={t("field.billedAmount")}>
                   <Input
                     inputMode="decimal"
                     value={billed}
                     onChange={(event) => setBilled(event.target.value)}
-                    placeholder="Ainda não informado"
+                    placeholder={t("placeholder.notProvided")}
                   />
                 </Field>
               </div>
             </>
           )}
           {isSeries && (
-            <Field label="Valor previsto por competência">
+            <Field label={t("field.expectedPerPeriod")}>
               <Input
                 inputMode="decimal"
                 value={expected}
                 onChange={(event) => setExpected(event.target.value)}
-                placeholder="Opcional"
+                placeholder={t("placeholder.optional")}
               />
             </Field>
           )}
           <div className="finance-form-grid">
-            <Field label="Responsável">
+            <Field label={t("field.assignee")}>
               <Select
                 value={assigned}
                 onChange={(event) => setAssigned(event.target.value)}
               >
-                <option value="">Sem responsável</option>
+                <option value="">{t("value.noAssignee")}</option>
                 {people.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
@@ -899,26 +895,26 @@ function EditorPanel({
                 ))}
               </Select>
             </Field>
-            <Field label="Avisar com antecedência">
+            <Field label={t("field.reminder")}>
               <Select
                 value={alertDays}
                 onChange={(event) => setAlertDays(event.target.value)}
               >
                 {[0, 1, 3, 5, 7, 14, 30].map((value) => (
                   <option key={value} value={value}>
-                    {value === 0 ? "No dia" : `${value} dias`}
+                    {value === 0 ? t("reminder.sameDay") : t("reminder.days", { count: value })}
                   </option>
                 ))}
               </Select>
             </Field>
           </div>
           {!isSeries && kind === "invoice" && (
-            <Field label="Cartão da fatura">
+            <Field label={t("field.invoiceCard")}>
               <Select
                 value={instrumentId}
                 onChange={(event) => setInstrumentId(event.target.value)}
               >
-                <option value="">Selecione o cartão</option>
+                <option value="">{t("value.selectCard")}</option>
                 {instruments.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
@@ -928,22 +924,22 @@ function EditorPanel({
             </Field>
           )}
           {editing && !isSeries && (
-            <Field label="Motivo da alteração">
+            <Field label={t("field.changeReason")}>
               <Input
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 maxLength={500}
-                placeholder="Opcional"
+                placeholder={t("placeholder.optional")}
               />
             </Field>
           )}
           <RequestError error={error} />
           <footer className="finance-form-actions">
             <Button variant="secondary" onClick={onClose}>
-              Cancelar
+              {t("action.cancel")}
             </Button>
             <Button type="submit" busy={mutation.isPending}>
-              {editing ? "Salvar alterações" : "Criar cobrança"}
+              {editing ? t("action.saveChanges") : t("action.createCharge")}
             </Button>
           </footer>
         </form>
@@ -981,8 +977,9 @@ function ChargeDetail({
   memberName: (id: string | null | undefined) => string;
   onClose: () => void;
   onEdit: () => void;
-  onUpdated: (message: string) => void;
+  onUpdated: (messageKey: string) => void;
 }) {
+  const { t } = useTranslation("finance");
   const client = useQueryClient();
   const lines = data.invoiceLines.filter((row) => row.chargeId === charge.id);
   const payments = data.payments.filter((row) => row.chargeId === charge.id);
@@ -1027,10 +1024,10 @@ function ChargeDetail({
           line.installmentNumber == null,
       ),
   );
-  const refresh = async (text: string) => {
+  const refresh = async (messageKey: string) => {
     await client.invalidateQueries({ queryKey: financeKey });
     setMessage(null);
-    onUpdated(text);
+    onUpdated(messageKey);
   };
   const paymentPayload = () => ({
     amountCents: cents(paymentAmount) ?? 0,
@@ -1044,19 +1041,19 @@ function ChargeDetail({
     mutationFn: async () => {
       const payload = paymentPayload();
       if (payload.amountCents < 0)
-        throw new Error("Informe um valor igual ou maior que zero.");
+        throw new Error(t("error.amountMustBeNonNegative"));
       if (
         payload.amountCents === 0 &&
         (charge.billedCents !== 0 || charge.paidCents !== 0)
       )
         throw new Error(
-          "Só é possível confirmar pagamento de zero quando a cobrança estiver em zero.",
+          t("error.zeroPaymentRequiresZeroCharge"),
         );
       if (
         charge.billedCents != null &&
         payload.amountCents > Math.max(0, charge.billedCents - charge.paidCents)
       )
-        throw new Error("O pagamento ultrapassa o saldo devido.");
+        throw new Error(t("error.paymentExceedsBalance"));
       const fingerprint = JSON.stringify({
         chargeId: charge.id,
         payload,
@@ -1088,8 +1085,8 @@ function ChargeDetail({
       idempotency.current = null;
       await refresh(
         paymentBeingEdited
-          ? "Pagamento corrigido e preservado no histórico."
-          : "Pagamento registrado.",
+          ? "notice.paymentCorrected"
+          : "notice.paymentRecorded",
       );
       setShowPay(false);
       setPaymentBeingEdited(null);
@@ -1102,7 +1099,7 @@ function ChargeDetail({
     mutationFn: (input: { path: string; body?: unknown }) =>
       api(input.path, { method: "POST", body: input.body ?? {} }),
     onSuccess: async () => {
-      await refresh("Alteração registrada.");
+      await refresh("notice.changeRecorded");
       setCancelId(null);
     },
     onError: setMessage,
@@ -1111,7 +1108,7 @@ function ChargeDetail({
     mutationFn: () => {
       const amountCents = cents(lineAmount);
       if (!lineTitle.trim() || amountCents == null)
-        throw new Error("Preencha a descrição e o valor.");
+        throw new Error(t("error.descriptionAndAmountRequired"));
       return api(`/api/finance/invoices/${charge.id}/lines`, {
         body: {
           kind: lineKind,
@@ -1125,7 +1122,7 @@ function ChargeDetail({
       setShowInvoiceLine(false);
       setLineTitle("");
       setLineAmount("");
-      return refresh("Linha da fatura adicionada.");
+      return refresh("notice.invoiceLineAdded");
     },
     onError: setMessage,
   });
@@ -1140,7 +1137,7 @@ function ChargeDetail({
         !purchaseDescription.trim()
       )
         throw new Error(
-          "Selecione uma compra e informe a parcela que pertence a esta fatura.",
+          t("error.purchaseAndInstallmentRequired"),
         );
       const installment = installmentNumber.trim()
         ? Number(installmentNumber)
@@ -1161,7 +1158,7 @@ function ChargeDetail({
       setShowPurchase(false);
       setPurchaseId("");
       setPurchaseAmount("");
-      return refresh("Compra vinculada à fatura.");
+      return refresh("notice.purchaseLinked");
     },
     onError: setMessage,
   });
@@ -1193,22 +1190,22 @@ function ChargeDetail({
         <header className="finance-panel-head">
           <div>
             <span className={`finance-status status-${charge.status}`}>
-              {statusLabel[charge.status]}
+              {t(`status.${charge.status}`)}
             </span>
             <h2 id="finance-detail-title">{charge.title}</h2>
             <p>
-              {charge.competence.replace("-", "/")} ·{" "}
+              {formatCompetence(charge.competence)} ·{" "}
               {charge.kind === "invoice"
-                ? "Fatura"
+                ? t("kind.invoice")
                 : charge.kind === "expense"
-                  ? "Despesa avulsa"
-                  : "Conta"}
+                  ? t("kind.expense")
+                  : t("kind.bill")}
             </p>
           </div>
           <button
             className="icon-button"
             onClick={onClose}
-            aria-label="Fechar detalhe"
+            aria-label={t("action.closeDetail")}
           >
             <X size={17} />
           </button>
@@ -1218,48 +1215,48 @@ function ChargeDetail({
             <CalendarDays size={15} />
             <span>
               {charge.overdue
-                ? `Vencida em ${dateLabel(charge.dueOn)}`
-                : `Vencimento em ${dateLabel(charge.dueOn)}`}
+                ? t("charge.overdueOn", { date: dateLabel(charge.dueOn) })
+                : t("charge.dueOn", { date: dateLabel(charge.dueOn) })}
             </span>
-            <strong>{money(charge.billedCents ?? charge.expectedCents)}</strong>
+            <strong>{money(charge.billedCents ?? charge.expectedCents, t)}</strong>
           </div>
           <div className="finance-detail-metrics">
             <div>
-              <span>Previsto</span>
-              <strong>{money(charge.expectedCents)}</strong>
+              <span>{t("charge.expected")}</span>
+              <strong>{money(charge.expectedCents, t)}</strong>
             </div>
             <div>
-              <span>Cobrado</span>
-              <strong>{money(charge.billedCents)}</strong>
+              <span>{t("charge.billed")}</span>
+              <strong>{money(charge.billedCents, t)}</strong>
             </div>
             {charge.billedCents != null && (
               <div>
-                <span>Pago</span>
-                <strong>{money(charge.paidCents)}</strong>
+                <span>{t("charge.paid")}</span>
+                <strong>{money(charge.paidCents, t)}</strong>
               </div>
             )}
           </div>
           <dl className="finance-detail-meta">
             <div>
-              <dt>Categoria</dt>
+              <dt>{t("field.category")}</dt>
               <dd>
                 {charge.categoryId
                   ? catalogName(charge.categoryId)
-                  : "Sem categoria"}
+                  : t("value.noCategory")}
               </dd>
             </div>
             <div>
-              <dt>Responsável</dt>
+              <dt>{t("field.assignee")}</dt>
               <dd>{memberName(charge.assignedMemberId)}</dd>
             </div>
             {charge.instrumentId && (
               <div>
-                <dt>Cartão ou instrumento</dt>
+                <dt>{t("field.cardOrInstrument")}</dt>
                 <dd>{catalogName(charge.instrumentId)}</dd>
               </div>
             )}
             <div>
-              <dt>Competência</dt>
+              <dt>{t("field.competence")}</dt>
               <dd>{charge.competence.replace("-", "/")}</dd>
             </div>
           </dl>
@@ -1268,23 +1265,23 @@ function ChargeDetail({
             <section className="finance-reconcile">
               <div className="finance-section-title">
                 <div>
-                  <h3>Conciliação da fatura</h3>
-                  <p>Compras vinculadas e valores ainda sem identificação.</p>
+                  <h3>{t("invoice.reconciliation")}</h3>
+                  <p>{t("invoice.reconciliationDescription")}</p>
                 </div>
               </div>
               <div className="finance-reconcile-grid">
                 <div>
-                  <span>Total da fatura</span>
+                  <span>{t("invoice.total")}</span>
                   <strong>
-                    {money(charge.billedCents ?? charge.expectedCents)}
+                    {money(charge.billedCents ?? charge.expectedCents, t)}
                   </strong>
                 </div>
                 <div>
-                  <span>Valor conhecido</span>
-                  <strong>{money(knownCents)}</strong>
+                  <span>{t("invoice.knownAmount")}</span>
+                  <strong>{money(knownCents, t)}</strong>
                 </div>
                 <div>
-                  <span>Diferença a identificar</span>
+                  <span>{t("invoice.amountToIdentify")}</span>
                   <strong
                     className={
                       difference != null && difference !== 0
@@ -1292,7 +1289,7 @@ function ChargeDetail({
                         : ""
                     }
                   >
-                    {difference == null ? "Informe o total" : money(difference)}
+                    {difference == null ? t("invoice.enterTotal") : money(difference, t)}
                   </strong>
                 </div>
               </div>
@@ -1301,27 +1298,27 @@ function ChargeDetail({
                   variant="secondary"
                   onClick={() => setShowPurchase((show) => !show)}
                 >
-                  <CreditCard size={14} /> Vincular compra
+                  <CreditCard size={14} /> {t("action.linkPurchase")}
                 </Button>
                 <Button
                   variant="secondary"
                   onClick={() => setShowInvoiceLine((show) => !show)}
                 >
-                  <Plus size={14} /> Lançar encargo ou gasto
+                  <Plus size={14} /> {t("action.addInvoiceCharge")}
                 </Button>
               </div>
               {showPurchase && (
                 <div className="finance-inline-form">
-                  <h4>Vincular compra do cartão</h4>
+                  <h4>{t("invoice.linkCardPurchase")}</h4>
                   {loadingPurchases ? (
-                    <p>Carregando compras…</p>
+                    <p>{t("invoice.loadingPurchases")}</p>
                   ) : purchasesByInstrument.length === 0 ? (
                     <p>
-                      Não há compras deste cartão disponíveis para conciliação.
+                      {t("invoice.noPurchasesAvailable")}
                     </p>
                   ) : (
                     <>
-                      <Field label="Compra">
+                      <Field label={t("field.purchase")}>
                         <Select
                           value={purchaseId}
                           onChange={(event) => {
@@ -1386,7 +1383,7 @@ function ChargeDetail({
                                 selected.lines
                                   .map(
                                     (line) =>
-                                      line.description ?? "Item da compra",
+                                      line.description ?? t("invoice.purchaseItem"),
                                   )
                                   .join(", ")
                                   .slice(0, 120),
@@ -1395,13 +1392,13 @@ function ChargeDetail({
                           }}
                         >
                           <option value="">
-                            Selecione uma compra compatível
+                            {t("invoice.selectCompatiblePurchase")}
                           </option>
                           {purchasesByInstrument.map((row) => (
                             <option key={row.id} value={row.id}>
                               {dateLabel(row.occurredOn)} ·{" "}
                               {row.lines
-                                .map((line) => line.description ?? "Item")
+                                .map((line) => line.description ?? t("invoice.item"))
                                 .join(", ")}{" "}
                               ·{" "}
                               {money(
@@ -1410,6 +1407,7 @@ function ChargeDetail({
                                     (sum, line) => sum + (line.lineCents ?? 0),
                                     0,
                                   ),
+                                t,
                               )}
                             </option>
                           ))}
@@ -1444,14 +1442,14 @@ function ChargeDetail({
                       variant="secondary"
                       onClick={() => setShowPurchase(false)}
                     >
-                      Cancelar
+                      {t("action.cancel")}
                     </Button>
                     <Button
                       busy={purchaseMutation.isPending}
                       disabled={!selectedPurchase}
                       onClick={() => purchaseMutation.mutate()}
                     >
-                      Vincular à fatura
+                      {t("action.linkToInvoice")}
                     </Button>
                   </div>
                   <RequestError error={purchaseMutation.error} />
@@ -1459,9 +1457,9 @@ function ChargeDetail({
               )}
               {showInvoiceLine && (
                 <div className="finance-inline-form">
-                  <h4>Lançar valor na fatura</h4>
+                  <h4>{t("invoice.addValueTitle")}</h4>
                   <div className="finance-form-grid">
-                    <Field label="Tipo">
+                    <Field label={t("field.type")}>
                       <Select
                         value={lineKind}
                         onChange={(event) =>
@@ -1470,35 +1468,35 @@ function ChargeDetail({
                           )
                         }
                       >
-                        <option value="charge">Encargo ou ajuste</option>
-                        <option value="external">Gasto externo</option>
+                        <option value="charge">{t("invoiceLine.charge")}</option>
+                        <option value="external">{t("invoiceLine.external")}</option>
                       </Select>
                     </Field>
-                    <Field label="Descrição">
+                    <Field label={t("field.description")}>
                       <Input
                         value={lineTitle}
                         onChange={(event) => setLineTitle(event.target.value)}
-                        placeholder="Ex.: Juros, anuidade"
+                        placeholder={t("placeholder.invoiceLine")}
                       />
                     </Field>
                   </div>
                   <div className="finance-form-grid">
-                    <Field label="Valor">
+                    <Field label={t("field.amount")}>
                       <Input
                         inputMode="decimal"
                         value={lineAmount}
                         onChange={(event) => setLineAmount(event.target.value)}
-                        placeholder="0,00"
+                        placeholder={t("placeholder.amount")}
                       />
                     </Field>
-                    <Field label="Categoria">
+                    <Field label={t("field.category")}>
                       <Select
                         value={lineCategory}
                         onChange={(event) =>
                           setLineCategory(event.target.value)
                         }
                       >
-                        <option value="">Sem categoria</option>
+                        <option value="">{t("value.noCategory")}</option>
                         {categories.map((row) => (
                           <option key={row.id} value={row.id}>
                             {row.name}
@@ -1513,13 +1511,13 @@ function ChargeDetail({
                       variant="secondary"
                       onClick={() => setShowInvoiceLine(false)}
                     >
-                      Cancelar
+                      {t("action.cancel")}
                     </Button>
                     <Button
                       busy={invoiceLineMutation.isPending}
                       onClick={() => invoiceLineMutation.mutate()}
                     >
-                      Adicionar linha
+                      {t("action.addLine")}
                     </Button>
                   </div>
                 </div>
@@ -1534,7 +1532,7 @@ function ChargeDetail({
               />
               {cancelId && lines.some((row) => row.id === cancelId) && (
                 <ReasonConfirm
-                  title="Cancelar linha da fatura"
+                  title={t("invoiceLine.cancelTitle")}
                   reason={reason}
                   setReason={setReason}
                   busy={simpleMutation.isPending}
@@ -1552,8 +1550,8 @@ function ChargeDetail({
           <section className="finance-payments">
             <div className="finance-section-title">
               <div>
-                <h3>Pagamentos</h3>
-                <p>Registros efetivos e correções preservadas no histórico.</p>
+                <h3>{t("payment.title")}</h3>
+                <p>{t("payment.description")}</p>
               </div>
               {charge.status !== "paid" && charge.status !== "waived" && (
                 <Button
@@ -1574,25 +1572,25 @@ function ChargeDetail({
                     setShowPay((show) => !show);
                   }}
                 >
-                  Registrar pagamento
+                  {t("action.recordPayment")}
                 </Button>
               )}
             </div>
             {showPay && (
               <div className="finance-inline-form">
                 <h4>
-                  {paymentBeingEdited ? "Corrigir pagamento" : "Novo pagamento"}
+                  {paymentBeingEdited ? t("form.correctPayment") : t("form.newPayment")}
                 </h4>
                 <div className="finance-form-grid">
-                  <Field label="Valor pago">
+                  <Field label={t("field.paidAmount")}>
                     <Input
                       inputMode="decimal"
                       value={paymentAmount}
                       onChange={(event) => setPaymentAmount(event.target.value)}
-                      placeholder="0,00"
+                      placeholder={t("placeholder.amount")}
                     />
                   </Field>
-                  <Field label="Data efetiva">
+                  <Field label={t("field.actualDate")}>
                     <Input
                       type="date"
                       value={paymentDate}
@@ -1602,31 +1600,30 @@ function ChargeDetail({
                 </div>
                 {charge.billedCents === 0 && charge.paidCents === 0 && (
                   <p className="finance-muted">
-                    Confirme o pagamento de R$ 0,00 para registrar a quitação
-                    desta cobrança.
+                    {t("payment.zeroAmountInstruction")}
                   </p>
                 )}
                 <div className="finance-form-grid">
-                  <Field label="Quem pagou">
+                  <Field label={t("field.paidBy")}>
                     <Select
                       value={payer}
                       onChange={(event) => setPayer(event.target.value)}
                     >
-                      <option value="">Morador não informado</option>
+                      <option value="">{t("value.memberNotProvided")}</option>
                       {members.map((row) => (
                         <option key={row.id} value={row.id}>
                           {row.name}
-                          {row.archivedAt ? " (arquivado)" : ""}
+                          {row.archivedAt ? ` (${t("value.archived")})` : ""}
                         </option>
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Meio de pagamento">
+                  <Field label={t("field.paymentMethod")}>
                     <Select
                       value={method}
                       onChange={(event) => setMethod(event.target.value)}
                     >
-                      <option value="">Não informado</option>
+                      <option value="">{t("value.notProvided")}</option>
                       {methods.map((row) => (
                         <option key={row.id} value={row.id}>
                           {row.name}
@@ -1637,14 +1634,14 @@ function ChargeDetail({
                 </div>
                 {methods.find((row) => row.id === method)?.paymentMode ===
                   "invoice" && (
-                  <Field label="Cartão ou instrumento">
+                  <Field label={t("field.cardOrInstrument")}>
                     <Select
                       value={paymentInstrument}
                       onChange={(event) =>
                         setPaymentInstrument(event.target.value)
                       }
                     >
-                      <option value="">Selecione o cartão</option>
+                      <option value="">{t("value.selectCard")}</option>
                       {instruments.map((row) => (
                         <option key={row.id} value={row.id}>
                           {row.name}
@@ -1654,13 +1651,13 @@ function ChargeDetail({
                   </Field>
                 )}
                 {paymentBeingEdited && (
-                  <Field label="Motivo da correção">
+                  <Field label={t("field.correctionReason")}>
                     <Textarea
                       required
                       value={reason}
                       onChange={(event) => setReason(event.target.value)}
                       maxLength={500}
-                      placeholder="Explique o que foi corrigido"
+                      placeholder={t("placeholder.correctionReason")}
                     />
                   </Field>
                 )}
@@ -1673,17 +1670,17 @@ function ChargeDetail({
                       setPaymentBeingEdited(null);
                     }}
                   >
-                    Cancelar
+                    {t("action.cancel")}
                   </Button>
                   <Button
                     busy={paymentMutation.isPending}
                     onClick={() => paymentMutation.mutate()}
                   >
                     {paymentBeingEdited
-                      ? "Salvar correção"
+                      ? t("action.saveCorrection")
                       : charge.billedCents === 0
-                        ? "Confirmar quitação"
-                        : "Confirmar pagamento"}
+                        ? t("action.confirmSettlement")
+                        : t("action.confirmPayment")}
                   </Button>
                 </div>
               </div>
@@ -1699,7 +1696,7 @@ function ChargeDetail({
                           <Check size={14} />
                         </span>
                         <div>
-                          <strong>{money(row.amountCents)}</strong>
+                          <strong>{money(row.amountCents, t)}</strong>
                           <span>
                             {dateLabel(row.occurredOn)} ·{" "}
                             {memberName(row.payerMemberId)}
@@ -1715,7 +1712,7 @@ function ChargeDetail({
                           className="finance-text-button"
                           onClick={() => startPaymentEdit(row)}
                         >
-                          Corrigir
+                          {t("action.correct")}
                         </button>
                         <button
                           className="finance-text-button danger"
@@ -1724,7 +1721,7 @@ function ChargeDetail({
                             setReason("");
                           }}
                         >
-                          Cancelar
+                          {t("action.cancel")}
                         </button>
                       </div>
                       <ReceiptPanel scope="payment" recordId={row.id} />
@@ -1733,25 +1730,24 @@ function ChargeDetail({
               </div>
             ) : (
               <p className="finance-inline-empty">
-                Nenhum pagamento registrado para esta cobrança.
+                {t("empty.noPayments")}
               </p>
             )}
             {payments.some((row) => row.voidedAt) && (
               <details className="finance-history">
-                <summary>Pagamentos cancelados</summary>
+                <summary>{t("payment.cancelledPayments")}</summary>
                 {payments
                   .filter((row) => row.voidedAt)
                   .map((row) => (
                     <p key={row.id}>
-                      {money(row.amountCents)} · {dateLabel(row.occurredOn)} ·
-                      cancelado
+                      {money(row.amountCents, t)} · {dateLabel(row.occurredOn)} · {t("status.cancelled")}
                     </p>
                   ))}
               </details>
             )}
             {cancelId && payments.some((row) => row.id === cancelId) && (
               <ReasonConfirm
-                title="Cancelar pagamento"
+                title={t("payment.cancelTitle")}
                 reason={reason}
                 setReason={setReason}
                 busy={simpleMutation.isPending}
@@ -1767,7 +1763,7 @@ function ChargeDetail({
           </section>
           <div className="finance-detail-actions finance-detail-footer">
             <Button variant="secondary" onClick={onEdit}>
-              Editar cobrança
+              {t("action.editCharge")}
             </Button>
             {charge.status !== "paid" && charge.status !== "waived" && (
               <Button
@@ -1777,13 +1773,13 @@ function ChargeDetail({
                   setReason("");
                 }}
               >
-                Dispensar cobrança
+                {t("action.waiveCharge")}
               </Button>
             )}
           </div>
           {cancelId === "waive" && (
             <ReasonConfirm
-              title="Dispensar cobrança"
+              title={t("action.waiveCharge")}
               reason={reason}
               setReason={setReason}
               busy={simpleMutation.isPending}
@@ -1830,16 +1826,17 @@ function PurchaseLinkFields({
   categories: CatalogEntryView[];
   totalCents: number;
 }) {
+  const { t } = useTranslation("finance");
   return (
     <>
       <div className="finance-form-grid">
-        <Field label="Descrição">
+        <Field label={t("field.description")}>
           <Input
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
-        <Field label="Valor da compra ou parcela">
+        <Field label={t("field.purchaseOrInstallmentAmount")}>
           <Input
             inputMode="decimal"
             value={amount}
@@ -1848,16 +1845,16 @@ function PurchaseLinkFields({
         </Field>
       </div>
       <div className="finance-form-grid">
-        <Field label="Parcela">
+        <Field label={t("field.installment")}>
           <Input
             type="number"
             min={1}
             value={installmentNumber}
             onChange={(event) => setInstallmentNumber(event.target.value)}
-            placeholder="Compra integral"
+            placeholder={t("placeholder.fullPurchase")}
           />
         </Field>
-        <Field label="Total de parcelas">
+        <Field label={t("field.installmentCount")}>
           <Input
             type="number"
             min={1}
@@ -1874,16 +1871,16 @@ function PurchaseLinkFields({
                 setAmount(moneyField(totalCents));
               }
             }}
-            placeholder="Compra integral"
+            placeholder={t("placeholder.fullPurchase")}
           />
         </Field>
       </div>
-      <Field label="Categoria">
+      <Field label={t("field.category")}>
         <Select
           value={categoryId}
           onChange={(event) => setCategoryId(event.target.value)}
         >
-          <option value="">Sem categoria</option>
+          <option value="">{t("value.noCategory")}</option>
           {categories.map((row) => (
             <option key={row.id} value={row.id}>
               {row.name}
@@ -1891,7 +1888,7 @@ function PurchaseLinkFields({
           ))}
         </Select>
         <span className="field-hint">
-          Valor conhecido da compra: {money(totalCents)}
+          {t("invoice.knownPurchaseAmount", { amount: money(totalCents, t) })}
         </span>
       </Field>
     </>
@@ -1907,15 +1904,16 @@ function InvoiceLines({
   catalogName: (id: string | null | undefined) => string;
   onCancel: (id: string) => void;
 }) {
+  const { t } = useTranslation("finance");
   if (!lines.length)
     return (
       <p className="finance-inline-empty">
-        Nenhuma compra ou lançamento vinculado à fatura.
+        {t("invoice.noLines")}
       </p>
     );
   return (
     <div className="finance-invoice-lines">
-      <h4>Compras e lançamentos</h4>
+      <h4>{t("invoice.linesTitle")}</h4>
       {lines.map((line) => (
         <article
           key={line.id}
@@ -1932,28 +1930,28 @@ function InvoiceLines({
             <strong>{line.description}</strong>
             <span>
               {line.kind === "purchase"
-                ? "Compra"
+                ? t("kind.purchase")
                 : line.kind === "external"
-                  ? "Gasto externo"
-                  : "Encargo"}
+                  ? t("invoiceLine.external")
+                  : t("invoiceLine.charge")}
               {line.installmentNumber && line.installmentCount
-                ? ` · parcela ${line.installmentNumber}/${line.installmentCount}`
+                ? ` · ${t("invoice.installmentOf", { current: line.installmentNumber, total: line.installmentCount })}`
                 : ""}
               {line.categoryId
                 ? ` · ${catalogName(line.categoryId)}`
-                : " · Sem categoria"}
+                : ` · ${t("value.noCategory")}`}
             </span>
           </div>
-          <strong>{money(line.amountCents)}</strong>
+          <strong>{money(line.amountCents, t)}</strong>
           {!line.voidedAt && (
             <button
               className="finance-text-button danger"
               onClick={() => onCancel(line.id)}
             >
-              Cancelar
+              {t("action.cancel")}
             </button>
           )}
-          {line.voidedAt && <small>Cancelado</small>}
+          {line.voidedAt && <small>{t("status.cancelled")}</small>}
         </article>
       ))}
     </div>
@@ -1975,24 +1973,25 @@ function ReasonConfirm({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useTranslation("finance");
   return (
     <div className="finance-confirm">
       <strong>{title}</strong>
-      <Field label="Motivo obrigatório">
+      <Field label={t("field.reasonRequired")}>
         <Textarea
           required
           maxLength={500}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="Descreva o motivo"
+          placeholder={t("placeholder.reason")}
         />
       </Field>
       <div className="finance-form-actions">
         <Button variant="secondary" onClick={onCancel}>
-          Voltar
+          {t("action.back")}
         </Button>
         <Button disabled={!reason.trim()} busy={busy} onClick={onConfirm}>
-          Confirmar
+          {t("action.confirm")}
         </Button>
       </div>
     </div>

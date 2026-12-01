@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsPage } from "./SettingsPage";
+import i18n, { changeAppLanguage } from "../../i18n";
 
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
@@ -46,9 +47,10 @@ function renderSettings() {
 }
 
 describe("Household timezone selector", () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
     mocks.windowsUpdateBridge = null;
+    await changeAppLanguage("pt-BR");
   });
 
   beforeEach(() => {
@@ -59,12 +61,12 @@ describe("Household timezone selector", () => {
   it("preserves an already configured timezone outside the preset list", async () => {
     renderSettings();
 
-    const selector = screen.getByRole("combobox", { name: /^Fuso horário/ });
+    const selector = screen.getByRole("combobox");
     expect(selector).toHaveProperty("value", "Europe/Lisbon");
-    expect(screen.getByRole("option", { name: "Fuso configurado atualmente (Europe/Lisbon)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: i18n.t("timezone.current", { ns: "settings", timezone: "Europe/Lisbon" }) })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Fuso horário" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.save.changes", { ns: "settings" }) }));
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("/api/household", {
       method: "PATCH",
       body: { name: "Casa", timezone: "Europe/Lisbon" },
@@ -74,10 +76,10 @@ describe("Household timezone selector", () => {
   it("shows friendly Portuguese labels and submits the selected IANA ID", async () => {
     renderSettings();
 
-    const selector = screen.getByRole("combobox", { name: /^Fuso horário/ });
-    expect(screen.getByRole("option", { name: "Brasília e São Paulo" }).getAttribute("value")).toBe("America/Sao_Paulo");
+    const selector = screen.getByRole("combobox");
+    expect(screen.getByRole("option", { name: i18n.t("timezone.saoPaulo", { ns: "settings" }) }).getAttribute("value")).toBe("America/Sao_Paulo");
     fireEvent.change(selector, { target: { value: "America/Manaus" } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.save.changes", { ns: "settings" }) }));
 
     await waitFor(() => expect(mocks.api).toHaveBeenCalledWith("/api/household", {
       method: "PATCH",
@@ -105,5 +107,22 @@ describe("Household timezone selector", () => {
     fireEvent.click(screen.getByRole("button", { name: "Atualizações" }));
     expect(screen.getByRole("heading", { name: "Atualizações do aplicativo Windows" })).toBeTruthy();
     await waitFor(() => expect(getState).toHaveBeenCalledOnce());
+  });
+
+  it("localizes household, resident, and payment instrument labels in English", async () => {
+    await changeAppLanguage("en");
+    renderSettings();
+
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByLabelText("Household name")).toHaveProperty("value", "Casa");
+    expect(screen.getByRole("combobox")).toBeTruthy();
+    expect(screen.getByText("Choose the city or region that represents the household time zone.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Residents" }));
+    expect(screen.getByLabelText("Resident name")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Payment instruments" }));
+    expect(screen.getByLabelText("Cardholder")).toBeTruthy();
+    expect(screen.getByLabelText("Last four digits")).toBeTruthy();
   });
 });

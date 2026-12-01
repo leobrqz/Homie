@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { ArrowDownToLine, History, Pencil, Plus } from "lucide-react";
@@ -27,15 +28,16 @@ import type { CatalogEntryView } from "../../../shared/core";
 import { EntityFieldsPanel } from "../fields";
 import "./pantry.css";
 
-const messageFor = (kind: string) =>
+const messageFor = (kind: string, t: (key: string) => string) =>
   ({
-    in: "Entrada registrada no estoque.",
-    consume: "Consumo registrado.",
-    loss: "Perda registrada.",
-    adjustment: "Contagem física atualizada.",
-  })[kind] ?? "Movimento registrado.";
+    in: t("Entrada registrada no estoque."),
+    consume: t("Consumo registrado."),
+    loss: t("Perda registrada."),
+    adjustment: t("Contagem física atualizada."),
+  })[kind] ?? t("Movimento registrado.");
 
 export function PantryInventoryPage() {
+  const { t } = useTranslation("pantry");
   const query = usePantry();
   const { data } = query;
   const client = useQueryClient();
@@ -130,7 +132,7 @@ export function PantryInventoryPage() {
     onSuccess: async () => {
       setShowForm(false);
       setEditing(null);
-      setNotice("Item salvo no estoque.");
+      setNotice(t("Item salvo no estoque."));
       await Promise.all([
         client.invalidateQueries({ queryKey: pantryKey }),
         client.invalidateQueries({ queryKey: ["catalog"] }),
@@ -142,7 +144,7 @@ export function PantryInventoryPage() {
     onSuccess: async (_result, vars) => {
       const kind = (vars as { kind: string }).kind;
       setMovementItem(null);
-      setNotice(messageFor(kind));
+      setNotice(messageFor(kind, t));
       await client.invalidateQueries({ queryKey: pantryKey });
     },
   });
@@ -173,7 +175,7 @@ export function PantryInventoryPage() {
       }),
     onSuccess: async () => {
       setCorrection(null);
-      setNotice("Movimento corrigido; o saldo foi recalculado.");
+      setNotice(t("Movimento corrigido; o saldo foi recalculado."));
       await client.invalidateQueries({ queryKey: pantryKey });
     },
   });
@@ -246,13 +248,12 @@ export function PantryInventoryPage() {
   };
   return (
     <PageFrame
-      title="Estoque"
+      title={t("Estoque")}
       description="Acompanhe saldos, receba alertas e registre cada entrada, consumo ou contagem física."
       actions={
         <Button onClick={openNew}>
           <Plus size={15} />
-          Novo item
-        </Button>
+          {t("Novo item")}</Button>
       }
     >
       <PantryNav current="estoque" />
@@ -266,11 +267,9 @@ export function PantryInventoryPage() {
         <form className="pantry-form pantry-item-form" onSubmit={submitItem}>
           <div className="pantry-form-title">
             <div>
-              <h2>{editing ? "Editar item" : "Novo item"}</h2>
+                  <h2>{t(editing ? "inventory.title.edit" : "inventory.title.create")}</h2>
               <p>
-                Cadastre pelo nome. Categoria é opcional; controle de saldo pode
-                ser ativado quando você precisar acompanhar quantidades.
-              </p>
+                {t("Cadastre pelo nome. Categoria é opcional; controle de saldo pode ser ativado quando você precisar acompanhar quantidades.")}</p>
             </div>
             <Button
               variant="quiet"
@@ -283,31 +282,29 @@ export function PantryInventoryPage() {
                 setUnitName("");
               }}
             >
-              Fechar
-            </Button>
+              {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
-            <Field label="Nome">
+            <Field label={t("Nome")}>
               <Input
                 name="name"
                 defaultValue={editing?.name}
                 required
                 autoFocus
-                placeholder="Ex.: Arroz"
+                placeholder={t("Ex.: Arroz")}
               />
             </Field>
-            <Field label="Categoria">
+            <Field label={t("Categoria")}>
               <Select
                 name="categoryId"
                 value={categoryId}
                 onChange={(event) => setCategoryId(event.target.value)}
               >
-                <option value="">Sem categoria</option>
+                <option value="">{t("Sem categoria")}</option>
                 {editing?.categoryId &&
                   !categories.some((row) => row.id === editing.categoryId) && (
                     <option value={editing.categoryId} disabled>
-                      {catalog.find((row) => row.id === editing.categoryId)?.name ?? "Categoria"} (arquivada)
-                    </option>
+                      {catalog.find((row) => row.id === editing.categoryId)?.name ?? t("fallback.category")} {t("(arquivada)")}</option>
                   )}
                 {categories.map((row) => (
                   <option key={row.id} value={row.id}>
@@ -317,19 +314,18 @@ export function PantryInventoryPage() {
               </Select>
             </Field>
             {tracked && (
-              <Field label="Unidade de controle">
+              <Field label={t("Unidade de controle")}>
                 <Select
                   name="unitId"
                   value={unitId}
                   onChange={(event) => setUnitId(event.target.value)}
                   required
                 >
-                  <option value="">Escolha uma unidade</option>
+                  <option value="">{t("Escolha uma unidade")}</option>
                   {editing?.unitId &&
                     !units.some((row) => row.id === editing.unitId) && (
                       <option value={editing.unitId} disabled>
-                        {catalog.find((row) => row.id === editing.unitId)?.name ?? "Unidade"} (arquivada)
-                      </option>
+                        {catalog.find((row) => row.id === editing.unitId)?.name ?? t("fallback.unit")} {t("(arquivada)")}</option>
                     )}
                   {units.map((row) => (
                     <option key={row.id} value={row.id}>
@@ -340,27 +336,25 @@ export function PantryInventoryPage() {
               </Field>
             )}
             {tracked && currentUnit?.archivedAt && (
-              <div className="pantry-archived-unit" role="group" aria-label="Unidade arquivada">
+              <div className="pantry-archived-unit" role="group" aria-label={t("Unidade arquivada")}>
                 <p>
-                  A unidade “{currentUnit.name}” está arquivada. Reative a mesma
-                  unidade para voltar a controlar o saldo sem alterar o histórico.
-                </p>
+                  {t("inventory.archivedUnit.message", { unit: currentUnit.name })}</p>
                 {reactivateUnit.error && <ErrorMessage error={reactivateUnit.error} />}
                 <Button
                   variant="secondary"
                   busy={reactivateUnit.isPending}
                   onClick={() => reactivateUnit.mutate(currentUnit.id)}
                 >
-                  Reativar unidade “{currentUnit.name}”
+                  {t("inventory.archivedUnit.reactivate", { unit: currentUnit.name })}
                 </Button>
               </div>
             )}
-            <Field label="Local (opcional)">
+            <Field label={t("Local (opcional)")}>
               <Select
                 name="locationId"
                 defaultValue={editing?.locationId ?? ""}
               >
-                <option value="">Sem local definido</option>
+                <option value="">{t("Sem local definido")}</option>
                 {locations.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
@@ -371,8 +365,8 @@ export function PantryInventoryPage() {
             {tracked && (
               <>
             <Field
-              label="Limite de estoque baixo"
-              hint="Avise quando o saldo chegar a este valor."
+              label={t("Limite de estoque baixo")}
+              hint={t("Avise quando o saldo chegar a este valor.")}
             >
               <Input
                 name="lowThreshold"
@@ -382,7 +376,7 @@ export function PantryInventoryPage() {
                 defaultValue={editing?.lowThreshold ?? ""}
               />
             </Field>
-            <Field label="Saldo-alvo para reposição">
+            <Field label={t("Saldo-alvo para reposição")}>
               <Input
                 name="targetQuantity"
                 type="number"
@@ -401,40 +395,35 @@ export function PantryInventoryPage() {
                 checked={tracked}
                 onChange={(event) => setTracked(event.target.checked)}
               />{" "}
-              Controlar saldo
-            </label>
+              {t("Controlar saldo")}</label>
             {tracked && <label>
               <input
                 name="essential"
                 type="checkbox"
                 defaultChecked={editing?.essential ?? false}
               />{" "}
-              Essencial
-            </label>}
+              {t("Essencial")}</label>}
             {tracked && <label>
               <input
                 name="occasionalZeroAlert"
                 type="checkbox"
                 defaultChecked={editing?.occasionalZeroAlert ?? false}
               />{" "}
-              Avisar se ocasional zerar
-            </label>}
+              {t("Avisar se ocasional zerar")}</label>}
           </div>
           {!tracked && editingHasMovements && (
             <p className="pantry-message" role="status">
-              O saldo ficará oculto. A unidade e as conversões serão mantidas
-              para preservar o histórico e permitir reativar o controle depois.
-            </p>
+              {t("O saldo ficará oculto. A unidade e as conversões serão mantidas para preservar o histórico e permitir reativar o controle depois.")}</p>
           )}
           {tracked && !editingHasMovements && (
             <div className="pantry-inline-unit">
               {createUnit.error && <ErrorMessage error={createUnit.error} />}
-              <Field label="Criar unidade sem sair do formulário">
+              <Field label={t("Criar unidade sem sair do formulário")}>
                 <Input
                   value={unitName}
                   onChange={(event) => setUnitName(event.target.value)}
                   maxLength={120}
-                  placeholder="Ex.: pacote, litro, unidade"
+                  placeholder={t("Ex.: pacote, litro, unidade")}
                 />
               </Field>
               <Button
@@ -443,20 +432,19 @@ export function PantryInventoryPage() {
                 busy={createUnit.isPending}
                 onClick={() => createUnit.mutate(unitName.trim())}
               >
-                Criar unidade
-              </Button>
+                {t("Criar unidade")}</Button>
             </div>
           )}
           <details className="pantry-advanced">
-            <summary>Conversão de unidade e observações</summary>
+            <summary>{t("Conversão de unidade e observações")}</summary>
             <div className="pantry-form-grid">
               {tracked && <>
-              <Field label="Unidade alternativa">
+              <Field label={t("Unidade alternativa")}>
                 <Select
                   name="conversionUnitId"
                   defaultValue={editing?.conversions[0]?.unitId ?? ""}
                 >
-                  <option value="">Sem conversão</option>
+                  <option value="">{t("Sem conversão")}</option>
                   {units
                     .filter((x) => x.id !== editing?.unitId)
                     .map((row) => (
@@ -467,8 +455,8 @@ export function PantryInventoryPage() {
                 </Select>
               </Field>
               <Field
-                label="Equivalência na unidade de controle"
-                hint="Ex.: pacote de 6 unidades = 6."
+                label={t("Equivalência na unidade de controle")}
+                hint={t("Ex.: pacote de 6 unidades = 6.")}
               >
                 <Input
                   name="conversionFactor"
@@ -479,17 +467,17 @@ export function PantryInventoryPage() {
                 />
               </Field>
               </>}
-              <Field label="Observações">
+              <Field label={t("Observações")}>
                 <Textarea
                   name="notes"
                   defaultValue={editing?.notes ?? ""}
-                  placeholder="Detalhes úteis para a casa"
+                  placeholder={t("Detalhes úteis para a casa")}
                 />
               </Field>
             </div>
           </details>
           <Button type="submit" busy={save.isPending}>
-            {editing ? "Salvar item" : tracked ? "Adicionar ao estoque" : "Cadastrar item"}
+            {t(editing ? "inventory.form.save" : tracked ? "inventory.form.addToStock" : "inventory.form.create")}
           </Button>
         </form>
       )}
@@ -500,18 +488,17 @@ export function PantryInventoryPage() {
         >
           <div className="pantry-form-title">
             <div>
-              <h2>Movimento · {movementItem.name}</h2>
+              <h2>{t("inventory.movement.title", { name: movementItem.name })}</h2>
               <p>
-                Saldo atual: {movementItem.balance == null ? "—" : formatQuantity(movementItem.balance)}{" "}
+                {t("inventory.movement.currentBalance", { balance: movementItem.balance == null ? "—" : formatQuantity(movementItem.balance) })}{" "}
                 {catalog.find((row) => row.id === movementItem.unitId)?.name}
               </p>
             </div>
             <Button variant="quiet" onClick={() => setMovementItem(null)}>
-              Fechar
-            </Button>
+              {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
-            <Field label="Tipo de movimento">
+            <Field label={t("Tipo de movimento")}>
               <Select
                 name="kind"
                 value={movementKind}
@@ -519,20 +506,20 @@ export function PantryInventoryPage() {
                   setMovementKind(event.target.value as typeof movementKind)
                 }
               >
-                <option value="in">Entrada</option>
-                <option value="consume">Consumo</option>
-                <option value="loss">Perda</option>
-                <option value="adjustment">Ajuste por contagem</option>
+                <option value="in">{t("Entrada")}</option>
+                <option value="consume">{t("Consumo")}</option>
+                <option value="loss">{t("Perda")}</option>
+                <option value="adjustment">{t("Ajuste por contagem")}</option>
               </Select>
             </Field>
             <Field
               label={
-                movementKind === "adjustment" ? "Saldo contado" : "Quantidade"
+                movementKind === "adjustment" ? t("inventory.movement.countedBalance") : t("Quantidade")
               }
               hint={
                 movementKind === "adjustment"
-                  ? "Informe o saldo físico; zero também é válido."
-                  : "Informe quanto entrou ou saiu."
+                  ? t("inventory.movement.countedBalanceHint")
+                  : t("inventory.movement.quantityHint")
               }
             >
               <Input
@@ -544,19 +531,19 @@ export function PantryInventoryPage() {
                 autoFocus
               />
             </Field>
-            <Field label="Unidade">
+            <Field label={t("Unidade")}>
               <Select name="unitId" defaultValue={movementItem.unitId ?? ""}>
                 {[
                   movementItem.unitId,
                   ...movementItem.conversions.map((x) => x.unitId),
                 ].filter((id): id is string => id !== null).map((id) => (
                   <option key={id} value={id}>
-                    {catalog.find((row) => row.id === id)?.name ?? "Unidade"}
+                    {catalog.find((row) => row.id === id)?.name ?? t("fallback.unit")}
                   </option>
                 ))}
               </Select>
             </Field>
-            <Field label="Data efetiva">
+            <Field label={t("Data efetiva")}>
               <Input
                 name="occurredOn"
                 type="date"
@@ -564,12 +551,12 @@ export function PantryInventoryPage() {
                 required
               />
             </Field>
-            <Field label="Responsável">
+            <Field label={t("Responsável")}>
               <Select
                 name="memberId"
                 defaultValue={localContext?.context?.memberId ?? ""}
               >
-                <option value="">Pessoa conectada</option>
+                <option value="">{t("Pessoa conectada")}</option>
                 {members
                   .filter((m) => !m.archivedAt)
                   .map((m) => (
@@ -580,19 +567,18 @@ export function PantryInventoryPage() {
               </Select>
             </Field>
             <Field
-              label="Motivo ou observação"
+              label={t("Motivo ou observação")}
               hint={
                 movementKind === "adjustment"
-                  ? "Obrigatório para ajuste."
-                  : "Opcional."
+                  ? t("inventory.movement.adjustmentRequired")
+                  : t("inventory.movement.optionalHint")
               }
             >
               <Input name="notes" required={movementKind === "adjustment"} />
             </Field>
           </div>
           <Button type="submit" busy={move.isPending}>
-            Registrar movimento
-          </Button>
+            {t("Registrar movimento")}</Button>
         </form>
       )}
       {correction && (
@@ -615,21 +601,19 @@ export function PantryInventoryPage() {
             replaceMovement.mutate({ id: correction.id, reason, replacement });
           }}
         >
-          <h2>Corrigir movimento</h2>
+          <h2>{t("Corrigir movimento")}</h2>
           <p>
-            O movimento original será cancelado e outro será registrado junto
-            com o motivo.
-          </p>
+            {t("O movimento original será cancelado e outro será registrado junto com o motivo.")}</p>
           <div className="pantry-form-grid">
-            <Field label="Tipo">
+            <Field label={t("Tipo")}>
               <Select name="kind" defaultValue={correction.kind}>
-                <option value="in">Entrada</option>
-                <option value="consume">Consumo</option>
-                <option value="loss">Perda</option>
-                <option value="adjustment">Ajuste</option>
+                <option value="in">{t("Entrada")}</option>
+                <option value="consume">{t("Consumo")}</option>
+                <option value="loss">{t("Perda")}</option>
+                <option value="adjustment">{t("Ajuste")}</option>
               </Select>
             </Field>
-            <Field label="Quantidade ou saldo contado">
+            <Field label={t("Quantidade ou saldo contado")}>
               <Input
                 name="quantity"
                 type="number"
@@ -639,7 +623,7 @@ export function PantryInventoryPage() {
                 required
               />
             </Field>
-            <Field label="Unidade">
+            <Field label={t("Unidade")}>
               <Select name="unitId" defaultValue={correction.unitId}>
                 {[
                   ...new Set([
@@ -655,7 +639,7 @@ export function PantryInventoryPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Data efetiva">
+            <Field label={t("Data efetiva")}>
               <Input
                 name="occurredOn"
                 type="date"
@@ -663,7 +647,7 @@ export function PantryInventoryPage() {
                 required
               />
             </Field>
-            <Field label="Responsável">
+            <Field label={t("Responsável")}>
               <Select name="memberId" defaultValue={correction.memberId}>
                 {members
                   .filter((m) => !m.archivedAt)
@@ -674,10 +658,10 @@ export function PantryInventoryPage() {
                   ))}
               </Select>
             </Field>
-            <Field label="Observação">
+            <Field label={t("Observação")}>
               <Input name="notes" defaultValue={correction.notes ?? ""} />
             </Field>
-            <Field label="Motivo da correção">
+            <Field label={t("Motivo da correção")}>
               <Input
                 value={correctionReason}
                 onChange={(e) => setCorrectionReason(e.target.value)}
@@ -686,15 +670,13 @@ export function PantryInventoryPage() {
             </Field>
           </div>
           <Button type="submit" busy={replaceMovement.isPending}>
-            Confirmar correção
-          </Button>
+            {t("Confirmar correção")}</Button>
           <Button
             type="button"
             variant="quiet"
             onClick={() => setCorrection(null)}
           >
-            Voltar
-          </Button>
+            {t("Voltar")}</Button>
         </form>
       )}
       {selected && (
@@ -706,17 +688,17 @@ export function PantryInventoryPage() {
                 {selected.tracked ? (
                   <>
                     {selected.balance == null
-                      ? "Saldo indisponível"
-                      : `Saldo ${formatQuantity(selected.balance)}`}{" "}
+                      ? t("inventory.balance.unavailable")
+                      : t("inventory.balance.current", { balance: formatQuantity(selected.balance) })}{" "}
                     {selected.balance != null
                       ? catalog.find((x) => x.id === selected.unitId)?.name
                       : ""} ·{" "}
                   </>
                 ) : (
-                  "Saldo não controlado · "
+                  t("inventory.balance.untracked")
                 )}
                 {catalog.find((x) => x.id === selected.categoryId)?.name ??
-                  "Sem categoria"}
+                  t("Sem categoria")}
               </p>
             </div>
             <Button
@@ -732,34 +714,34 @@ export function PantryInventoryPage() {
                 );
               }}
             >
-              Fechar detalhe
-            </Button>
+              {t("Fechar detalhe")}</Button>
           </div>
           <EntityFieldsPanel scope="item" recordId={selected.id} />
           <div
             className="pantry-form-grid"
-            aria-label="Filtros das compras do item"
+            role="group"
+            aria-label={t("Filtros das compras do item")}
           >
-            <Field label="De">
+            <Field label={t("De")}>
               <Input
                 type="date"
                 value={params.get("from") ?? ""}
                 onChange={(e) => historyFilter("from", e.target.value)}
               />
             </Field>
-            <Field label="Até">
+            <Field label={t("Até")}>
               <Input
                 type="date"
                 value={params.get("to") ?? ""}
                 onChange={(e) => historyFilter("to", e.target.value)}
               />
             </Field>
-            <Field label="Comprador">
+            <Field label={t("Comprador")}>
               <Select
                 value={params.get("memberId") ?? ""}
                 onChange={(e) => historyFilter("memberId", e.target.value)}
               >
-                <option value="">Todas as pessoas</option>
+                <option value="">{t("Todas as pessoas")}</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -767,12 +749,12 @@ export function PantryInventoryPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Categoria">
+            <Field label={t("Categoria")}>
               <Select
                 value={params.get("categoryId") ?? ""}
                 onChange={(e) => historyFilter("categoryId", e.target.value)}
               >
-                <option value="">Todas as categorias</option>
+                <option value="">{t("Todas as categorias")}</option>
                 {catalog
                   .filter((x) => x.kind === "category")
                   .map((x) => (
@@ -782,12 +764,12 @@ export function PantryInventoryPage() {
                   ))}
               </Select>
             </Field>
-            <Field label="Loja">
+            <Field label={t("Loja")}>
               <Select
                 value={params.get("storeId") ?? ""}
                 onChange={(e) => historyFilter("storeId", e.target.value)}
               >
-                <option value="">Todas as lojas</option>
+                <option value="">{t("Todas as lojas")}</option>
                 {catalog
                   .filter((x) => x.kind === "store")
                   .map((x) => (
@@ -800,31 +782,27 @@ export function PantryInventoryPage() {
           </div>
           <div className="pantry-section-heading">
             <div>
-              <h3>Compras vinculadas</h3>
+              <h3>{t("Compras vinculadas")}</h3>
               <p>
-                Última compra efetiva e comparação de preço na unidade de
-                controle.
-              </p>
+                {t("Última compra efetiva e comparação de preço na unidade de controle.")}</p>
             </div>
           </div>
           {history.isLoading ? (
-            <p>Carregando compras…</p>
+            <p>{t("Carregando compras…")}</p>
           ) : history.isError ? (
             <p role="alert">
-              Não foi possível carregar o histórico do item. Atualize para
-              tentar novamente.
-            </p>
+              {t("Não foi possível carregar o histórico do item. Atualize para tentar novamente.")}</p>
           ) : (
             <>
               {history.data?.lastPurchase && (
                 <p>
-                  Última: {formatDate(history.data.lastPurchase.occurredOn)} ·{" "}
+                  {t("Última:")}{formatDate(history.data.lastPurchase.occurredOn)} ·{" "}
                   {history.data.lastPurchase.lineCents == null
-                    ? "Sem valor informado"
+                    ? t("Sem valor informado")
                     : formatCurrency(history.data.lastPurchase.lineCents / 100)}
                   {history.data.lastPurchase.unitPriceCents == null
                     ? ""
-                    : ` · ${formatCurrency(history.data.lastPurchase.unitPriceCents / 100)} por ${catalog.find((x) => x.id === history.data?.lastPurchase?.baseUnitId)?.name ?? "unidade de controle"}`}
+                    : ` · ${t("inventory.unitPrice", { price: formatCurrency(history.data.lastPurchase.unitPriceCents / 100), unit: catalog.find((x) => x.id === history.data?.lastPurchase?.baseUnitId)?.name ?? t("fallback.unit") })}`}
                 </p>
               )}
               <div className="pantry-history-list">
@@ -838,37 +816,37 @@ export function PantryInventoryPage() {
                         <>
                           <strong>
                             {formatDate(p.occurredOn)}
-                            {p.cancelledAt ? " · Cancelada" : ""}
+                            {p.cancelledAt ? ` · ${t("shopping.purchase.cancelled")}` : ""}
                           </strong>
                           <span>
                             {formatQuantity(p.quantity)}{" "}
                             {catalog.find((x) => x.id === p.unitId)?.name ?? ""}{" "}
                             ·{" "}
                             {p.lineCents == null
-                              ? "Sem valor"
+                              ? t("Sem valor")
                               : formatCurrency(p.lineCents / 100)}
                             {p.unitPriceCents == null
                               ? ""
-                              : ` · ${formatCurrency(p.unitPriceCents / 100)} por ${catalog.find((x) => x.id === p.baseUnitId)?.name ?? "unidade de controle"}`}
+                              : ` · ${t("inventory.unitPrice", { price: formatCurrency(p.unitPriceCents / 100), unit: catalog.find((x) => x.id === p.baseUnitId)?.name ?? t("fallback.unit") })}`}
                           </span>
                           <span>
                             {members.find((m) => m.id === p.buyerMemberId)
-                              ?.name ?? "Comprador não identificado"}{" "}
-                            · efetiva em {formatDate(p.occurredOn)} · Cadastro{" "}
-                            {purchase?.createdAt
-                              ? formatDate(purchase.createdAt.slice(0, 10))
-                              : "não disponível"}{" "}
-                            por{" "}
-                            {members.find((m) => m.id === p.createdByMemberId)
-                              ?.name ?? "Morador não identificado"}{" "}
+                              ?.name ?? t("shopping.purchase.buyerUnknown")}{" "}
+                            {t("inventory.purchase.effectiveDate", { date: formatDate(p.occurredOn) })} ·{" "}
+                            {t("inventory.purchase.createdBy", {
+                              date: purchase?.createdAt
+                                ? formatDate(purchase.createdAt.slice(0, 10))
+                                : t("shopping.purchase.notProvided"),
+                              name: members.find((m) => m.id === p.createdByMemberId)?.name ?? t("fallback.memberUnknown"),
+                            })}{" "}
                             {purchase?.payerMemberId
-                              ? `· Pagador ${members.find((m) => m.id === purchase.payerMemberId)?.name ?? "Não identificado"} · `
+                              ? `· ${t("shopping.purchase.payer", { name: members.find((m) => m.id === purchase.payerMemberId)?.name ?? t("shopping.purchase.payerUnknown") })} · `
                               : ""}
                             ·{" "}
                             {catalog.find((x) => x.id === p.storeId)?.name ??
-                              "Loja não informada"}
+                              t("shopping.purchase.storeUnknown")}
                             {p.cancellationReason
-                              ? ` · ${p.cancellationReason}`
+                              ? ` · ${t("shopping.purchase.cancelReason", { reason: p.cancellationReason })}`
                               : ""}
                           </span>
                         </>
@@ -884,31 +862,29 @@ export function PantryInventoryPage() {
       <section className="pantry-list-section">
         <div className="pantry-section-heading">
           <div>
-            <h2>Itens cadastrados</h2>
+            <h2>{t("Itens cadastrados")}</h2>
             <p>
-              {items.length} {items.length === 1 ? "item" : "itens"} ·
-              essenciais e ocasionais mantêm alertas próprios
-            </p>
+              {t("inventory.itemCount", { count: items.length })} {t("inventory.header.detail")}</p>
           </div>
-          <Field label="Buscar item">
+          <Field label={t("Buscar item")}>
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Nome do item"
+              placeholder={t("Nome do item")}
             />
           </Field>
         </div>
         {query.isLoading ? (
-          <p className="empty-line">Carregando estoque…</p>
+          <p className="empty-line">{t("Carregando estoque…")}</p>
         ) : items.length ? (
           <div className="pantry-items">
             {items.map((item) => {
               const unit =
                 catalog.find((row) => row.id === item.unitId)?.name ??
-                "unidade";
+                t("fallback.unit");
               const category =
                 catalog.find((row) => row.id === item.categoryId)?.name ??
-                "Sem categoria";
+                t("Sem categoria");
               const list =
                 data?.shopping.filter(
                   (row) => row.status === "open" && row.itemId === item.id,
@@ -924,28 +900,28 @@ export function PantryInventoryPage() {
                       {item.tracked && item.alert && (
                         <span className={`pantry-alert ${item.alert}`}>
                           {item.alert === "out"
-                            ? "Sem estoque"
-                            : "Estoque baixo"}
+                            ? t("Sem estoque")
+                            : t("Estoque baixo")}
                         </span>
                       )}
                     </div>
                     <p>
                       {category}
                       {item.locationId
-                        ? ` · ${catalog.find((row) => row.id === item.locationId)?.name ?? "Local arquivado"}`
+                        ? ` · ${catalog.find((row) => row.id === item.locationId)?.name ?? t("fallback.locationArchived")}`
                         : ""}{" "}
                       {item.tracked
-                        ? ` · ${item.essential ? "Essencial" : "Ocasional"}`
+                        ? ` · ${item.essential ? t("Essencial") : t("Ocasional")}`
                         : ""}
-                      {list.length ? ` · ${list.length} na lista` : ""}
+                      {list.length ? ` · ${t("inventory.shoppingCount", { count: list.length })}` : ""}
                     </p>
                   </div>
                   <div className="pantry-balance">
                     <strong>
                       {!item.tracked
-                        ? "Saldo não controlado"
+                        ? t("inventory.balance.untracked")
                         : item.balance == null
-                          ? "Saldo indisponível"
+                          ? t("inventory.balance.unavailable")
                           : formatQuantity(item.balance)}
                     </strong>
                     {item.tracked && item.balance != null && item.unitId && <span>{unit}</span>}
@@ -963,10 +939,9 @@ export function PantryInventoryPage() {
                           { replace: true },
                         );
                       }}
-                      aria-label={`Detalhes de ${item.name}`}
+                      aria-label={t("Details for {{name}}", { name: item.name })}
                     >
-                      Detalhes
-                    </Button>
+                      {t("Detalhes")}</Button>
                     {item.tracked && item.unitId && (
                       <Button
                         variant="secondary"
@@ -974,11 +949,10 @@ export function PantryInventoryPage() {
                           setMovementKind("in");
                           setMovementItem(item);
                         }}
-                        aria-label={`Registrar movimento para ${item.name}`}
+                        aria-label={t("Record a stock movement for {{name}}", { name: item.name })}
                       >
                         <ArrowDownToLine size={14} />
-                        Movimento
-                      </Button>
+                        {t("Movimento")}</Button>
                     )}
                     <Button
                       variant="quiet"
@@ -990,11 +964,10 @@ export function PantryInventoryPage() {
                         setUnitName("");
                         setShowForm(true);
                       }}
-                      aria-label={`Editar ${item.name}`}
+                      aria-label={t("Edit {{name}}", { name: item.name })}
                     >
                       <Pencil size={14} />
-                      Editar
-                    </Button>
+                      {t("Editar")}</Button>
                   </div>
                 </article>
               );
@@ -1002,18 +975,17 @@ export function PantryInventoryPage() {
           </div>
         ) : (
           <EmptyState
-            title="Nenhum item encontrado"
+            title={t("Nenhum item encontrado")}
             body={
               search
-                ? "Tente outro nome ou limpe a busca."
-                : "Cadastre os itens que a casa acompanha para começar a ver saldos e alertas."
+                ? t("inventory.empty.search")
+                : t("inventory.empty.body")
             }
             action={
               !search && (
                 <Button onClick={openNew}>
                   <Plus size={14} />
-                  Cadastrar item
-                </Button>
+                  {t("Cadastrar item")}</Button>
               )
             }
           />
@@ -1023,38 +995,38 @@ export function PantryInventoryPage() {
         <details className="pantry-history">
           <summary>
             <History size={15} />
-            Movimentos recentes ({data.movements.length})
+            {t("inventory.history.movements", { count: data.movements.length })}
           </summary>
           <div className="pantry-history-list">
             {data.movements.slice(0, 30).map((row) => (
               <div key={row.id} id={`movement-${row.id}`}>
                 <strong>
                   {data.items.find((item) => item.id === row.itemId)?.name ??
-                    "Item arquivado"}
+                    t("Item arquivado")}
                 </strong>
                 <span>
-                  {row.kind === "in"
-                    ? "Entrada"
-                    : row.kind === "consume"
-                      ? "Consumo"
-                      : row.kind === "loss"
-                        ? "Perda"
-                        : "Ajuste"}{" "}
-                  de {formatQuantity(row.quantity)}{" "}
-                  {catalog.find((x) => x.id === row.unitId)?.name ?? ""}
+                  {t("inventory.history.quantity", {
+                    kind: row.kind === "in"
+                      ? t("Entrada")
+                      : row.kind === "consume"
+                        ? t("Consumo")
+                        : row.kind === "loss"
+                          ? t("Perda")
+                          : t("Ajuste"),
+                    quantity: formatQuantity(row.quantity),
+                    unit: catalog.find((x) => x.id === row.unitId)?.name ?? t("fallback.unit"),
+                  })}
                 </span>
                 <span>
-                  {formatDate(row.occurredOn)} ·{" "}
-                  {members.find((m) => m.id === row.memberId)?.name ??
-                    "Morador não identificado"}
+                  {t("inventory.history.occurredBy", { date: formatDate(row.occurredOn), member: members.find((m) => m.id === row.memberId)?.name ?? t("fallback.memberUnknown") })}
                   {row.notes ? ` · ${row.notes}` : ""}
-                  {` · Cadastro ${formatDate(row.createdAt.slice(0, 10))} por ${members.find((m) => m.id === row.createdByMemberId)?.name ?? "Morador não identificado"}`}
+                  {` · ${t("inventory.history.createdBy", { date: formatDate(row.createdAt.slice(0, 10)), member: members.find((m) => m.id === row.createdByMemberId)?.name ?? t("fallback.memberUnknown") })}`}
                 </span>
                 <div className="pantry-item-actions">
                   {row.cancelledAt ? (
-                    <span>Cancelado</span>
+                    <span>{t("Cancelado")}</span>
                   ) : row.purchaseId ? (
-                    <span>Compra vinculada</span>
+                    <span>{t("Compra vinculada")}</span>
                   ) : (
                     <>
                       <Button
@@ -1064,14 +1036,11 @@ export function PantryInventoryPage() {
                           setCorrectionReason("");
                         }}
                       >
-                        Corrigir
-                      </Button>
+                        {t("Corrigir")}</Button>
                       <Button
                         variant="quiet"
                         onClick={() => {
-                          const reason = window.prompt(
-                            "Motivo do cancelamento",
-                          );
+                          const reason = window.prompt(t("inventory.history.cancelPrompt"));
                           if (reason?.trim())
                             cancelMovement.mutate({
                               id: row.id,
@@ -1079,8 +1048,7 @@ export function PantryInventoryPage() {
                             });
                         }}
                       >
-                        Cancelar
-                      </Button>
+                        {t("Cancelar")}</Button>
                     </>
                   )}
                 </div>

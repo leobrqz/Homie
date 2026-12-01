@@ -1,9 +1,10 @@
 import { androidUpdater, type AndroidUpdateCheck } from "../../lib/android-updater";
+import { localizedErrorMessage } from "../../i18n/errors";
 
 export type UpdateSnapshot =
   | { state: "idle" }
   | { state: "checking"; result?: AndroidUpdateCheck }
-  | { state: "error"; message: string; checkedAt: number; result?: AndroidUpdateCheck }
+  | { state: "error"; message: string; errorCode?: string; checkedAt: number; result?: AndroidUpdateCheck }
   | { state: "result"; result: AndroidUpdateCheck; checkedAt: number };
 
 const SNAPSHOT_KEY = "ourhome.androidUpdates.snapshot.v1";
@@ -66,7 +67,10 @@ export async function checkAndroidUpdate(force: boolean): Promise<UpdateSnapshot
   }).catch((error: unknown) => {
     const next: UpdateSnapshot = {
       state: "error",
-      message: error instanceof Error && error.message ? error.message : "Não foi possível consultar as atualizações. Confira sua conexão com a internet.",
+      message: localizedErrorMessage(error),
+      ...(typeof (error as { code?: unknown } | null)?.code === "string"
+        ? { errorCode: (error as { code: string }).code }
+        : {}),
       checkedAt: Date.now(),
       ...(previousResult ? { result: previousResult } : {}),
     };

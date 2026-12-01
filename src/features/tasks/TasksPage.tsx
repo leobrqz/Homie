@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { Check, CirclePlus, RotateCcw, X } from "lucide-react";
@@ -16,6 +17,7 @@ import "./tasks.css";
 type Tab = "tarefas" | "rotinas" | "atividades";
 const today = () => new Intl.DateTimeFormat("en-CA").format(new Date());
 export function TasksPage() {
+  const { t } = useTranslation("tasks");
   const query = useTasks(),
     data = query.data;
   const [params, setParams] = useSearchParams();
@@ -35,7 +37,7 @@ export function TasksPage() {
   const [cancellingTask, setCancellingTask] = useState<TaskDto | null>(null);
   const [completionMemberId, setCompletionMemberId] = useState("");
   const [completionDate, setCompletionDate] = useState(today());
-  const [notice, setNotice] = useState("");
+  const [noticeKey, setNoticeKey] = useState("");
   const client = useQueryClient();
   const { data: members = [] } = useMembers();
   const { data: catalog = [] } = useCatalog();
@@ -103,7 +105,7 @@ export function TasksPage() {
         body,
       }),
     onSuccess: async () => {
-      setNotice(editing ? "Tarefa atualizada." : "Tarefa criada.");
+      setNoticeKey(editing ? "notice.taskUpdated" : "notice.taskCreated");
       setForm(false);
       setEditing(null);
       await refresh();
@@ -112,7 +114,7 @@ export function TasksPage() {
   const saveRoutine = useMutation({
     mutationFn: (body: unknown) => api("/api/tasks/routines", { body }),
     onSuccess: async () => {
-      setNotice("Rotina programada.");
+      setNoticeKey("notice.routineCreated");
       setForm(false);
       await refresh();
     },
@@ -129,7 +131,7 @@ export function TasksPage() {
         },
       ),
     onSuccess: async () => {
-      setNotice("Atividade registrada no histórico.");
+      setNoticeKey("notice.activitySaved");
       setForm(false);
       setEditingActivity(null);
       await refresh();
@@ -240,15 +242,15 @@ export function TasksPage() {
   if (query.isLoading)
     return (
       <div className="content-wrap">
-        <p>Carregando tarefas…</p>
+        <p>{t("page.loading")}</p>
       </div>
     );
   if (query.error)
     return (
       <div className="content-wrap">
-        <h1>Tarefas</h1>
+        <h1>{t("page.title")}</h1>
         <p role="alert">
-          Não foi possível carregar as tarefas. Tente atualizar a página.
+          {t("page.loadError")}
         </p>
       </div>
     );
@@ -256,8 +258,8 @@ export function TasksPage() {
     <div className="content-wrap pantry-page">
       <div className="page-heading pantry-heading">
         <div>
-          <h1>Tarefas</h1>
-          <p>Organize pendências, rotinas e o que a casa já realizou.</p>
+          <h1>{t("page.title")}</h1>
+          <p>{t("page.description")}</p>
         </div>
         <Button
           onClick={() =>
@@ -272,18 +274,18 @@ export function TasksPage() {
         >
           <CirclePlus size={16} />{" "}
           {tab === "atividades"
-            ? "Registrar atividade"
+            ? t("action.logActivity")
             : tab === "rotinas"
-              ? "Nova rotina"
-              : "Nova tarefa"}
+              ? t("action.newRoutine")
+              : t("action.newTask")}
         </Button>
       </div>
-      <nav className="pantry-nav" aria-label="Seções de tarefas">
+      <nav className="pantry-nav" aria-label={t("tabs.label")}>
         {(
           [
-            ["tarefas", "Tarefas"],
-            ["rotinas", "Rotinas"],
-            ["atividades", "Atividades"],
+            ["tarefas", "tabs.tasks"],
+            ["rotinas", "tabs.routines"],
+            ["atividades", "tabs.activities"],
           ] as [Tab, string][]
         ).map(([key, label]) => (
           <button
@@ -291,20 +293,20 @@ export function TasksPage() {
             className={tab === key ? "is-current" : ""}
             onClick={() => switchTab(key)}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </nav>
-      {notice && (
+      {noticeKey && (
         <p className="pantry-message" role="status">
-          {notice}
+          {t(noticeKey)}
         </p>
       )}
       {actionError && (
         <p className="pantry-message is-error" role="alert">
           {actionError instanceof Error
             ? actionError.message
-            : "Não foi possível concluir. Tente novamente."}
+            : t("error.actionFailed")}
         </p>
       )}
       {form && (
@@ -312,33 +314,33 @@ export function TasksPage() {
           <h2>
             {tab === "atividades"
               ? editingActivity
-                ? "Editar atividade avulsa"
-                : "Registrar atividade realizada"
+                ? t("form.editStandaloneActivity")
+                : t("form.logCompletedActivity")
               : tab === "rotinas"
-                ? "Programar rotina"
+                ? t("form.scheduleRoutine")
                 : editing
-                  ? "Editar tarefa"
-                  : "Criar tarefa"}
+                  ? t("form.editTask")
+                  : t("form.createTask")}
           </h2>
           <div className="form-grid">
-            <Field label={tab === "atividades" ? "Atividade" : "Título"}>
+            <Field label={tab === "atividades" ? t("field.activity") : t("field.title")}>
               <Input
                 required
                 autoFocus
                 maxLength={180}
                 value={draft.title}
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                placeholder="Ex.: Limpar a geladeira"
+                placeholder={t("placeholder.activity")}
               />
             </Field>
-            <Field label="Categoria">
+            <Field label={t("field.category")}>
               <Select
                 value={draft.categoryId}
                 onChange={(e) =>
                   setDraft({ ...draft, categoryId: e.target.value })
                 }
               >
-                <option value="">Sem categoria</option>
+                <option value="">{t("option.noCategory")}</option>
                 {categories.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}
@@ -347,14 +349,14 @@ export function TasksPage() {
               </Select>
             </Field>
             {tab !== "atividades" && (
-              <Field label="Responsável">
+              <Field label={t("field.assignee")}>
                 <Select
                   value={draft.assignedMemberId}
                   onChange={(e) =>
                     setDraft({ ...draft, assignedMemberId: e.target.value })
                   }
                 >
-                  <option value="">Sem responsável</option>
+                  <option value="">{t("option.noAssignee")}</option>
                   {activeMembers.map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.name}
@@ -365,7 +367,7 @@ export function TasksPage() {
             )}
             {tab === "tarefas" && (
               <>
-                <Field label="Prazo">
+                <Field label={t("field.dueDate")}>
                   <Input
                     type="date"
                     value={draft.dueOn}
@@ -374,46 +376,46 @@ export function TasksPage() {
                     }
                   />
                 </Field>
-                <Field label="Prioridade">
+                <Field label={t("field.priority")}>
                   <Select
                     value={draft.priority}
                     onChange={(e) =>
                       setDraft({ ...draft, priority: e.target.value })
                     }
                   >
-                    <option value="low">Baixa</option>
-                    <option value="normal">Normal</option>
-                    <option value="high">Alta</option>
+                    <option value="low">{t("priority.low")}</option>
+                    <option value="normal">{t("priority.normal")}</option>
+                    <option value="high">{t("priority.high")}</option>
                   </Select>
                 </Field>
-                <Field label="Estado">
+                <Field label={t("field.status")}>
                   <Select
                     value={draft.status}
                     onChange={(e) =>
                       setDraft({ ...draft, status: e.target.value })
                     }
                   >
-                    <option value="todo">A fazer</option>
-                    <option value="doing">Em andamento</option>
+                    <option value="todo">{t("status.todo")}</option>
+                    <option value="doing">{t("status.doing")}</option>
                   </Select>
                 </Field>
               </>
             )}
             {tab === "rotinas" && (
               <>
-                <Field label="Frequência">
+                <Field label={t("field.frequency")}>
                   <Select
                     value={draft.frequency}
                     onChange={(e) =>
                       setDraft({ ...draft, frequency: e.target.value })
                     }
                   >
-                    <option value="daily">Diária</option>
-                    <option value="weekly">Semanal</option>
-                    <option value="monthly">Mensal</option>
+                    <option value="daily">{t("frequency.daily")}</option>
+                    <option value="weekly">{t("frequency.weekly")}</option>
+                    <option value="monthly">{t("frequency.monthly")}</option>
                   </Select>
                 </Field>
-                <Field label="Início">
+                <Field label={t("field.startDate")}>
                   <Input
                     required
                     type="date"
@@ -423,7 +425,7 @@ export function TasksPage() {
                     }
                   />
                 </Field>
-                <Field label="Intervalo">
+              <Field label={t("field.interval")}>
                   <Input
                     type="number"
                     min="1"
@@ -435,7 +437,7 @@ export function TasksPage() {
                   />
                 </Field>
                 {draft.frequency === "weekly" && (
-                  <Field label="Dia da semana">
+                  <Field label={t("field.dayOfWeek")}>
                     <Select
                       value={draft.dayOfWeek}
                       onChange={(e) =>
@@ -443,23 +445,23 @@ export function TasksPage() {
                       }
                     >
                       {[
-                        "Domingo",
-                        "Segunda-feira",
-                        "Terça-feira",
-                        "Quarta-feira",
-                        "Quinta-feira",
-                        "Sexta-feira",
-                        "Sábado",
-                      ].map((n, i) => (
-                        <option key={n} value={i}>
-                          {n}
+                        "weekdays.sunday",
+                        "weekdays.monday",
+                        "weekdays.tuesday",
+                        "weekdays.wednesday",
+                        "weekdays.thursday",
+                        "weekdays.friday",
+                        "weekdays.saturday",
+                      ].map((key, i) => (
+                        <option key={key} value={i}>
+                          {t(key)}
                         </option>
                       ))}
                     </Select>
                   </Field>
                 )}
                 {draft.frequency === "monthly" && (
-                  <Field label="Dia do mês">
+                  <Field label={t("field.dayOfMonth")}>
                     <Input
                       type="number"
                       min="1"
@@ -475,7 +477,7 @@ export function TasksPage() {
             )}
             {tab === "atividades" && (
               <>
-                <Field label="Quem realizou">
+                <Field label={t("field.performedBy")}>
                   <Select
                     required
                     value={draft.performedByMemberId}
@@ -493,7 +495,7 @@ export function TasksPage() {
                     ))}
                   </Select>
                 </Field>
-                <Field label="Data efetiva">
+                <Field label={t("field.actualDate")}>
                   <Input
                     required
                     type="date"
@@ -505,7 +507,7 @@ export function TasksPage() {
                 </Field>
               </>
             )}
-            <Field label="Descrição">
+            <Field label={t("field.description")}>
               <Textarea
                 rows={3}
                 maxLength={4000}
@@ -513,11 +515,11 @@ export function TasksPage() {
                 onChange={(e) =>
                   setDraft({ ...draft, description: e.target.value })
                 }
-                placeholder="Detalhes úteis para quem vai realizar"
+                placeholder={t("placeholder.description")}
               />
             </Field>
             {tab !== "atividades" && (
-              <Field label="Avisar com quantos dias de antecedência">
+              <Field label={t("field.alertDays")}>
                 <Input
                   type="number"
                   min="0"
@@ -530,7 +532,7 @@ export function TasksPage() {
               </Field>
             )}
           </div>
-          {editing ? <EntityFieldsPanel scope="task" recordId={editing.id} /> : <p className="field-hint">Campos adicionais desta tarefa ficam disponíveis depois de salvar.</p>}
+          {editing ? <EntityFieldsPanel scope="task" recordId={editing.id} /> : <p className="field-hint">{t("form.additionalFieldsAfterSave")}</p>}
           <div className="form-actions">
             <Button
               type="submit"
@@ -540,7 +542,7 @@ export function TasksPage() {
                 saveActivity.isPending
               }
             >
-              {editing || editingActivity ? "Salvar alterações" : "Salvar"}
+              {editing || editingActivity ? t("action.saveChanges") : t("action.save")}
             </Button>
             <Button
               variant="secondary"
@@ -558,7 +560,7 @@ export function TasksPage() {
                 );
               }}
             >
-              <X size={15} /> Fechar
+              <X size={15} /> {t("action.close")}
             </Button>
           </div>
         </form>
@@ -575,21 +577,21 @@ export function TasksPage() {
             });
           }}
         >
-          <h2>Registrar conclusão</h2>
+          <h2>{t("form.registerCompletion")}</h2>
           <p className="muted">{completingTask.title}</p>
           <div className="form-grid">
-            <Field label="Quem realizou">
+            <Field label={t("field.performedBy")}>
               <Select required value={completionMemberId} onChange={(event) => setCompletionMemberId(event.target.value)}>
                 {activeMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
               </Select>
             </Field>
-            <Field label="Data efetiva">
+            <Field label={t("field.actualDate")}>
               <Input required type="date" value={completionDate} onChange={(event) => setCompletionDate(event.target.value)} />
             </Field>
           </div>
           <div className="form-actions">
-            <Button type="submit" busy={changeTask.isPending}>Confirmar conclusão</Button>
-            <Button variant="secondary" onClick={() => setCompletingTask(null)}>Voltar</Button>
+            <Button type="submit" busy={changeTask.isPending}>{t("action.confirmCompletion")}</Button>
+            <Button variant="secondary" onClick={() => setCompletingTask(null)}>{t("action.back")}</Button>
           </div>
         </form>
       )}
@@ -644,13 +646,13 @@ export function TasksPage() {
             <p className="pantry-empty">
               <strong>
                 {tasks.length
-                  ? "Nenhuma tarefa corresponde a este filtro"
-                  : "Nenhuma tarefa por aqui"}
+                  ? t("empty.tasksFilteredTitle")
+                  : t("empty.tasksTitle")}
               </strong>
               <span>
                 {tasks.length
-                  ? "Ajuste os filtros da agenda para ver outras tarefas."
-                  : "Crie uma tarefa ou programe uma rotina para começar."}
+                  ? t("empty.tasksFilteredDescription")
+                  : t("empty.tasksDescription")}
               </span>
             </p>
           )}
@@ -664,12 +666,11 @@ export function TasksPage() {
                 <h2>{routine.title}</h2>
                 <p>
                   {routine.frequency === "daily"
-                    ? "A cada dia"
+                    ? t("routine.everyDay")
                     : routine.frequency === "weekly"
-                      ? "A cada semana"
-                      : "A cada mês"}{" "}
-                  · desde {formatDate(routine.startsOn)} ·{" "}
-                  {routine.assignedMemberName ?? "Sem responsável"}
+                    ? t("routine.everyWeek")
+                      : t("routine.everyMonth")} {t("routine.since", { date: formatDate(routine.startsOn) })} ·{" "}
+                  {routine.assignedMemberName ?? t("option.noAssignee")}
                 </p>
               </div>
               <Button
@@ -681,15 +682,15 @@ export function TasksPage() {
                   }).then(refresh)
                 }
               >
-                {routine.archivedAt ? "Reativar" : "Arquivar"}
+                {routine.archivedAt ? t("action.restore") : t("action.archive")}
               </Button>
             </article>
           ))}
           {!data?.routines.length && (
             <p className="pantry-empty">
-              <strong>Sem rotinas programadas</strong>
+              <strong>{t("empty.routinesTitle")}</strong>
               <span>
-                Programe atividades que se repetem e acompanhe cada ocorrência.
+                {t("empty.routinesDescription")}
               </span>
             </p>
           )}
@@ -703,11 +704,11 @@ export function TasksPage() {
                 <div>
                   <h2>{activity.title}</h2>
                   <p>
-                    {formatDate(activity.occurredOn)} · realizada por{" "}
+                    {formatDate(activity.occurredOn)} · {t("activity.performedBy")}{" "}
                     {activity.performedByMemberName}
                     {activity.taskId
-                      ? ` · tarefa: ${activity.taskTitle ?? "concluída"}`
-                      : " · atividade avulsa"}
+                      ? ` · ${t("activity.task")}: ${activity.taskTitle ?? t("status.done")}`
+                      : ` · ${t("activity.standalone")}`}
                   </p>
                   {activity.description && <p>{activity.description}</p>}
                 </div>
@@ -727,17 +728,16 @@ export function TasksPage() {
                       setForm(true);
                     }}
                   >
-                    Editar
+                    {t("action.edit")}
                   </Button>
                 )}
               </article>
             ))
           ) : (
             <p className="pantry-empty">
-              <strong>O histórico começa com a primeira atividade</strong>
+              <strong>{t("empty.activitiesTitle")}</strong>
               <span>
-                Registre uma tarefa concluída ou uma atividade avulsa, inclusive
-                com data retroativa.
+                {t("empty.activitiesDescription")}
               </span>
             </p>
           )}
@@ -759,19 +759,20 @@ function TaskRow({
   onCancel: () => void;
   onEdit: () => void;
 }) {
+  const { t } = useTranslation("tasks");
   return (
     <article className={`task-row ${task.overdue ? "is-overdue" : ""}`}>
       <div className="task-copy">
         <h2>{task.title}</h2>
         <p>
           {task.status === "todo"
-            ? "A fazer"
+            ? t("status.todo")
             : task.status === "doing"
-              ? "Em andamento"
+              ? t("status.doing")
               : task.status === "done"
-                ? `Concluída em ${formatDate(task.completedOn ?? "")}`
-                : "Cancelada"}
-          {task.dueOn ? ` · prazo ${formatDate(task.dueOn)}` : ""}
+                ? t("status.doneOn", { date: formatDate(task.completedOn ?? "") })
+                : t("status.cancelled")}
+          {task.dueOn ? ` · ${t("task.due", { date: formatDate(task.dueOn) })}` : ""}
           {task.assignedMemberName ? ` · ${task.assignedMemberName}` : ""}
           {task.categoryName ? ` · ${task.categoryName}` : ""}
         </p>
@@ -780,19 +781,19 @@ function TaskRow({
       <div className="task-actions">
         {task.status === "done" ? (
           <Button variant="secondary" onClick={onReopen}>
-            <RotateCcw size={15} /> Reabrir
+            <RotateCcw size={15} /> {t("action.reopen")}
           </Button>
         ) : task.status === "cancelled" ? null : (
           <>
             <Button variant="secondary" onClick={onEdit}>
-              Editar
+              {t("action.edit")}
             </Button>
             <Button onClick={onComplete}>
-              <Check size={15} /> Concluir
+              <Check size={15} /> {t("action.complete")}
             </Button>
             <Button
               variant="quiet"
-              aria-label="Cancelar tarefa"
+              aria-label={t("action.cancelTask")}
               onClick={onCancel}
             >
               <X size={15} />

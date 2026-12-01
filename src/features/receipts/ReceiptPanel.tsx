@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Download, Paperclip, Trash2, Upload } from "lucide-react";
 import type { ReceiptDto, ReceiptScope } from "../../../shared/receipts";
 import { api, apiBinary } from "../../lib/api";
+import { localizedErrorMessage } from "../../i18n/errors";
+import { formatReceiptSize } from "./format";
 import "./receipts.css";
 
 type Props = { scope: ReceiptScope; recordId: string };
-const readableSize = (bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 export function ReceiptPanel({ scope, recordId }: Props) {
+  const { t } = useTranslation("receipts");
   const inputId = useId();
   const [rows, setRows] = useState<ReceiptDto[]>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
@@ -27,20 +28,22 @@ export function ReceiptPanel({ scope, recordId }: Props) {
       );
       setError("");
     } catch {
-      setError("Não foi possível carregar os comprovantes. Tente novamente.");
+      setError(t("loadError"));
     } finally {
       setLoading(false);
     }
-  }, [scope, recordId]);
+  }, [recordId, scope, t]);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
   const upload = async (file?: File) => {
     setNotice("");
     setError("");
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) {
-      setError("O arquivo excede o limite de 10 MiB.");
+      setError(t("fileTooLarge"));
       return;
     }
     const body = new FormData();
@@ -51,20 +54,17 @@ export function ReceiptPanel({ scope, recordId }: Props) {
         `/api/receipts/${scope}/${encodeURIComponent(recordId)}`,
         { method: "POST", body },
       );
-      setNotice("Comprovante anexado.");
+      setNotice(t("uploaded"));
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível anexar o comprovante.",
-      );
+      setError(cause instanceof Error ? localizedErrorMessage(cause) : t("uploadError"));
     } finally {
       setBusy(false);
     }
   };
+
   const remove = async (row: ReceiptDto) => {
-    if (!window.confirm(`Retirar “${row.fileName}” deste registro?`)) return;
+    if (!window.confirm(t("removeConfirm", { fileName: row.fileName }))) return;
     setError("");
     setNotice("");
     try {
@@ -72,16 +72,13 @@ export function ReceiptPanel({ scope, recordId }: Props) {
         `/api/receipts/${scope}/${encodeURIComponent(recordId)}/${encodeURIComponent(row.id)}`,
         { method: "DELETE" },
       );
-      setNotice("Comprovante retirado.");
+      setNotice(t("removed"));
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível retirar o comprovante.",
-      );
+      setError(cause instanceof Error ? localizedErrorMessage(cause) : t("removeError"));
     }
   };
+
   const download = async (row: ReceiptDto) => {
     setError("");
     try {
@@ -95,26 +92,23 @@ export function ReceiptPanel({ scope, recordId }: Props) {
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Não foi possível baixar o comprovante.",
-      );
+      setError(cause instanceof Error ? localizedErrorMessage(cause) : t("downloadError"));
     }
   };
+
   return (
     <section className="receipt-panel" aria-labelledby={`${inputId}-heading`}>
       <div className="receipt-panel__heading">
         <div>
-          <h3 id={`${inputId}-heading`}>Comprovantes</h3>
-          <p>PDF ou imagem · até 10 MiB por arquivo</p>
+          <h3 id={`${inputId}-heading`}>{t("title")}</h3>
+          <p>{t("fileGuidance")}</p>
         </div>
         <label
           className={`receipt-panel__choose${busy ? " is-disabled" : ""}`}
           htmlFor={inputId}
         >
           <Upload size={16} aria-hidden="true" />
-          {busy ? "Enviando…" : "Anexar arquivo"}
+          {busy ? t("uploading") : t("attachFile")}
         </label>
         <input
           id={inputId}
@@ -128,22 +122,18 @@ export function ReceiptPanel({ scope, recordId }: Props) {
         />
       </div>
       <div className="receipt-panel__status" aria-live="polite">
-        {error && (
-          <p className="receipt-panel__error" role="alert">
-            {error}
-          </p>
-        )}
-        {notice && <p className="receipt-panel__notice">{notice}</p>}
+        {error && <p className="receipt-panel__error" role="alert">{error}</p>}
+        {notice && <p className="receipt-panel__notice" role="status">{notice}</p>}
       </div>
       {loading ? (
-        <p className="receipt-panel__muted">Carregando comprovantes…</p>
+        <p className="receipt-panel__muted" role="status">{t("loading")}</p>
       ) : rows.length === 0 ? (
         <p className="receipt-panel__empty">
           <Paperclip size={17} aria-hidden="true" />
-          Nenhum comprovante anexado.
+          {t("empty")}
         </p>
       ) : (
-        <ul className="receipt-panel__list">
+        <ul className="receipt-panel__list" aria-label={t("listLabel")}>
           {rows.map((row) => (
             <li key={row.id}>
               <div className="receipt-panel__file">
@@ -151,8 +141,10 @@ export function ReceiptPanel({ scope, recordId }: Props) {
                 <div>
                   <span>{row.fileName}</span>
                   <small>
-                    {readableSize(row.sizeBytes)} ·{" "}
-                    {row.mimeType.split("/")[1]?.toUpperCase()}
+                    {t("fileMetadata", {
+                      size: formatReceiptSize(row.sizeBytes),
+                      type: row.mimeType.split("/")[1]?.toUpperCase(),
+                    })}
                   </small>
                 </div>
               </div>
@@ -160,18 +152,18 @@ export function ReceiptPanel({ scope, recordId }: Props) {
                 <button
                   type="button"
                   onClick={() => void download(row)}
-                  aria-label={`Baixar ${row.fileName}`}
+                  aria-label={t("downloadNamed", { fileName: row.fileName })}
                 >
                   <Download size={16} aria-hidden="true" />
-                  <span>Baixar</span>
+                  <span>{t("download")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void remove(row)}
-                  aria-label={`Retirar ${row.fileName}`}
+                  aria-label={t("removeNamed", { fileName: row.fileName })}
                 >
                   <Trash2 size={16} aria-hidden="true" />
-                  <span>Retirar</span>
+                  <span>{t("remove")}</span>
                 </button>
               </div>
             </li>

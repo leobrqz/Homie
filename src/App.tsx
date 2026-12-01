@@ -1,4 +1,5 @@
-﻿import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { tr } from "./i18n";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, Route, Routes, useLocation } from "react-router";
 import { createPortal } from "react-dom";
 import {
@@ -27,6 +28,9 @@ import { MobileConnectionGate } from "./features/mobile/MobileConnectionGate";
 import { AndroidUpdateMonitor } from "./features/updates/AndroidUpdateMonitor";
 import { Button } from "./components/ui/Button";
 import { Brand, LocalSetup } from "./features/local-context/LocalSetup";
+import { useTranslation } from "react-i18next";
+import { getAppLanguage, getAppLocale } from "./i18n";
+import { LanguageSwitcher } from "./components/LanguageSwitcher";
 
 const SettingsPage = lazy(() =>
   import("./features/settings/SettingsPage").then(({ SettingsPage }) => ({
@@ -72,11 +76,33 @@ const ReportsPage = lazy(() =>
 );
 
 function App() {
+  const { t, i18n } = useTranslation();
+  const location = useLocation();
+  const pageKey = ({
+    "/": "navigation.overview",
+    "/estoque": "navigation.inventory",
+    "/faltas": "navigation.shortages",
+    "/compras": "navigation.shopping",
+    "/tarefas": "navigation.tasks",
+    "/contas": "navigation.bills",
+    "/agenda": "navigation.agenda",
+    "/historico": "navigation.history",
+    "/relatorios": "navigation.reports",
+    "/configuracoes": "navigation.settings",
+  } as Record<string, string>)[location.pathname];
+  useEffect(() => {
+    document.documentElement.lang = getAppLanguage();
+    document.title = pageKey ? t("page.title", { page: t(pageKey) }) : "OurHome";
+  }, [i18n.language, pageKey, t]);
   const application = <ConnectedApp />;
-  return isNativeApp() ? <><AndroidUpdateMonitor /><MobileConnectionGate>{application}</MobileConnectionGate></> : application;
+  return <>
+    <LanguageSwitcher />
+    {isNativeApp() ? <><AndroidUpdateMonitor /><MobileConnectionGate>{application}</MobileConnectionGate></> : application}
+  </>;
 }
 
 function ConnectedApp() {
+  const { t } = useTranslation();
   const { data, isLoading, error } = useLocalContext();
   const [actorReady, setActorReady] = useState(false);
 
@@ -95,7 +121,7 @@ function ConnectedApp() {
         <span className="brand-mark">
           <House size={18} />
         </span>
-        <span>OurHome</span>
+        <span>{tr("common.ourhome", "common")}</span>
       </div>
     );
 
@@ -104,11 +130,11 @@ function ConnectedApp() {
       <main className="setup-shell">
         <div className="setup-card">
           <Brand />
-          <h1>Não foi possível abrir a casa</h1>
+          <h1>{t("error.openHouse")}</h1>
           <p className="muted">
-            Confira se o aplicativo local está acessível e tente novamente.
+            {t("error.localAppUnavailable")}
           </p>
-          <Button onClick={() => location.reload()}>Tentar novamente</Button>
+          <Button onClick={() => location.reload()}>{t("action.retry")}</Button>
         </div>
       </main>
     );
@@ -119,7 +145,7 @@ function ConnectedApp() {
         <span className="brand-mark">
           <House size={18} />
         </span>
-        <span>OurHome</span>
+        <span>{tr("common.ourhome.402233", "common")}</span>
       </div>
     );
 
@@ -130,7 +156,7 @@ function ConnectedApp() {
           <span className="brand-mark">
             <House size={18} />
           </span>
-          <span>Carregando página…</span>
+        <span>{t("loadingPage")}</span>
         </div>
       }
     >
@@ -162,6 +188,7 @@ export function LocalAppLayout({
 }: {
   context: HouseholdContext;
 }) {
+  const { t } = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [compactMemberOpen, setCompactMemberOpen] = useState(false);
@@ -222,7 +249,7 @@ export function LocalAppLayout({
     .slice(0, 2)
     .map((part) => part[0])
     .join("")
-    .toLocaleUpperCase("pt-BR") || "?";
+    .toLocaleUpperCase(getAppLocale()) || "?";
   const compactDesktop = sidebarCollapsed && !isMobile;
 
   const showMemberTooltip = (element: HTMLButtonElement) => {
@@ -300,7 +327,7 @@ export function LocalAppLayout({
           <Brand />
           {!isMobile && <button
             className="icon-button desktop-sidebar-toggle"
-            aria-label={sidebarCollapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+            aria-label={sidebarCollapsed ? t("action.expandSidebar") : t("action.collapseSidebar")}
             aria-expanded={!sidebarCollapsed}
             aria-controls="primary-navigation"
             onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
@@ -309,7 +336,7 @@ export function LocalAppLayout({
           </button>}
           <button
             className="icon-button mobile-close"
-            aria-label="Fechar menu"
+            aria-label={t("action.closeMenu")}
             onClick={() => setMobileOpen(false)}
           >
             <X size={18} />
@@ -318,7 +345,7 @@ export function LocalAppLayout({
         <div
           className="house-switch"
           role="group"
-          aria-label={`Casa: ${context.householdName}`}
+          aria-label={t("house.named", { name: context.householdName })}
           title={compactDesktop ? context.householdName : undefined}
         >
           <span className="house-avatar">
@@ -330,7 +357,7 @@ export function LocalAppLayout({
         <nav
           id="primary-navigation"
           className="nav-list"
-          aria-label="Navegação principal"
+          aria-label={t("navigation.label")}
         >
           <NavLink
             linkRef={firstNavRef}
@@ -340,7 +367,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<Home size={17} />}
           >
-            Visão geral
+            {t("navigation.overview")}
           </NavLink>
           <NavLink
             to="/estoque"
@@ -348,7 +375,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<Package size={17} />}
           >
-            Estoque
+            {t("navigation.inventory")}
           </NavLink>
           <NavLink
             to="/faltas"
@@ -356,7 +383,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<CircleAlert size={17} />}
           >
-            Faltas
+            {t("navigation.shortages")}
           </NavLink>
           <NavLink
             to="/compras"
@@ -364,7 +391,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<ShoppingBasket size={17} />}
           >
-            Compras
+            {t("navigation.shopping")}
           </NavLink>
           <NavLink
             to="/tarefas"
@@ -372,7 +399,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<ClipboardList size={17} />}
           >
-            Tarefas
+            {t("navigation.tasks")}
           </NavLink>
           <NavLink
             to="/contas"
@@ -380,7 +407,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<Wallet size={17} />}
           >
-            Contas
+            {t("navigation.bills")}
           </NavLink>
           <NavLink
             to="/agenda"
@@ -388,7 +415,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<CalendarDays size={17} />}
           >
-            Agenda e avisos
+            {t("navigation.agenda")}
           </NavLink>
           <NavLink
             to="/historico"
@@ -396,7 +423,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<History size={17} />}
           >
-            Histórico
+            {t("navigation.history")}
           </NavLink>
           <NavLink
             to="/relatorios"
@@ -404,7 +431,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<ChartNoAxesCombined size={17} />}
           >
-            Relatórios
+            {t("navigation.reports")}
           </NavLink>
           <NavLink
             to="/configuracoes"
@@ -413,7 +440,7 @@ export function LocalAppLayout({
             onClick={() => setMobileOpen(false)}
             icon={<Settings2 size={17} />}
           >
-            Configurações
+            {t("navigation.settings")}
           </NavLink>
         </nav>
         <div className="sidebar-bottom">
@@ -422,7 +449,7 @@ export function LocalAppLayout({
               ref={compactMemberTriggerRef}
               type="button"
               className="compact-member-trigger"
-              aria-label={`Morador responsável: ${activeName}`}
+              aria-label={t("member.namedResponsible", { name: activeName })}
               aria-haspopup="dialog"
               aria-expanded={compactMemberOpen}
               aria-controls="compact-member-picker"
@@ -444,16 +471,16 @@ export function LocalAppLayout({
                 hideMemberTooltipIfInactive();
               }}
             >
-              <span className="avatar">{activeName.slice(0, 1).toLocaleUpperCase("pt-BR")}</span>
+              <span className="avatar">{activeName.slice(0, 1).toLocaleUpperCase(getAppLocale())}</span>
             </button>
           </div> : <div className="profile-line">
             <span className="avatar">
-              {activeName.slice(0, 1).toLocaleUpperCase("pt-BR")}
+              {activeName.slice(0, 1).toLocaleUpperCase(getAppLocale())}
             </span>
             <label className="profile-member-picker">
-              <span className="sr-only">Morador responsável pelas próximas ações</span>
+              <span className="sr-only">{t("member.nextActions")}</span>
               <select
-                aria-label="Morador responsável pelas próximas ações"
+                aria-label={t("member.nextActions")}
                 value={
                   members.some((member) => member.id === activeMemberId)
                     ? activeMemberId
@@ -479,14 +506,14 @@ export function LocalAppLayout({
           id="compact-member-picker"
           className="compact-member-popover"
           role="dialog"
-          aria-label="Morador responsável"
+          aria-label={t("member.responsible")}
           style={{ top: compactMemberPosition.top, left: compactMemberPosition.left }}
         >
-          <label htmlFor="compact-member-select">Morador responsável</label>
+          <label htmlFor="compact-member-select">{t("member.responsible")}</label>
           <select
             ref={compactMemberSelectRef}
             id="compact-member-select"
-            aria-label="Morador responsável pelas próximas ações"
+            aria-label={t("member.nextActions")}
             value={
               members.some((member) => member.id === activeMemberId)
                 ? activeMemberId
@@ -511,7 +538,7 @@ export function LocalAppLayout({
           aria-hidden="true"
           style={{ top: memberTooltipPosition.top, left: memberTooltipPosition.left }}
         >
-          Morador responsável: {activeName}
+          {t("member.namedResponsible", { name: activeName })}
         </span>,
         document.body,
       )}
@@ -519,7 +546,7 @@ export function LocalAppLayout({
         <button
           className="scrim"
           onClick={() => setMobileOpen(false)}
-          aria-label="Fechar menu"
+          aria-label={t("action.closeMenu")}
         />
       )}
       <div className="main-column">
@@ -527,7 +554,7 @@ export function LocalAppLayout({
           <button
             ref={menuTriggerRef}
             className="icon-button"
-            aria-label="Abrir menu"
+            aria-label={t("action.openMenu")}
             aria-expanded={mobileOpen}
             aria-controls="primary-navigation"
             onClick={() => setMobileOpen(true)}
@@ -622,14 +649,15 @@ function NavLink({
 }
 
 function NotFound() {
+  const { t } = useTranslation();
   return (
     <div className="content-wrap">
       <div className="page-heading">
-        <h1>Página não encontrada</h1>
-        <p>O endereço pode não estar disponível.</p>
+        <h1>{t("page.notFound")}</h1>
+        <p>{t("page.notFoundDescription")}</p>
       </div>
       <Link to="/" className="text-link">
-        Voltar à visão geral <ArrowRight size={15} />
+        {t("page.backOverview")} <ArrowRight size={15} />
       </Link>
     </div>
   );

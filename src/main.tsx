@@ -5,6 +5,11 @@ import { BrowserRouter } from 'react-router';
 import App from './App';
 import './styles.css';
 import '@fontsource-variable/inter';
+import './i18n';
+import { getAppLanguage } from './i18n';
+
+document.documentElement.lang = getAppLanguage();
+document.title = 'OurHome';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 20_000, refetchOnWindowFocus: false } } });
 ReactDOM.createRoot(document.getElementById('root')!).render(

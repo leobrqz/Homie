@@ -1,1 +1,1 @@
-﻿export { HistoryPage, ReportsPage, InsightsFilters } from "./InsightsPages";
+export { HistoryPage, ReportsPage, InsightsFilters } from "./InsightsPages";
