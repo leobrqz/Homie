@@ -462,29 +462,6 @@ function Assert-OurHomeWindowsPortableZip {
     }
 }
 
-function Assert-OurHomeHistoricalWindowsZip {
-    param([Parameter(Mandatory = $true)][string]$ZipPath)
-
-    if ((Split-Path -Leaf $ZipPath) -cne 'OurHome-Windows-x64.zip') {
-        throw 'Historical Windows portable ZIP has an unexpected asset name.'
-    }
-    Add-Type -AssemblyName System.IO.Compression
-    $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
-    try {
-        $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-        if ($names.Count -eq 0) { throw 'Historical Windows portable ZIP is empty.' }
-        $badNames = @($names | Where-Object {
-            $_.StartsWith('/') -or $_ -match '^[A-Za-z]:' -or
-            @($_.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count -gt 0
-        })
-        if ($badNames.Count -gt 0) { throw 'Historical Windows portable ZIP contains an unsafe entry path.' }
-        if (@($names | Sort-Object -Unique).Count -ne $names.Count) {
-            throw 'Historical Windows portable ZIP contains duplicate entry paths.'
-        }
-    }
-    finally { $archive.Dispose() }
-}
-
 function Assert-OurHomeVelopackPackageAndFeed {
     param([Parameter(Mandatory = $true)]$Context)
 
@@ -536,13 +513,6 @@ function Assert-OurHomeVelopackAssets {
     param([Parameter(Mandatory = $true)]$Context)
 
     Assert-OurHomeWindowsPortableZip -ZipPath $Context.WindowsZipPath
-    Assert-OurHomeVelopackPackageAndFeed -Context $Context
-}
-
-function Assert-OurHomeHistoricalVelopackAssets {
-    param([Parameter(Mandatory = $true)]$Context)
-
-    Assert-OurHomeHistoricalWindowsZip -ZipPath $Context.WindowsZipPath
     Assert-OurHomeVelopackPackageAndFeed -Context $Context
 }
 

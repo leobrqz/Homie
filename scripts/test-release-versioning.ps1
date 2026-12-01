@@ -38,10 +38,14 @@ Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'worktree|git\s+|npm\s+ci|As
 Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Test-Path.*node_modules')) $true 'Release build requires existing project dependencies'
 Assert-Equal ([regex]::IsMatch($releaseBuildScript, "npm'.*@\('run', 'lint'\)") -and [regex]::IsMatch($releaseBuildScript, "npm'.*@\('test'\)")) $true 'Release build runs lint and tests in the current checkout'
 Assert-Equal ([regex]::IsMatch($publishReleaseScript, 'Assert-OurHomeReleaseSourceState')) $true 'Publisher retains clean main and origin sync validation'
-Assert-Equal ([regex]::IsMatch($publishReleaseScript, 'Assert-OurHomeHistoricalVelopackAssets\s+-Context\s+\$previousContext') -and ([regex]::Matches($publishReleaseScript, 'Assert-OurHomeVelopackAssets\s+-Context')).Count -eq 2) $true 'Only published Windows baselines use legacy validation; candidate and downloaded draft retain strict current validation'
-$historicalWindowsPosition = $publishReleaseScript.IndexOf('Assert-OurHomeHistoricalVelopackAssets -Context $previousContext')
-$historicalChecksumsPosition = $publishReleaseScript.IndexOf('Assert-OurHomeSha256File -ChecksumPath $previousContext.ChecksumPath')
-Assert-Equal ($historicalWindowsPosition -ge 0 -and $historicalChecksumsPosition -gt $historicalWindowsPosition -and [regex]::IsMatch($publishReleaseScript, '\$expectedPreviousAssetNames\s*=\s*@\(')) $true 'Historical Windows assets retain exact-name and downloaded SHA-256 verification after legacy-compatible metadata checks'
+$previousBlockStart = $publishReleaseScript.IndexOf('$previousTag = [string]$priorReleases[0].tagName')
+$previousBlockEnd = $publishReleaseScript.IndexOf('$remoteTagOutput = & git', $previousBlockStart)
+if ($previousBlockStart -lt 0 -or $previousBlockEnd -le $previousBlockStart) { throw 'Previous-release Android baseline block was not found.' }
+$previousReleaseBlock = $publishReleaseScript.Substring($previousBlockStart, $previousBlockEnd - $previousBlockStart)
+$previousApkDownloadCount = [regex]::Matches($previousReleaseBlock, "'release', 'download'").Count
+$downloadsOnlyPreviousApk = $previousReleaseBlock.Contains('$previousTag, ''--pattern'', ''ourhome-universal.apk''')
+$previousWindowsAccess = [regex]::IsMatch($previousReleaseBlock, 'Windows|release view|--json assets|android-update\.json|SHA256SUMS|Assert-OurHomeVelopackAssets|Assert-OurHomeHistoricalVelopackAssets')
+Assert-Equal ($previousApkDownloadCount -eq 1 -and $downloadsOnlyPreviousApk -and -not $previousWindowsAccess -and ([regex]::Matches($publishReleaseScript, 'Assert-OurHomeVelopackAssets\s+-Context')).Count -eq 2) $true 'Publisher checks only the previous APK baseline; local candidate and downloaded draft retain strict Windows validation'
 $releaseCommonText = $releaseCommonScript
 Assert-Equal ([regex]::IsMatch($releaseCommonText, "WindowsPackageId = 'ourhome'")) $true 'Windows package identity is fixed'
 Assert-Equal ([regex]::IsMatch($releaseCommonText, "WindowsChannel = 'win-x64'")) $true 'Windows Velopack channel is fixed'

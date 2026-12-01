@@ -86,51 +86,6 @@ if ($priorReleases.Count -gt 0) {
         if (($previousMetadata.SignerSha256Digests -join ',') -cne ($metadata.SignerSha256Digests -join ',')) {
             throw 'Android release signer differs from the latest published APK. Do not rotate the key or publish this artifact.'
         }
-
-        $previousReleaseOutput = & gh release view $previousTag --json assets 2>&1
-        if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect assets on the latest published release.' }
-        $previousRelease = (($previousReleaseOutput | Out-String) | ConvertFrom-Json)
-        $previousWindowsPackage = "ourhome-$($previousVersion.Version)-win-x64-full.nupkg"
-        $windowsAssetNames = @('OurHome-Windows-x64.zip', $previousWindowsPackage, 'releases.win-x64.json')
-        $presentWindowsAssets = @($previousRelease.assets | Where-Object { $_.name -in $windowsAssetNames } | ForEach-Object { $_.name })
-        if ($presentWindowsAssets.Count -gt 0 -and $presentWindowsAssets.Count -ne $windowsAssetNames.Count) {
-            throw 'Latest published release has only part of its Windows assets; inspect it before releasing another version.'
-        }
-        if ($presentWindowsAssets.Count -eq $windowsAssetNames.Count) {
-            $expectedPreviousAssetNames = @(
-                'ourhome-universal.apk', 'android-update.json', 'SHA256SUMS.txt',
-                'OurHome-Windows-x64.zip', $previousWindowsPackage, 'releases.win-x64.json'
-            )
-            $previousNames = @($previousRelease.assets | ForEach-Object { $_.name })
-            if ($previousNames.Count -ne $expectedPreviousAssetNames.Count -or
-                @($previousNames | Where-Object { $_ -notin $expectedPreviousAssetNames }).Count -gt 0 -or
-                @($expectedPreviousAssetNames | Where-Object { $_ -notin $previousNames }).Count -gt 0) {
-                throw 'Latest published cross-platform release does not have the exact expected Android and Windows asset set.'
-            }
-            Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @(
-                'release', 'download', $previousTag,
-                '--pattern', 'android-update.json', '--pattern', 'SHA256SUMS.txt',
-                '--pattern', 'OurHome-Windows-x64.zip', '--pattern', $previousWindowsPackage, '--pattern', 'releases.win-x64.json',
-                '--dir', $verificationRoot
-            ) -FailureMessage 'Unable to download previous cross-platform release assets'
-            $previousContext = [pscustomobject]@{
-                Root = $context.Root
-                Version = $previousVersion.Version
-                VersionCode = $previousMetadata.VersionCode
-                WindowsPackageId = $context.WindowsPackageId
-                WindowsChannel = $context.WindowsChannel
-                ApkPath = Join-Path $verificationRoot 'ourhome-universal.apk'
-                ManifestPath = Join-Path $verificationRoot 'android-update.json'
-                WindowsZipPath = Join-Path $verificationRoot 'OurHome-Windows-x64.zip'
-                WindowsPackagePath = Join-Path $verificationRoot $previousWindowsPackage
-                WindowsFeedPath = Join-Path $verificationRoot 'releases.win-x64.json'
-                ChecksumPath = Join-Path $verificationRoot 'SHA256SUMS.txt'
-            }
-            Assert-OurHomeUpdateManifest -ManifestPath $previousContext.ManifestPath -ApkPath $previousContext.ApkPath -Context $previousContext -AndroidTools $tools | Out-Null
-            Assert-OurHomeHistoricalVelopackAssets -Context $previousContext
-            $previousChecksums = Assert-OurHomeSha256File -ChecksumPath $previousContext.ChecksumPath -Context $previousContext
-            if ($previousChecksums.Hashes.Count -ne 5) { throw 'Latest published release checksum inventory is incomplete.' }
-        }
     }
     finally {
         $resolvedTemp = [IO.Path]::GetFullPath($verificationRoot)

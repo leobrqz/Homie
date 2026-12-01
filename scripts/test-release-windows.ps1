@@ -190,37 +190,34 @@ try {
     $feed.Assets = @($feed.Assets[0])
     $feed | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $feedPath -Encoding utf8
 
-    $legacyDirectory = Join-Path $resolvedTestRoot 'legacy'
-    New-Item -ItemType Directory -Path $legacyDirectory | Out-Null
-    $legacyZipPath = Join-Path $legacyDirectory 'OurHome-Windows-x64.zip'
-    $legacyArchive = [IO.Compression.ZipFile]::Open($legacyZipPath, [IO.Compression.ZipArchiveMode]::Create)
+    $oversizedCandidateZip = Join-Path $resolvedTestRoot 'oversized-candidate.zip'
+    Copy-Item -LiteralPath $zipPath -Destination $oversizedCandidateZip
+    $oversizedArchive = [IO.Compression.ZipFile]::Open($oversizedCandidateZip, [IO.Compression.ZipArchiveMode]::Update)
     try {
-        $legacyEntry = $legacyArchive.CreateEntry('legacy-host/payload.bin', [IO.Compression.CompressionLevel]::NoCompression)
-        $legacyStream = $legacyEntry.Open()
+        $oversizedEntry = $oversizedArchive.CreateEntry('current/oversized-test-payload.bin', [IO.Compression.CompressionLevel]::NoCompression)
+        $oversizedStream = $oversizedEntry.Open()
         try {
             $padding = New-Object byte[] 65536
             $remaining = [int64](60MB + 1024)
             while ($remaining -gt 0) {
                 $writeLength = [int][Math]::Min($padding.Length, $remaining)
-                $legacyStream.Write($padding, 0, $writeLength)
+                $oversizedStream.Write($padding, 0, $writeLength)
                 $remaining -= $writeLength
             }
         }
-        finally { $legacyStream.Dispose() }
+        finally { $oversizedStream.Dispose() }
     }
-    finally { $legacyArchive.Dispose() }
-    $legacyContext = [pscustomobject]@{
+    finally { $oversizedArchive.Dispose() }
+    $oversizedContext = [pscustomobject]@{
         Version = $version
         WindowsPackageId = $packageId
         WindowsChannel = $channel
-        WindowsZipPath = $legacyZipPath
+        WindowsZipPath = $oversizedCandidateZip
         WindowsPackagePath = $packagePath
         WindowsFeedPath = $feedPath
     }
-    Assert-Equal ((Get-Item -LiteralPath $legacyZipPath).Length -gt 60MB) $true 'Historical ZIP fixture exceeds the current portable size limit'
-    Assert-OurHomeHistoricalVelopackAssets -Context $legacyContext
-    $checks++
-    Assert-Throws { Assert-OurHomeVelopackAssets -Context $legacyContext } 'Candidate ZIP over 60 MiB remains rejected'
+    Assert-Equal ((Get-Item -LiteralPath $oversizedCandidateZip).Length -gt 60MB) $true 'Oversized candidate ZIP fixture exceeds the current portable size limit'
+    Assert-Throws { Assert-OurHomeVelopackAssets -Context $oversizedContext } 'Candidate ZIP over 60 MiB remains rejected'
 
     $context = [pscustomobject]@{
         Version = $version
