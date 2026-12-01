@@ -462,10 +462,37 @@ function Assert-OurHomeWindowsPortableZip {
     }
 }
 
-function Assert-OurHomeVelopackAssets {
+function Assert-OurHomeHistoricalWindowsZip {
+    param([Parameter(Mandatory = $true)][string]$ZipPath)
+
+    if ((Split-Path -Leaf $ZipPath) -cne 'OurHome-Windows-x64.zip') {
+        throw 'Historical Windows portable ZIP has an unexpected asset name.'
+    }
+    Add-Type -AssemblyName System.IO.Compression
+    $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+        if ($names.Count -eq 0) { throw 'Historical Windows portable ZIP is empty.' }
+        $badNames = @($names | Where-Object {
+            $_.StartsWith('/') -or $_ -match '^[A-Za-z]:' -or
+            @($_.Split('/') | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count -gt 0
+        })
+        if ($badNames.Count -gt 0) { throw 'Historical Windows portable ZIP contains an unsafe entry path.' }
+        if (@($names | Sort-Object -Unique).Count -ne $names.Count) {
+            throw 'Historical Windows portable ZIP contains duplicate entry paths.'
+        }
+    }
+    finally { $archive.Dispose() }
+}
+
+function Assert-OurHomeVelopackPackageAndFeed {
     param([Parameter(Mandatory = $true)]$Context)
 
-    Assert-OurHomeWindowsPortableZip -ZipPath $Context.WindowsZipPath
+    $expectedPackageName = "$($Context.WindowsPackageId)-$($Context.Version)-$($Context.WindowsChannel)-full.nupkg"
+    if ((Split-Path -Leaf $Context.WindowsPackagePath) -cne $expectedPackageName -or
+        (Split-Path -Leaf $Context.WindowsFeedPath) -cne 'releases.win-x64.json') {
+        throw 'Velopack package or feed asset name does not match the release version and channel.'
+    }
     if (-not (Test-Path -LiteralPath $Context.WindowsPackagePath -PathType Leaf)) { throw 'Velopack full update package is missing.' }
     if (-not (Test-Path -LiteralPath $Context.WindowsFeedPath -PathType Leaf)) { throw 'Velopack update feed is missing.' }
 
@@ -503,6 +530,20 @@ function Assert-OurHomeVelopackAssets {
         ([string]$asset.SHA1).ToLowerInvariant() -cne $packageHash) {
         throw 'Velopack feed entry does not match the full package bytes, package ID, channel, and version.'
     }
+}
+
+function Assert-OurHomeVelopackAssets {
+    param([Parameter(Mandatory = $true)]$Context)
+
+    Assert-OurHomeWindowsPortableZip -ZipPath $Context.WindowsZipPath
+    Assert-OurHomeVelopackPackageAndFeed -Context $Context
+}
+
+function Assert-OurHomeHistoricalVelopackAssets {
+    param([Parameter(Mandatory = $true)]$Context)
+
+    Assert-OurHomeHistoricalWindowsZip -ZipPath $Context.WindowsZipPath
+    Assert-OurHomeVelopackPackageAndFeed -Context $Context
 }
 
 function Assert-OurHomeSha256File {

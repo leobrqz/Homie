@@ -187,6 +187,40 @@ try {
     $feed.Assets += $feed.Assets[0]
     $feed | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $feedPath -Encoding utf8
     Assert-Throws { Assert-OurHomeVelopackAssets -Context $zipContext } 'Multiple Velopack package entries rejected'
+    $feed.Assets = @($feed.Assets[0])
+    $feed | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $feedPath -Encoding utf8
+
+    $legacyDirectory = Join-Path $resolvedTestRoot 'legacy'
+    New-Item -ItemType Directory -Path $legacyDirectory | Out-Null
+    $legacyZipPath = Join-Path $legacyDirectory 'OurHome-Windows-x64.zip'
+    $legacyArchive = [IO.Compression.ZipFile]::Open($legacyZipPath, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $legacyEntry = $legacyArchive.CreateEntry('legacy-host/payload.bin', [IO.Compression.CompressionLevel]::NoCompression)
+        $legacyStream = $legacyEntry.Open()
+        try {
+            $padding = New-Object byte[] 65536
+            $remaining = [int64](60MB + 1024)
+            while ($remaining -gt 0) {
+                $writeLength = [int][Math]::Min($padding.Length, $remaining)
+                $legacyStream.Write($padding, 0, $writeLength)
+                $remaining -= $writeLength
+            }
+        }
+        finally { $legacyStream.Dispose() }
+    }
+    finally { $legacyArchive.Dispose() }
+    $legacyContext = [pscustomobject]@{
+        Version = $version
+        WindowsPackageId = $packageId
+        WindowsChannel = $channel
+        WindowsZipPath = $legacyZipPath
+        WindowsPackagePath = $packagePath
+        WindowsFeedPath = $feedPath
+    }
+    Assert-Equal ((Get-Item -LiteralPath $legacyZipPath).Length -gt 60MB) $true 'Historical ZIP fixture exceeds the current portable size limit'
+    Assert-OurHomeHistoricalVelopackAssets -Context $legacyContext
+    $checks++
+    Assert-Throws { Assert-OurHomeVelopackAssets -Context $legacyContext } 'Candidate ZIP over 60 MiB remains rejected'
 
     $context = [pscustomobject]@{
         Version = $version

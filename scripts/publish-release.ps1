@@ -127,7 +127,7 @@ if ($priorReleases.Count -gt 0) {
                 ChecksumPath = Join-Path $verificationRoot 'SHA256SUMS.txt'
             }
             Assert-OurHomeUpdateManifest -ManifestPath $previousContext.ManifestPath -ApkPath $previousContext.ApkPath -Context $previousContext -AndroidTools $tools | Out-Null
-            Assert-OurHomeVelopackAssets -Context $previousContext
+            Assert-OurHomeHistoricalVelopackAssets -Context $previousContext
             $previousChecksums = Assert-OurHomeSha256File -ChecksumPath $previousContext.ChecksumPath -Context $previousContext
             if ($previousChecksums.Hashes.Count -ne 5) { throw 'Latest published release checksum inventory is incomplete.' }
         }

@@ -38,6 +38,10 @@ Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'worktree|git\s+|npm\s+ci|As
 Assert-Equal ([regex]::IsMatch($releaseBuildScript, 'Test-Path.*node_modules')) $true 'Release build requires existing project dependencies'
 Assert-Equal ([regex]::IsMatch($releaseBuildScript, "npm'.*@\('run', 'lint'\)") -and [regex]::IsMatch($releaseBuildScript, "npm'.*@\('test'\)")) $true 'Release build runs lint and tests in the current checkout'
 Assert-Equal ([regex]::IsMatch($publishReleaseScript, 'Assert-OurHomeReleaseSourceState')) $true 'Publisher retains clean main and origin sync validation'
+Assert-Equal ([regex]::IsMatch($publishReleaseScript, 'Assert-OurHomeHistoricalVelopackAssets\s+-Context\s+\$previousContext') -and ([regex]::Matches($publishReleaseScript, 'Assert-OurHomeVelopackAssets\s+-Context')).Count -eq 2) $true 'Only published Windows baselines use legacy validation; candidate and downloaded draft retain strict current validation'
+$historicalWindowsPosition = $publishReleaseScript.IndexOf('Assert-OurHomeHistoricalVelopackAssets -Context $previousContext')
+$historicalChecksumsPosition = $publishReleaseScript.IndexOf('Assert-OurHomeSha256File -ChecksumPath $previousContext.ChecksumPath')
+Assert-Equal ($historicalWindowsPosition -ge 0 -and $historicalChecksumsPosition -gt $historicalWindowsPosition -and [regex]::IsMatch($publishReleaseScript, '\$expectedPreviousAssetNames\s*=\s*@\(')) $true 'Historical Windows assets retain exact-name and downloaded SHA-256 verification after legacy-compatible metadata checks'
 $releaseCommonText = $releaseCommonScript
 Assert-Equal ([regex]::IsMatch($releaseCommonText, "WindowsPackageId = 'ourhome'")) $true 'Windows package identity is fixed'
 Assert-Equal ([regex]::IsMatch($releaseCommonText, "WindowsChannel = 'win-x64'")) $true 'Windows Velopack channel is fixed'
