@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, MessageCircle, Plus, Send, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
+import ReactMarkdown from "react-markdown";
 import { Button } from "../../components/ui/Button";
 import { Textarea } from "../../components/ui/Field";
 import { api, getActiveMemberId } from "../../lib/api";
+import { sendChatMessageStream } from "./chat-stream";
 import "./chat.css";
 
 type ChatStatus = { available: boolean; code?: string; message?: string; model: string; effort: string };
@@ -28,9 +30,12 @@ export function ChatPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const draft = draftState.memberId === activeMemberId ? draftState.value : "";
   const pendingSend = useRef(new Map<string, { content: string; key: string }>());
+  const [streamState, setStreamState] = useState<{ memberId: string; chatId: string; content: string } | null>(null);
+  const activeChatRef = useRef({ memberId: activeMemberId, chatId: "" });
   const status = useQuery({ queryKey: chatStatusKey, queryFn: () => api<ChatStatus>("/ai/chat/status"), refetchInterval: 10_000 });
   const chats = useQuery({ queryKey: chatListKey(activeMemberId), queryFn: () => api<ChatSummary[]>("/ai/chats"), enabled: Boolean(activeMemberId) });
   const selected = chats.data?.find((chat) => chat.id === selectedId) ?? chats.data?.[0];
+  activeChatRef.current = { memberId: activeMemberId, chatId: selected?.id ?? "" };
   const messages = useQuery({
     queryKey: messageKey(activeMemberId, selected?.id ?? ""),
     queryFn: () => api<ChatMessage[]>(`/ai/chats/${encodeURIComponent(selected!.id)}/messages`),
@@ -65,13 +70,19 @@ export function ChatPage() {
     mutationFn: ({ memberId, chatId, content, key }: { memberId: string; chatId: string; content: string; key: string }) => {
       if (getActiveMemberId() !== memberId)
         throw new Error("O morador ativo mudou. Confira o histórico antes de reenviar.");
-      return api<{ assistantMessage: ChatMessage }>(`/ai/chats/${encodeURIComponent(chatId)}/messages`, {
-        method: "POST",
-        body: { content, idempotencyKey: key },
+      setStreamState({ memberId, chatId, content: "" });
+      return sendChatMessageStream(chatId, { content, idempotencyKey: key }, {
+        memberId,
+        onDelta: (delta) => {
+          const current = activeChatRef.current;
+          if (current.memberId === memberId && current.chatId === chatId)
+            setStreamState((stream) => stream?.memberId === memberId && stream.chatId === chatId ? { ...stream, content: stream.content + delta } : stream);
+        },
       });
     },
     onSuccess: async (_result, input) => {
       pendingSend.current.delete(input.chatId);
+      setStreamState((stream) => stream?.memberId === input.memberId && stream.chatId === input.chatId ? null : stream);
       if (activeMemberRef.current === input.memberId)
         setDraftState({ memberId: input.memberId, value: "" });
       await Promise.all([
@@ -79,7 +90,7 @@ export function ChatPage() {
         client.invalidateQueries({ queryKey: chatListKey(input.memberId) }),
       ]);
     },
-    onError: (_error, input) => { void client.invalidateQueries({ queryKey: messageKey(input.memberId, input.chatId) }); },
+    onError: (_error, input) => { setStreamState((stream) => stream?.memberId === input.memberId && stream.chatId === input.chatId ? null : stream); void client.invalidateQueries({ queryKey: messageKey(input.memberId, input.chatId) }); },
   });
 
   const sendingForActiveMember = sendMessage.isPending && sendMessage.variables?.memberId === activeMemberId;
@@ -135,9 +146,10 @@ export function ChatPage() {
             <div className="chat-transcript" role="log" aria-live="polite" aria-relevant="additions text">
               {messages.data?.map((message) => <article className={`chat-message chat-message--${message.role}`} key={message.id}>
                 <span className="chat-message-label">{message.role === "user" ? t("you") : t("assistant")}</span>
-                <p>{message.content}</p>
+                {message.role === "assistant" ? <div className="chat-markdown"><ReactMarkdown skipHtml>{message.content}</ReactMarkdown></div> : <p>{message.content}</p>}
                 {message.status === "processing" && <span className="chat-muted">{t("processing")}</span>}
               </article>)}
+              {streamState?.memberId === activeMemberId && streamState.chatId === selected?.id && <article className="chat-message chat-message--assistant" aria-live="polite"><span className="chat-message-label">{t("assistant")}</span><div className="chat-markdown">{streamState.content ? <ReactMarkdown skipHtml>{streamState.content}</ReactMarkdown> : <span className="chat-muted">{t("processing")}</span>}</div></article>}
               {!messages.data?.length && !messages.isLoading && <div className="chat-empty"><MessageCircle size={24} aria-hidden="true" /><p>{t("firstMessage")}</p></div>}
               {messages.isLoading && <p className="chat-muted" role="status">{t("loadingMessages")}</p>}
             </div>
