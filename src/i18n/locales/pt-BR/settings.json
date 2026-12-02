@@ -1,6 +1,9 @@
 {
   "settings.settings": "Configurações",
   "settings.general": "Geral",
+  "settings.preferences": "Preferências",
+  "settings.household.group": "Casa",
+  "settings.access.group": "Acesso e atualizações",
   "settings.language.preference": "Escolha o idioma usado em toda a interface.",
   "settings.organize.who.participates.in.the.household.and.the.profiles.used.in.th": "Organize quem participa da casa e os cadastros usados nos registros.",
   "settings.settings.sections": "Seções de configurações",

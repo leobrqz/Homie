@@ -2,8 +2,9 @@ import { useTranslation } from "react-i18next";
 import { getAppLocale, tr } from "../../i18n";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, Check, Download, House, Plus, Smartphone, Tag, Users } from "lucide-react";
+import { Archive, Check, Download, FileText, Globe2, House, Plus, Smartphone, Tag, Users } from "lucide-react";
 import type {
   CatalogEntryView,
   CatalogKind,
@@ -63,15 +64,22 @@ export function SettingsPage() {
       </div>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={tr("settings.settings.sections", "settings")}>
-          <button className={section === "general" ? "selected" : ""} onClick={() => setSection("general")}>{tr("settings.general", "settings")}</button>
-          <button className={section === "household" ? "selected" : ""} onClick={() => setSection("household")}><House size={16} />{tr("settings.household", "settings")}</button>
-          <button className={section === "members" ? "selected" : ""} onClick={() => setSection("members")}><Users size={16} />{tr("settings.residents", "settings")}</button>
-          <div className="settings-nav-label"><Tag size={14} />{tr("settings.registrations", "settings")}</div>
-          {KINDS.map((kind) => <button key={kind} className={section === kind ? "selected" : ""} onClick={() => setSection(kind)}>{tr(CATALOG_LABELS[kind], "settings")}</button>)}
-          <button className={section === "fields" ? "selected" : ""} onClick={() => setSection("fields")}>{tr("settings.additional.fields", "settings")}</button>
-          {isNativeApp() && <button className={section === "updates" ? "selected" : ""} onClick={() => setSection("updates")}><Download size={16} />{tr("settings.updates", "settings")}</button>}
-          {hasWindowsUpdater && <button className={section === "windows-updates" ? "selected" : ""} onClick={() => setSection("windows-updates")}><Download size={16} />{tr("settings.updates.cfeb11", "settings")}</button>}
-          {!isNativeApp() && <button className={section === "mobile" ? "selected" : ""} onClick={() => setSection("mobile")}><Smartphone size={16} />{tr("settings.mobile.access", "settings")}</button>}
+          <div className="settings-nav-group"><div className="settings-nav-label">{tr("settings.preferences", "settings")}</div>
+            <SettingsNavButton selected={section === "general"} onClick={() => setSection("general")} icon={<Globe2 />}>{tr("settings.general", "settings")}</SettingsNavButton>
+          </div>
+          <div className="settings-nav-group"><div className="settings-nav-label">{tr("settings.household.group", "settings")}</div>
+            <SettingsNavButton selected={section === "household"} onClick={() => setSection("household")} icon={<House />}>{tr("settings.household", "settings")}</SettingsNavButton>
+            <SettingsNavButton selected={section === "members"} onClick={() => setSection("members")} icon={<Users />}>{tr("settings.residents", "settings")}</SettingsNavButton>
+          </div>
+          <div className="settings-nav-group"><div className="settings-nav-label">{tr("settings.registrations", "settings")}</div>
+            {KINDS.map((kind) => <SettingsNavButton key={kind} selected={section === kind} onClick={() => setSection(kind)} icon={<Tag />}>{tr(CATALOG_LABELS[kind], "settings")}</SettingsNavButton>)}
+            <SettingsNavButton selected={section === "fields"} onClick={() => setSection("fields")} icon={<FileText />}>{tr("settings.additional.fields", "settings")}</SettingsNavButton>
+          </div>
+          <div className="settings-nav-group"><div className="settings-nav-label">{tr("settings.access.group", "settings")}</div>
+            {isNativeApp() && <SettingsNavButton selected={section === "updates"} onClick={() => setSection("updates")} icon={<Download />}>{tr("settings.updates", "settings")}</SettingsNavButton>}
+            {hasWindowsUpdater && <SettingsNavButton selected={section === "windows-updates"} onClick={() => setSection("windows-updates")} icon={<Download />}>{tr("settings.updates.cfeb11", "settings")}</SettingsNavButton>}
+            {!isNativeApp() && <SettingsNavButton selected={section === "mobile"} onClick={() => setSection("mobile")} icon={<Smartphone />}>{tr("settings.mobile.access", "settings")}</SettingsNavButton>}
+          </div>
         </nav>
         <section className="settings-content">
           {section === "general" ? <div className="settings-preferences"><div className="section-heading"><div><h2>{tr("settings.general", "settings")}</h2><p>{tr("settings.language.preference", "settings")}</p></div></div><LanguageSwitcher expanded /></div> : section === "household" ? <HouseholdPanel /> : section === "members" ? <MembersPanel /> : section === "fields" ? <FieldsSettingsPanel /> : section === "mobile" ? <MobileSharingPanel /> : section === "updates" ? <AndroidUpdateCard /> : section === "windows-updates" ? <WindowsUpdateCard /> : <CatalogPanel kind={section} />}
@@ -79,6 +87,10 @@ export function SettingsPage() {
       </div>
     </div>
   );
+}
+
+function SettingsNavButton({ selected, onClick, icon, children }: { selected: boolean; onClick: () => void; icon: ReactNode; children: ReactNode }) {
+  return <button type="button" className={selected ? "selected" : ""} aria-current={selected ? "page" : undefined} onClick={onClick}>{icon}<span>{children}</span></button>;
 }
 
 function HouseholdPanel() {

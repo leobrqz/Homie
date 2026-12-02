@@ -601,11 +601,22 @@ a {
 .settings-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 13px;
   position: sticky;
   top: 18px;
 }
+.settings-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 .settings-nav button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
   padding: 8px 9px;
   border: 0;
   border-radius: 6px;
@@ -615,6 +626,22 @@ a {
   font-size: 12px;
   cursor: pointer;
 }
+.settings-nav button > svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  stroke-width: 1.8;
+}
+.settings-nav button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-nav button:focus-visible {
+  outline: 2px solid #4b8a70;
+  outline-offset: 2px;
+}
 .settings-nav button:hover {
   background: #eceee9;
   color: var(--ink);
@@ -623,11 +650,6 @@ a {
   background: #e8efeb;
   color: #214c40;
   font-weight: 600;
-}
-.settings-nav button:first-child {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 .settings-nav-label {
   display: flex;
@@ -1105,7 +1127,8 @@ a {
     position: static;
     flex-direction: row;
     overflow: auto;
-    gap: 4px;
+    align-items: stretch;
+    gap: 12px;
     margin: 0 -19px 18px;
     padding: 0 19px 5px;
     border-bottom: 1px solid var(--line);
@@ -1116,13 +1139,17 @@ a {
   }
   .settings-nav button {
     flex: 0 0 auto;
+    width: auto;
     white-space: nowrap;
+  }
+  .settings-nav-group {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
   }
   .settings-nav-label {
     display: none;
-  }
-  .settings-nav button:first-child {
-    display: block;
   }
   .section-heading {
     padding-bottom: 13px;

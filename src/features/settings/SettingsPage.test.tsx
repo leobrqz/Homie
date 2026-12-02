@@ -129,3 +129,30 @@ describe("Household timezone selector", () => {
     expect(screen.getByLabelText("Last four digits")).toBeTruthy();
   });
 });
+
+describe("Settings navigation and language preference", () => {
+  afterEach(async () => {
+    cleanup();
+    await changeAppLanguage("pt-BR");
+  });
+
+  it("groups settings sections and shows the active language in General", async () => {
+    renderSettings();
+
+    expect(screen.getByText("Preferências")).toBeTruthy();
+    expect(screen.getByText("Casa", { selector: ".settings-nav-label" })).toBeTruthy();
+    expect(screen.getByText("Cadastros")).toBeTruthy();
+    expect(screen.getByText("Acesso e atualizações")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Geral" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: "Português (Brasil)" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("updates the selected language label state", async () => {
+    renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.getByRole("button", { name: "Português (Brasil)" }).getAttribute("aria-pressed")).toBe("false");
+  });
+});
