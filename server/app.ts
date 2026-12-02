@@ -9,6 +9,7 @@ import type {
 import { ApiError } from "./core/errors.js";
 import type { RouteContext } from "./core/context.js";
 import { openDatabase } from "./core/db.js";
+import { seedHouseholdCatalog } from "./core/catalog-seed.js";
 import {
   catalogPatchSchema,
   catalogSchema,
@@ -195,6 +196,7 @@ export function buildApp(options: AppOptions = {}) {
         .run(householdId, input.householdName, input.timezone ?? "America/Sao_Paulo", created);
       db.prepare("INSERT INTO members(id,household_id,name,created_at) VALUES(?,?,?,?)")
         .run(memberId, householdId, input.memberName, created);
+      seedHouseholdCatalog(db, householdId, input.locale ?? "pt-BR");
     })();
     return { setupRequired: false, context: localContext(householdId, memberId) };
   });

@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import i18next from "../../i18n";
 import type { PantryData } from "./types";
+import type { CatalogEntryView } from "../../../shared/core";
 import { pantryKey } from "./hooks";
 import { ShoppingPage } from "./ShoppingPage";
 
@@ -51,7 +52,8 @@ function setup() {
     defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   });
   client.setQueryData(pantryKey, pantry);
-  client.setQueryData(["catalog"], []);
+  let catalogRows: CatalogEntryView[] = [];
+  client.setQueryData(["catalog"], catalogRows);
   client.setQueryData(["members"], []);
   client.setQueryData(["local-context"], {
     setupRequired: false,
@@ -63,11 +65,21 @@ function setup() {
       memberName: "Morador",
     },
   });
-  vi.stubGlobal("fetch", vi.fn(async () => ({
-    ok: true,
-    status: 200,
-    json: async () => [],
-  })));
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    const method = init?.method ?? "GET";
+    if (path === "/api/catalog" && method === "POST") {
+      const body = JSON.parse(String(init?.body));
+      const entry = { id: "unit-created", ...body, archivedAt: null };
+      catalogRows = [...catalogRows, entry];
+      return { ok: true, status: 200, json: async () => entry };
+    }
+    if (path === "/api/catalog") return { ok: true, status: 200, json: async () => catalogRows };
+    if (path === "/api/pantry") return { ok: true, status: 200, json: async () => pantry };
+    if (path === "/api/pantry/shopping" && method === "POST") return { ok: true, status: 201, json: async () => ({ id: "shopping-created", ...JSON.parse(String(init?.body)) }) };
+    return { ok: true, status: 200, json: async () => [] };
+  });
+  vi.stubGlobal("fetch", fetchMock);
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -75,7 +87,7 @@ function setup() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { user: userEvent.setup() };
+  return { user: userEvent.setup(), fetchMock };
 }
 
 afterEach(async () => {
@@ -112,5 +124,23 @@ describe("ShoppingPage localization", () => {
     await user.click(screen.getByRole("button", { name: "Direct purchase" }));
     expect(screen.getByRole("heading", { name: "Record purchase" })).toBeTruthy();
     expect(screen.getByText("Partial purchases keep the remaining quantity open. Prices and payment details are optional.")).toBeTruthy();
+  });
+
+  it("creates an eligible unit inside the shopping form without submitting or losing the draft", async () => {
+    const { user, fetchMock } = setup();
+    await user.click(screen.getByRole("button", { name: "Adicionar pendência" }));
+    await user.type(screen.getByRole("textbox", { name: /Descrição avulsa/ }), "Detergente");
+    await user.click(screen.getByRole("button", { name: "Criar unidade" }));
+    const unitName = screen.getByRole("textbox", { name: "Nome da opção de unidade" });
+    await user.type(unitName, "frasco");
+    await user.keyboard("{Enter}");
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === "/api/pantry/shopping")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Salvar opção" }));
+    await waitFor(() => expect((screen.getByLabelText("Unidade") as HTMLSelectElement).value).toBe("unit-created"));
+    expect((screen.getByLabelText(/Descrição avulsa/) as HTMLInputElement).value).toBe("Detergente");
+    await user.click(screen.getByRole("button", { name: "Adicionar à lista" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === "/api/pantry/shopping")).toBe(true));
+    const request = fetchMock.mock.calls.find(([url]) => String(url) === "/api/pantry/shopping");
+    expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ description: "Detergente", unitId: "unit-created" });
   });
 });

@@ -76,9 +76,25 @@ describe("OurHome action catalog", () => {
     expect(conflict.json().error.code).toBe("idempotency_conflict");
   });
 
+  it("archives catalog choices from new selections while retaining historical IDs", async () => {
+    const headers = { "x-ourhome-member-id": memberId };
+    const category = await app.inject({ method: "POST", url: "/api/catalog", headers, payload: { kind: "category", name: "Histórica" } });
+    const catalog = await app.inject({ method: "GET", url: "/api/catalog", headers });
+    const unit = catalog.json().find((entry: { kind: string }) => entry.kind === "unit");
+    const item = await app.inject({ method: "POST", url: "/api/pantry/items", headers, payload: { name: "Item histórico", categoryId: category.json().id, unitId: unit.id, tracked: false } });
+    expect(item.statusCode).toBe(201);
+    const archived = await app.inject({ method: "PATCH", url: `/api/catalog/${category.json().id}`, headers, payload: { archived: true } });
+    expect(archived.json().archivedAt).toBeTruthy();
+    const rejected = await app.inject({ method: "POST", url: "/api/pantry/items", headers, payload: { name: "Novo item", categoryId: category.json().id, unitId: unit.id, tracked: false } });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json().error.code).toBe("invalid_catalog_reference");
+    const pantry = await app.inject({ method: "GET", url: "/api/pantry", headers });
+    expect(pantry.json().items.find((entry: { id: string }) => entry.id === item.json().id).categoryId).toBe(category.json().id);
+  });
+
   it("applies the natural language stock and shopping examples through typed actions", async () => {
     const headers = { "x-ourhome-member-id": memberId };
-    const unit = await app.inject({ method: "POST", url: "/api/catalog", headers, payload: { kind: "unit", name: "unidade" } });
+    const unit = await app.inject({ method: "POST", url: "/api/catalog", headers, payload: { kind: "unit", name: "unidade teste" } });
     expect(unit.statusCode).toBe(200);
     const item = await app.inject({
       method: "POST", url: "/api/pantry/items", headers,
@@ -105,7 +121,7 @@ describe("OurHome action catalog", () => {
       method: "POST", url: "/api/pantry/items", headers,
       payload: { name: "Leite", unitId: unit.json().id, tracked: true },
     });
-    const box = await app.inject({ method: "POST", url: "/api/catalog", headers, payload: { kind: "unit", name: "caixa" } });
+    const box = await app.inject({ method: "POST", url: "/api/catalog", headers, payload: { kind: "unit", name: "caixa teste" } });
     const shopping = await call("pantry.shopping.create", {
       itemId: milk.json().id, description: "Leite", quantity: "2", unitId: box.json().id,
     }, "milk-two-boxes");

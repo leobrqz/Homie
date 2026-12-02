@@ -75,6 +75,7 @@ function printHelp(group?: string): void {
       process.stdout.write(`  ${operation}\n    ${entry.description}\n`);
     }
     process.stdout.write("\nUse --data com argumentos JSON tipados; homie valida antes de enviar ao OurHome.\n");
+    if (group === "cadastros") process.stdout.write("Catálogo: catalog.list (kind opcional), catalog.create ({kind,name,...}) e catalog.update ({id,name?,archived?,...}). archived:true remove das novas seleções sem apagar referências; archived:false restaura. Requer --idempotency-key nas gravações.\n");
     return;
   }
   process.stdout.write("OurHome homie — CLI local da casa\n\n");

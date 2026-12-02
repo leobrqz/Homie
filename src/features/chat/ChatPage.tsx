@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, MessageCircle, Plus, Send, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import ReactMarkdown from "react-markdown";
+import type { TFunction } from "i18next";
+import { getAppLocale } from "../../i18n";
 import { Button } from "../../components/ui/Button";
 import { Textarea } from "../../components/ui/Field";
 import { api, getActiveMemberId } from "../../lib/api";
@@ -94,6 +96,7 @@ export function ChatPage() {
   });
 
   const sendingForActiveMember = sendMessage.isPending && sendMessage.variables?.memberId === activeMemberId;
+  const available = status.data?.available === true;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const content = draft.trim();
@@ -104,7 +107,13 @@ export function ChatPage() {
     sendMessage.mutate({ memberId: activeMemberId, chatId: selected.id, content, key });
   };
 
-  const available = status.data?.available === true;
+  const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    event.preventDefault();
+    if (!draft.trim() || !selected || !available || sendingForActiveMember) return;
+    event.currentTarget.form?.requestSubmit();
+  };
+
   const error = status.error ?? chats.error
     ?? (createChat.variables === activeMemberId ? createChat.error : null)
     ?? (sendMessage.variables?.memberId === activeMemberId ? sendMessage.error : null);
@@ -122,7 +131,7 @@ export function ChatPage() {
 
       {!available && <section className="chat-runtime" role="status" aria-live="polite">
         <MessageCircle size={19} aria-hidden="true" />
-        <div><strong>{t("unavailableTitle")}</strong><p>{status.data?.message ?? t(status.error ? "statusFailed" : "waiting")}</p></div>
+        <div><strong>{t("unavailableTitle")}</strong><p>{status.data?.code ? errorText({ code: status.data.code }, t) : t(status.error ? "statusFailed" : "waiting")}</p></div>
       </section>}
 
       <div className={`chat-layout${historyOpen ? " history-open" : ""}`}>
@@ -155,16 +164,58 @@ export function ChatPage() {
             </div>
             <form className="chat-composer" onSubmit={submit}>
               <label className="sr-only" htmlFor="chat-message">{t("messageLabel")}</label>
-              <Textarea id="chat-message" value={draft} onChange={(event) => setDraftState({ memberId: activeMemberId, value: event.target.value })} placeholder={t("placeholder")} rows={3} maxLength={8000} disabled={!available || sendingForActiveMember} />
+              <Textarea id="chat-message" value={draft} onChange={(event) => setDraftState({ memberId: activeMemberId, value: event.target.value })} onKeyDown={onComposerKeyDown} placeholder={t("placeholder")} rows={3} maxLength={8000} disabled={!available || sendingForActiveMember} />
               <div className="chat-composer-footer">
                 <span>{t("model", { model: status.data?.model ?? "gpt-6-luna", effort: status.data?.effort ?? "max" })}</span>
                 <Button type="submit" disabled={!available || !draft.trim() || !selected} busy={sendingForActiveMember}><Send size={15} aria-hidden="true" />{t("send")}</Button>
               </div>
+              {error && <div className="chat-error" role="alert">
+                <p>{errorText(error as Error & { code?: string; retryAt?: string; causeCode?: string }, t)}</p>
+                {(error as Error & { code?: string }).code === "chat_retry_ambiguous" && <button type="button" onClick={() => { if (selected) pendingSend.current.delete(selected.id); }}>{t("errors.unlockRetry")}</button>}
+              </div>}
             </form>
           </> : <div className="chat-empty"><MessageCircle size={28} aria-hidden="true" /><p>{t(available ? "startChat" : "waiting")}</p>{available && <Button onClick={() => createChat.mutate(activeMemberId)} busy={createChat.isPending && createChat.variables === activeMemberId}><Plus size={16} />{t("newChat")}</Button>}</div>}
         </section>
       </div>
-      {error && <p className="chat-error" role="alert">{error instanceof Error ? error.message : t("genericError")}</p>}
+      {!selected && error && <p className="chat-error" role="alert">{errorText(error as Error & { code?: string; retryAt?: string }, t)}</p>}
     </main>
   );
+}
+
+function errorText(error: { code?: string; retryAt?: string; causeCode?: string } | undefined, t: TFunction<"chat">): string {
+  const code = error?.code;
+  if (!code) return t("genericError");
+  const base = code;
+  const key = ({
+    codex_usage_limit: "errors.usageLimit",
+    codex_login_required: "errors.loginRequired",
+    codex_account_missing: "errors.loginRequired",
+    codex_cli_unavailable: "errors.installRequired",
+    codex_runtime_unavailable: "errors.runtimeFailed",
+    codex_startup_timeout: "errors.connectionFailed",
+    codex_connection_failed: "errors.connectionFailed",
+    codex_execution_failed: "errors.executionFailed",
+    codex_model_unavailable: "errors.installRequired",
+    codex_configuration_mismatch: "errors.runtimeFailed",
+    request_failed: "errors.connectionFailed",
+    codex_turn_failed: "errors.executionFailed",
+    chat_turn_in_progress: "errors.executionFailed",
+    chat_retry_ambiguous: "errors.retryAmbiguous",
+    portable_host_required: "errors.runtimeFailed",
+  } as Record<string, string>)[base];
+  const retryAt = error?.retryAt && Number.isFinite(Date.parse(error.retryAt))
+    ? new Intl.DateTimeFormat(getAppLocale(), { dateStyle: "short", timeStyle: "short" }).format(new Date(error.retryAt))
+    : undefined;
+  if (base === "codex_usage_limit" && retryAt) return t("errors.usageLimitAt", { retryAt });
+  if (base === "chat_retry_ambiguous" && error?.causeCode) {
+    const causeKey = ({
+      codex_usage_limit: retryAt ? "errors.usageLimitAt" : "errors.usageLimit",
+      codex_login_required: "errors.loginRequired",
+      codex_connection_failed: "errors.connectionFailed",
+      codex_execution_failed: "errors.executionFailed",
+    } as Record<string, string>)[error.causeCode];
+    const cause = causeKey ? retryAt && error.causeCode === "codex_usage_limit" ? t(causeKey, { retryAt }) : t(causeKey) : "";
+    return [cause, t("errors.retryAmbiguous")].filter(Boolean).join(" ");
+  }
+  return retryAt ? t(key ?? "genericError", { retryAt }) : t(key ?? "genericError");
 }

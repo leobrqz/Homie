@@ -69,6 +69,32 @@ describe("OurHome Codex chat routes", () => {
     expect((await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers })).json()).toEqual({ status: "completed", text: "Resposta final" });
   });
 
+  it("retries a failed turn only when no write reached the OurHome broker", async () => {
+    const headers = { "x-ourhome-member-id": memberId };
+    const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const chatId = created.json().id as string;
+    const payload = { content: "Tente de novo", idempotencyKey: "safe-retry-key-1" };
+    vi.mocked(runtime.sendTurn).mockImplementationOnce(async () => { throw Object.assign(new Error("quota"), { code: "codex_usage_limit", retryAt: "2026-12-04T00:00:00.000Z" }); });
+    const failedReadOnly = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload });
+    expect(failedReadOnly.statusCode).toBe(503);
+    expect(failedReadOnly.json().error).toMatchObject({ code: "codex_usage_limit", retryAt: "2026-12-04T00:00:00.000Z" });
+    const retried = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload });
+    expect(retried.statusCode).toBe(201);
+
+    const unsafePayload = { content: "Registre uma compra", idempotencyKey: "unsafe-retry-key-1" };
+    vi.mocked(runtime.sendTurn).mockImplementationOnce(async ({ onWriteStart }) => {
+      onWriteStart?.();
+      throw new Error("Codex encerrou depois da ação");
+    });
+    const failedWrite = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload: unsafePayload });
+    expect(failedWrite.statusCode).toBe(503);
+    expect(failedWrite.json().error.code).toBe("chat_retry_ambiguous");
+    const refused = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload: unsafePayload });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.code).toBe("chat_retry_ambiguous");
+    expect(runtime.sendTurn).toHaveBeenCalledTimes(3);
+  });
+
   it("scopes chat lists, histories, and writes to the active member and reports runtime availability", async () => {
     const headers = { "x-ourhome-member-id": memberId };
     const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });

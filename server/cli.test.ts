@@ -57,6 +57,9 @@ describe("homie CLI", () => {
     const groupHelp = await runCli(["help", "faltas"], { OURHOME_API_URL: "http://127.0.0.1:1" });
     expect(groupHelp.code).toBe(0);
     expect(groupHelp.stdout).toContain("create");
+    const catalogHelp = await runCli(["help", "cadastros"], { OURHOME_API_URL: "http://127.0.0.1:1" });
+    expect(catalogHelp.stdout).toContain("catalog.list");
+    expect(catalogHelp.stdout).toContain("archived:false restaura");
     const offline = await runCli(["status", "--json"], { OURHOME_API_URL: "http://127.0.0.1:1" });
     expect(offline.code).toBe(3);
     expect(JSON.parse(offline.stdout)).toMatchObject({ connected: false, state: "offline" });
@@ -97,5 +100,28 @@ describe("homie CLI", () => {
     expect(JSON.parse(base64Replay.stdout).replayed).toBe(true);
     const afterBase64 = await app.inject({ method: "GET", url: "/api/pantry", headers: { "x-ourhome-member-id": memberId } });
     expect(afterBase64.json().shopping.filter((entry: { description: string }) => entry.description === "Leite (1 caixa)")).toHaveLength(1);
+  });
+
+  it("lists, creates, edits, archives, restores, and rejects invalid catalog entries through homie", async () => {
+    const key = (suffix: string) => `catalog-cli-${suffix}`;
+    let sequence = 0;
+    const runCatalog = (operation: string, data?: unknown, idem = key(`${operation.replaceAll(".", "-")}-${sequence++}`)) => runCli([
+      "cadastros", operation, ...(data === undefined ? [] : ["--data", JSON.stringify(data)]), "--idempotency-key", idem, "--json",
+    ]);
+    const listed = await runCatalog("catalog.list", { kind: "unit" });
+    expect(listed.code).toBe(0);
+    expect(JSON.parse(listed.stdout).result).toEqual(expect.arrayContaining([expect.objectContaining({ name: "unidade", archivedAt: null })]));
+    const created = await runCatalog("catalog.create", { kind: "tag", name: "CLI especial" });
+    const id = JSON.parse(created.stdout).result.id as string;
+    expect(created.code).toBe(0);
+    const renamed = await runCatalog("catalog.update", { id, name: "CLI renomeada" });
+    expect(JSON.parse(renamed.stdout).result.name).toBe("CLI renomeada");
+    const archived = await runCatalog("catalog.update", { id, archived: true });
+    expect(JSON.parse(archived.stdout).result.archivedAt).toBeTruthy();
+    const restored = await runCatalog("catalog.update", { id, archived: false });
+    expect(JSON.parse(restored.stdout).result).toMatchObject({ id, name: "CLI renomeada", archivedAt: null });
+    const invalid = await runCatalog("catalog.create", { kind: "bogus", name: "Inválido" }, key("invalid"));
+    expect(invalid.code).toBe(2);
+    expect(JSON.parse(invalid.stdout).error).toBe("invalid_arguments");
   });
 });

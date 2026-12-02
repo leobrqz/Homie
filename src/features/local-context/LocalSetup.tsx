@@ -8,6 +8,7 @@ import { api, setActiveMemberId, type ApiError } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
 import { Field, Input } from "../../components/ui/Field";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
+import { readSavedLanguage } from "../../i18n";
 
 export function Brand() {
   useTranslation();
@@ -30,6 +31,7 @@ export function LocalSetup() {
           householdName: form.get("householdName"),
           memberName: form.get("memberName"),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          locale: readSavedLanguage(),
         },
       });
       if (result.context) setActiveMemberId(result.context.memberId);

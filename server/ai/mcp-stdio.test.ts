@@ -83,5 +83,22 @@ describe("OurHome MCP stdio transport", () => {
     expect((repeated.result as { isError: boolean }).isError).toBe(false);
     const pantry = await app.inject({ method: "GET", url: "/api/pantry", headers: { "x-ourhome-member-id": memberId } });
     expect(pantry.json().shopping.filter((entry: { description: string }) => entry.description === "Leite (2 caixas)")).toHaveLength(1);
+
+    const catalogCall = async (id: number, name: string, args: Record<string, unknown>) => rpc(id, "tools/call", { name, arguments: args });
+    const catalogCreated = await catalogCall(4, "catalog.create", { kind: "tag", name: "MCP especial" });
+    expect((catalogCreated.result as { isError: boolean }).isError).toBe(false);
+    const createdText = (catalogCreated.result as { content: Array<{ text: string }> }).content[0].text;
+    const createdEntry = JSON.parse(createdText) as { id: string; name: string };
+    const renamed = await catalogCall(5, "catalog.update", { id: createdEntry.id, name: "MCP renomeada" });
+    expect((renamed.result as { isError: boolean }).isError).toBe(false);
+    const archived = await catalogCall(6, "catalog.update", { id: createdEntry.id, archived: true });
+    expect((archived.result as { isError: boolean }).isError).toBe(false);
+    const archivedRead = await catalogCall(7, "catalog.list", { kind: "tag" });
+    const archivedEntries = JSON.parse((archivedRead.result as { content: Array<{ text: string }> }).content[0].text) as Array<{ id: string; name: string; archivedAt: string | null }>;
+    expect(archivedEntries).toEqual(expect.arrayContaining([expect.objectContaining({ id: createdEntry.id, name: "MCP renomeada", archivedAt: expect.any(String) })]));
+    const restored = await catalogCall(8, "catalog.update", { id: createdEntry.id, archived: false });
+    expect((restored.result as { isError: boolean }).isError).toBe(false);
+    const invalid = await catalogCall(9, "catalog.create", { kind: "invalid", name: "Falha" });
+    expect((invalid.result as { isError: boolean }).isError).toBe(true);
   });
 });

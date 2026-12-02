@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { getAppLocale, tr } from "../../i18n";
+import i18n, { getAppLocale, tr } from "../../i18n";
 import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -187,8 +187,18 @@ function CatalogPanel({ kind }: { kind: CatalogKind }) {
   const active = entries.filter((entry) => entry.kind === kind && !entry.archivedAt);
   const archived = entries.filter((entry) => entry.kind === kind && !!entry.archivedAt);
   const suggestions = SUGGESTIONS[kind] ?? [];
+  const visibleSuggestions = suggestions.filter((suggestion) => {
+    const names = ["pt-BR", "en"].map((language) =>
+      normalizeCatalogName(i18n.t(suggestion.key, { ns: "settings", lng: language })),
+    );
+    return !entries.some(
+      (entry) =>
+        entry.kind === kind && names.includes(normalizeCatalogName(entry.name)),
+    );
+  });
   const [name, setName] = useState("");
   const [selectedSuggestions, setSelectedSuggestions] = useState<string[]>([]);
+  const [addingSuggestions, setAddingSuggestions] = useState(false);
   const [paymentMode, setPaymentMode] = useState<"direct" | "invoice">("direct");
   const [holderMemberId, setHolderMemberId] = useState("");
   const [last4, setLast4] = useState("");
@@ -198,10 +208,33 @@ function CatalogPanel({ kind }: { kind: CatalogKind }) {
   });
   const update = useMutation({
     mutationFn: ({ id, body }: { id: string; body: object }) => api(`/api/catalog/${id}`, { method: "PATCH", body }),
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["catalog"] }); },
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["catalog"] }); },
   });
   function createEntry(entryName: string, chosenPaymentMode?: "direct" | "invoice") {
     create.mutate({ kind, name: entryName, ...(kind === "payment_method" ? { paymentMode: chosenPaymentMode ?? paymentMode } : {}), ...(kind === "payment_instrument" ? { holderMemberId: holderMemberId || null, last4: last4 || null } : {}) });
+  }
+  async function addSuggestedEntries() {
+    setAddingSuggestions(true);
+    for (const selected of selectedSuggestions) {
+      const suggestion = visibleSuggestions.find((item) => item.id === selected);
+      if (!suggestion) {
+        setSelectedSuggestions((current) => current.filter((value) => value !== selected));
+        continue;
+      }
+      try {
+        await create.mutateAsync({
+          kind,
+          name: i18n.t(suggestion.key, { ns: "settings" }),
+          ...(kind === "payment_method"
+            ? { paymentMode: selected === "credit" ? "invoice" : "direct" }
+            : {}),
+        });
+        setSelectedSuggestions((current) => current.filter((value) => value !== selected));
+      } catch {
+        break;
+      }
+    }
+    setAddingSuggestions(false);
   }
 
   return (
@@ -213,24 +246,28 @@ function CatalogPanel({ kind }: { kind: CatalogKind }) {
           {kind === "payment_method" && <Field label={tr("payment.method.typeLabel", "settings")}><Select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "direct" | "invoice")}><option value="direct">{tr("settings.direct", "settings")}</option><option value="invoice">{tr("settings.by.invoice", "settings")}</option></Select></Field>}
           {kind === "payment_instrument" && <><Field label={tr("instrument.holderLabel", "settings")}><Select value={holderMemberId} onChange={(event) => setHolderMemberId(event.target.value)}><option value="">{tr("settings.no.cardholder", "settings")}</option>{members.filter((member) => !member.archivedAt).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select></Field><Field label={tr("instrument.lastDigitsLabel", "settings")}><Input inputMode="numeric" maxLength={4} pattern="[0-9]{4}" value={last4} onChange={(event) => setLast4(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={tr("settings.optional", "settings")} /></Field></>}
         </div>
-        <Button type="submit" busy={create.isPending}><Plus size={16} />{tr("settings.add.option", "settings")}</Button>
+        <Button type="submit" busy={create.isPending || addingSuggestions}><Plus size={16} />{tr("settings.add.option", "settings")}</Button>
       </form>
-      {suggestions.length > 0 && <div className="suggestion-area"><strong>{tr("settings.optional.suggestions", "settings")}</strong><p>{tr("settings.select.the.options.that.make.sense.for.your.home", "settings")}</p><div className="suggestion-list">{suggestions.map((suggestion) => <label key={suggestion.id} className="suggestion"><input type="checkbox" checked={selectedSuggestions.includes(suggestion.id)} onChange={(event) => setSelectedSuggestions((current) => event.target.checked ? [...current, suggestion.id] : current.filter((value) => value !== suggestion.id))} />{tr(suggestion.key, "settings")}</label>)}<Button variant="secondary" disabled={!selectedSuggestions.length} busy={create.isPending} onClick={() => { selectedSuggestions.forEach((selected) => { const suggestion = suggestions.find((item) => item.id === selected); if (suggestion) createEntry(tr(suggestion.key, "settings"), kind === "payment_method" ? selected === "credit" ? "invoice" : "direct" : undefined); }); setSelectedSuggestions([]); }}>{tr("settings.add.selected.items", "settings")}</Button></div></div>}
+      {visibleSuggestions.length > 0 && !isLoading && !error && <div className="suggestion-area"><strong>{tr("settings.optional.suggestions", "settings")}</strong><p>{tr("settings.select.the.options.that.make.sense.for.your.home", "settings")}</p><div className="suggestion-list">{visibleSuggestions.map((suggestion) => <label key={suggestion.id} className="suggestion"><input type="checkbox" checked={selectedSuggestions.includes(suggestion.id)} disabled={addingSuggestions || create.isPending} onChange={(event) => setSelectedSuggestions((current) => event.target.checked ? [...current, suggestion.id] : current.filter((value) => value !== suggestion.id))} />{tr(suggestion.key, "settings")}</label>)}<Button variant="secondary" disabled={!selectedSuggestions.length || create.isPending} busy={addingSuggestions} onClick={() => void addSuggestedEntries()}>{tr("settings.add.selected.items", "settings")}</Button></div></div>}
       {create.error && <p className="form-error" role="alert">{(create.error as Error).message}</p>}
       {update.error && <p className="form-error" role="alert">{tr("settings.unable.to.update.this.option", "settings")} {(update.error as Error).message}</p>}
       {error && <p className="form-error">{tr("settings.unable.to.load.this.record", "settings")}</p>}
       {isLoading ? <p className="muted">{tr("settings.loading.options", "settings")}</p> : <>
         <div className="data-list">
-          {active.map((entry) => <CatalogRow key={entry.id} entry={entry} members={members} onArchive={() => update.mutate({ id: entry.id, body: { archived: true } })} onSave={(body) => update.mutate({ id: entry.id, body })} />)}
+          {active.map((entry) => <CatalogRow key={entry.id} entry={entry} members={members} saving={update.isPending} onArchive={() => update.mutate({ id: entry.id, body: { archived: true } })} onSave={async (body) => { await update.mutateAsync({ id: entry.id, body }); }} />)}
           {active.length === 0 && <p className="empty-line">{tr("settings.no.options.registered.yet", "settings")}</p>}
         </div>
-        {archived.length > 0 && <details className="archived-section"><summary>{tr("settings.archived", "settings")}{archived.length}{tr("settings.message", "settings")}</summary><div className="data-list">{archived.map((entry) => <CatalogRow key={entry.id} entry={entry} members={members} onArchive={() => update.mutate({ id: entry.id, body: { archived: false } })} onSave={(body) => update.mutate({ id: entry.id, body })} />)}</div></details>}
+        {archived.length > 0 && <details className="archived-section"><summary>{tr("settings.archived", "settings")}{archived.length}{tr("settings.message", "settings")}</summary><div className="data-list">{archived.map((entry) => <CatalogRow key={entry.id} entry={entry} members={members} saving={update.isPending} onArchive={() => update.mutate({ id: entry.id, body: { archived: false } })} onSave={async (body) => { await update.mutateAsync({ id: entry.id, body }); }} />)}</div></details>}
       </>}
     </>
   );
 }
 
-function CatalogRow({ entry, members, onArchive, onSave }: { entry: CatalogEntryView; members: MemberView[]; onArchive: () => void; onSave: (body: object) => void }) {
+function normalizeCatalogName(name: string) {
+  return name.trim().normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
+}
+
+function CatalogRow({ entry, members, saving, onArchive, onSave }: { entry: CatalogEntryView; members: MemberView[]; saving: boolean; onArchive: () => void; onSave: (body: object) => Promise<void> }) {
   useTranslation();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(entry.name);
@@ -239,17 +276,26 @@ function CatalogRow({ entry, members, onArchive, onSave }: { entry: CatalogEntry
   const [last4, setLast4] = useState(entry.last4 ?? "");
   const holder = members.find((member) => member.id === entry.holderMemberId)?.name;
   function beginEditing() { setValue(entry.name); setPaymentMode(entry.paymentMode ?? "direct"); setHolderMemberId(entry.holderMemberId ?? ""); setLast4(entry.last4 ?? ""); setEditing(true); }
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await onSave({ name: value, ...(entry.kind === "payment_method" ? { paymentMode } : {}), ...(entry.kind === "payment_instrument" ? { holderMemberId: holderMemberId || null, last4: last4 || null } : {}) });
+      setEditing(false);
+    } catch {
+      // The editor stays open so the resident can correct or retry the draft.
+    }
+  }
   return (
     <div className={`data-row ${entry.archivedAt ? "is-archived" : ""}`}>
       <div className="row-main">
-        {editing ? <form className="rename-form" onSubmit={(event) => { event.preventDefault(); onSave({ name: value, ...(entry.kind === "payment_method" ? { paymentMode } : {}), ...(entry.kind === "payment_instrument" ? { holderMemberId: holderMemberId || null, last4: last4 || null } : {}) }); setEditing(false); }}>
-          <Input aria-label={tr("settings.option.name", "settings")} autoFocus value={value} onChange={(event) => setValue(event.target.value)} required />
-          {entry.kind === "payment_method" && <Select aria-label={tr("settings.payment.type", "settings")} value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "direct" | "invoice")}><option value="direct">{tr("settings.direct.ed31c7", "settings")}</option><option value="invoice">{tr("settings.by.invoice.b04526", "settings")}</option></Select>}
-          {entry.kind === "payment_instrument" && <><Select aria-label={tr("settings.instrument.holder", "settings")} value={holderMemberId} onChange={(event) => setHolderMemberId(event.target.value)}><option value="">{tr("settings.no.cardholder.5cf83b", "settings")}</option>{members.filter((member) => !member.archivedAt).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select><Input aria-label={tr("settings.card.ending.in", "settings")} inputMode="numeric" maxLength={4} pattern="[0-9]{4}" value={last4} onChange={(event) => setLast4(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={tr("settings.optional.ending", "settings")} /></>}
-          <Button variant="secondary" type="submit">{tr("settings.save.93bf2d", "settings")}</Button><Button variant="quiet" type="button" onClick={() => setEditing(false)}>{tr("settings.cancel.c111e0", "settings")}</Button>
+        {editing ? <form className="rename-form" onSubmit={(event) => void save(event)}>
+          <Input aria-label={tr("settings.option.name", "settings")} autoFocus value={value} onChange={(event) => setValue(event.target.value)} required disabled={saving} />
+          {entry.kind === "payment_method" && <Select aria-label={tr("settings.payment.type", "settings")} value={paymentMode} onChange={(event) => setPaymentMode(event.target.value as "direct" | "invoice")} disabled={saving}><option value="direct">{tr("settings.direct.ed31c7", "settings")}</option><option value="invoice">{tr("settings.by.invoice.b04526", "settings")}</option></Select>}
+          {entry.kind === "payment_instrument" && <><Select aria-label={tr("settings.instrument.holder", "settings")} value={holderMemberId} onChange={(event) => setHolderMemberId(event.target.value)} disabled={saving}><option value="">{tr("settings.no.cardholder.5cf83b", "settings")}</option>{members.filter((member) => !member.archivedAt).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</Select><Input aria-label={tr("settings.card.ending.in", "settings")} inputMode="numeric" maxLength={4} pattern="[0-9]{4}" value={last4} onChange={(event) => setLast4(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={tr("settings.optional.ending", "settings")} disabled={saving} /></>}
+          <Button variant="secondary" type="submit" busy={saving}>{tr("settings.save.93bf2d", "settings")}</Button><Button variant="quiet" type="button" disabled={saving} onClick={() => setEditing(false)}>{tr("settings.cancel.c111e0", "settings")}</Button>
         </form> : <><strong>{entry.name}</strong><span className="row-caption">{entry.kind === "payment_method" ? entry.paymentMode === "invoice" ? tr("catalog.paymentInvoice", "settings") : tr("catalog.paymentDirect", "settings") : entry.kind === "payment_instrument" ? [holder, entry.last4 ? tr("catalog.instrumentLast4", "settings", { last4: entry.last4 }) : null].filter(Boolean).join(" · ") || tr("catalog.noHolderOrLast4", "settings") : entry.archivedAt ? tr("member.archived", "settings") : ""}</span></>}
       </div>
-      <div className="row-actions"><button className="text-action" onClick={beginEditing}>{tr("settings.edit", "settings")}</button><button className="icon-button" title={entry.archivedAt ? tr("catalog.restore", "settings") : tr("catalog.archive", "settings")} aria-label={tr(entry.archivedAt ? "catalog.restoreNamed" : "catalog.archiveNamed", "settings", { name: entry.name })} onClick={onArchive}><Archive size={16} /></button></div>
+      <div className="row-actions"><button className="text-action" disabled={saving} onClick={beginEditing}>{tr("settings.edit", "settings")}</button><button className="icon-button" disabled={saving} title={entry.archivedAt ? tr("catalog.restore", "settings") : tr("catalog.archive", "settings")} aria-label={tr(entry.archivedAt ? "catalog.restoreNamed" : "catalog.archiveNamed", "settings", { name: entry.name })} onClick={onArchive}><Archive size={16} /></button></div>
     </div>
   );
 }

@@ -252,6 +252,9 @@ export function TasksPage() {
         <p role="alert">
           {t("page.loadError")}
         </p>
+        <Button variant="secondary" busy={query.isFetching} onClick={() => void query.refetch()}>
+          {query.isFetching ? t("page.loading") : t("page.retry")}
+        </Button>
       </div>
     );
   return (

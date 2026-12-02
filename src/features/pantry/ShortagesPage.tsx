@@ -19,6 +19,7 @@ import {
 } from "./common";
 import type { Shopping, Shortage } from "./types";
 import { ShortageCountSummary } from "./ShortageCountSummary";
+import { CatalogOptionField } from "./CatalogOptionField";
 
 export function ShortagesPage() {
   const { t } = useTranslation("pantry");
@@ -30,7 +31,11 @@ export function ShortagesPage() {
   const { data: catalog = [] } = useCatalog();
   const { data: localContext } = useLocalContext();
   const [notice, setNotice] = useState("");
+  const [shortageFormOpen, setShortageFormOpen] = useState(false);
   const [adding, setAdding] = useState<Shortage | null>(null);
+  const [shortageItemId, setShortageItemId] = useState("");
+  const [shortageDescription, setShortageDescription] = useState("");
+  const [addingUnitId, setAddingUnitId] = useState("");
   const [suggestionQuantities, setSuggestionQuantities] = useState<
     Record<string, string>
   >({});
@@ -39,6 +44,7 @@ export function ShortagesPage() {
     queryFn: () => api<Shortage[]>("/api/pantry/shortages/history"),
   });
   const historyView = params.get("view") === "historico";
+  const resolvedShortages = (shortageHistory.data ?? []).filter((row) => row.resolvedAt);
   useEffect(() => {
     const id = params.get("id");
     if (id && data?.shortages.some((x) => x.id === id)) {
@@ -61,6 +67,7 @@ export function ShortagesPage() {
     mutationFn: (body: unknown) =>
       api<Shortage>("/api/pantry/shortages", { body }),
     onSuccess: async () => {
+      setShortageFormOpen(false);
       setNotice(t("Falta registrada."));
       await client.invalidateQueries({ queryKey: pantryKey });
     },
@@ -70,6 +77,7 @@ export function ShortagesPage() {
       api<Shopping>("/api/pantry/shopping", { body }),
     onSuccess: async () => {
       setAdding(null);
+      setAddingUnitId("");
       setNotice(t("Item incluído na lista de compras."));
       await client.invalidateQueries({ queryKey: pantryKey });
     },
@@ -93,10 +101,9 @@ export function ShortagesPage() {
   function submitShortage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const itemId = String(form.get("itemId") ?? "");
     create.mutate({
-      itemId: itemId || null,
-      description: itemId ? undefined : String(form.get("description")).trim(),
+      itemId: shortageItemId || null,
+      description: shortageItemId ? undefined : shortageDescription.trim(),
       occurredOn: String(form.get("occurredOn")),
       memberId: String(form.get("memberId")) || null,
       notes: String(form.get("notes")) || null,
@@ -110,15 +117,25 @@ export function ShortagesPage() {
       description: adding?.itemId ? undefined : adding?.description,
       shortageId: adding?.id,
       quantity: String(form.get("quantity")) || null,
-      unitId: String(form.get("unitId")) || null,
+      unitId: addingUnitId || null,
       priority: String(form.get("priority")),
       assignedMemberId: String(form.get("assignedMemberId")) || null,
       notes: String(form.get("notes")) || null,
     });
   }
+  function openShortageForm() {
+    setShortageItemId("");
+    setShortageDescription("");
+    setShortageFormOpen(true);
+  }
+  function beginAdd(row: Shortage) {
+    setAdding(row);
+    setAddingUnitId(row.itemId ? data?.items.find((item) => item.id === row.itemId)?.unitId ?? "" : "");
+  }
   return (
     <PageFrame
       title={t("Faltas")}
+      actions={<Button onClick={openShortageForm}><Plus size={15} />{t("Registrar falta")}</Button>}
       description={t("Registre o que está faltando, vincule ao catálogo quando possível e encaminhe para a lista de compras.")}
     >
       <PantryNav current="faltas" />
@@ -128,7 +145,7 @@ export function ShortagesPage() {
         error={create.error ?? add.error ?? resolve.error ?? suggest.error}
       />
       <QuickCatalogLinks />
-      <form className="pantry-form" onSubmit={submitShortage}>
+      {shortageFormOpen && <form className="pantry-form" onSubmit={submitShortage}>
         <div className="pantry-form-title">
           <div>
             <h2>{t("Registrar falta")}</h2>
@@ -136,56 +153,39 @@ export function ShortagesPage() {
               {t("Use o catálogo para relacionar saldo e reposições; descrições avulsas também são aceitas.")}
             </p>
           </div>
+          <Button type="button" variant="quiet" onClick={() => setShortageFormOpen(false)}>{t("Fechar")}</Button>
         </div>
-        <div className="pantry-form-grid">
-          <Field label={t("Item do catálogo")}>
-            <Select name="itemId" defaultValue="">
-              <option value="">{t("Falta avulsa")}</option>
-              {(data?.items ?? []).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
+        <div className="pantry-form-grid shortage-form-primary">
+          <Field label={t("shortage.form.catalogItem")}>
+            <Select name="itemId" value={shortageItemId} onChange={(event) => setShortageItemId(event.target.value)}>
+              <option value="">{t("shortage.form.standalone")}</option>
+              {(data?.items ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </Select>
           </Field>
-          <Field
-            label={t("Descrição avulsa")}
-            hint={t("Preencha quando o item ainda não estiver cadastrado.")}
-          >
-            <Input name="description" placeholder={t("Ex.: detergente neutro")} />
-          </Field>
-          <Field label={t("Data da falta")}>
-            <Input
-              name="occurredOn"
-              type="date"
-              defaultValue={todayInTimezone(localContext?.context?.timezone)}
-              required
-            />
-          </Field>
-          <Field label={t("Quem percebeu")}>
-            <Select
-              name="memberId"
-              defaultValue={localContext?.context?.memberId ?? ""}
-            >
-              <option value="">{t("Pessoa conectada")}</option>
-              {members
-                .filter((m) => !m.archivedAt)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-            </Select>
-          </Field>
-          <Field label={t("Observação")}>
-            <Input name="notes" placeholder={t("Onde ou quando foi percebida")} />
+          {!shortageItemId && <Field label={t("shortage.form.description")} hint={t("shortage.form.descriptionHint")}>
+            <Input name="description" value={shortageDescription} onChange={(event) => setShortageDescription(event.target.value)} placeholder={t("shortage.form.descriptionExample")} required />
+          </Field>}
+          <Field label={t("shortage.form.date")}>
+            <Input name="occurredOn" type="date" defaultValue={todayInTimezone(localContext?.context?.timezone)} required />
           </Field>
         </div>
+        <details className="pantry-advanced">
+          <summary>{t("shortage.form.optionalDetails")}</summary>
+          <div className="pantry-form-grid">
+            <Field label={t("shortage.form.member")}>
+              <Select name="memberId" defaultValue={localContext?.context?.memberId ?? ""}>
+                <option value="">{t("shopping.form.noAssignee")}</option>
+                {members.filter((member) => !member.archivedAt).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+              </Select>
+            </Field>
+            <Field label={t("shortage.form.notes")}><Input name="notes" placeholder={t("shortage.form.notesHint")} /></Field>
+          </div>
+        </details>
         <Button type="submit" busy={create.isPending}>
           <Plus size={15} />
           {t("Registrar falta")}
         </Button>
-      </form>
+      </form>}
       {adding && (
         <form className="pantry-form" onSubmit={submitAdd}>
           <div className="pantry-form-title">
@@ -197,7 +197,7 @@ export function ShortagesPage() {
                   : adding.description}
               </p>
             </div>
-            <Button variant="quiet" onClick={() => setAdding(null)}>
+            <Button variant="quiet" onClick={() => { setAdding(null); setAddingUnitId(""); }}>
               {t("Fechar")}
             </Button>
           </div>
@@ -210,24 +210,7 @@ export function ShortagesPage() {
                 step="0.000001"
               />
             </Field>
-            <Field label={t("Unidade")}>
-              <Select
-                name="unitId"
-                defaultValue={
-                  adding.itemId
-                    ? (data?.items.find((i) => i.id === adding.itemId)
-                        ?.unitId ?? "")
-                    : ""
-                }
-              >
-                <option value="">{t("Sem unidade")}</option>
-                {availableUnits.map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <CatalogOptionField kind="unit" fieldName="unitId" label={t("shopping.form.unit")} value={addingUnitId} onChange={setAddingUnitId} emptyLabel={t("shopping.form.noUnit")} allowedIds={availableUnits.map((unit) => unit.id)} allowCreate={!adding?.itemId} />
             <Field label={t("Prioridade")}>
               <Select name="priority" defaultValue="normal">
                 <option value="high">{t("Alta")}</option>
@@ -291,11 +274,9 @@ export function ShortagesPage() {
             />
           </div>
         </div>
-        {historyView ? (
+        {historyView ? resolvedShortages.length ? (
           <div className="pantry-history-list">
-            {(shortageHistory.data ?? [])
-              .filter((row) => row.resolvedAt)
-              .map((row) => (
+            {resolvedShortages.map((row) => (
                 <div id={`shortage-${row.id}`} key={row.id}>
                   <strong>
                     {row.itemId
@@ -303,24 +284,26 @@ export function ShortagesPage() {
                       : row.description}
                   </strong>
                   <span>
-                    {t("Shortage on {{date}} · noticed by {{member}}", {
+                    {t("shortage.history.on", {
                       date: formatDate(row.occurredOn),
-                      member: members.find((m) => m.id === row.memberId)?.name ?? t("Unknown household member"),
+                      member: members.find((m) => m.id === row.memberId)?.name ?? t("fallback.memberUnknown"),
                     })}
                   </span>
                   <span>
-                    {t("Added {{createdDate}} by {{creator}} · resolved {{resolvedDate}} by {{resolver}}", {
+                    {t("shortage.history.resolved", {
                       createdDate: formatDate(row.createdAt.slice(0, 10)),
-                      creator: members.find((m) => m.id === row.createdByMemberId)?.name ?? t("Unknown household member"),
+                      creator: members.find((m) => m.id === row.createdByMemberId)?.name ?? t("fallback.memberUnknown"),
                       resolvedDate: row.resolvedAt ? formatDate(row.resolvedAt.slice(0, 10)) : "—",
                       resolver: members.find((m) => m.id === row.resolvedByMemberId)?.name ?? "—",
                     })}
                   </span>
                 </div>
-              ))}
+            ))}
           </div>
+        ) : (
+          <EmptyState title={t("shortage.history.empty.title")} body={t("shortage.history.empty.body")} />
         ) : query.isLoading ? (
-          <p className="empty-line">{t("Loading shortages…")}</p>
+          <p className="empty-line">{t("summary.loading")}</p>
         ) : data &&
           (data.shortages.length || data.items.some((item) => item.tracked && item.alert)) ? (
           <div className="pantry-shortages">
@@ -346,21 +329,21 @@ export function ShortagesPage() {
                       <h3>{item.name}</h3>
                       <p>
                         {item.tracked && item.balance != null ? (
-                          <>{t("Balance")}: {formatQuantity(item.balance)}{" "}
+                          <>{t("shortage.balance")}: {formatQuantity(item.balance)}{" "}
                             {catalog.find((row) => row.id === item.unitId)?.name ?? ""}</>
                         ) : (
-                          t("Balance is not tracked")
+                          t("shortage.balanceUntracked")
                         )}
                         {item.tracked && item.alert && (
                           <span className={`pantry-alert ${item.alert}`}>
                             {item.alert === "out"
-                              ? t("Out of stock")
-                              : t("Low stock")}
+                              ? t("shortage.outOfStock")
+                              : t("shortage.lowStock")}
                           </span>
                         )}
                         {pending.length > 0 && (
                           <span className="pantry-tag">
-                            {t("{{count}} pending on the shopping list", { count: pending.length })}
+                            {t("shortage.pendingCount", { count: pending.length })}
                           </span>
                         )}
                       </p>
@@ -377,21 +360,21 @@ export function ShortagesPage() {
                             <span>
                               {t("{{date}} · noticed by {{member}}", {
                                 date: formatDate(row.occurredOn),
-                                member: members.find((m) => m.id === row.memberId)?.name ?? t("Unknown household member"),
+                                member: members.find((m) => m.id === row.memberId)?.name ?? t("fallback.memberUnknown"),
                               })}{row.notes ? ` · ${row.notes}` : ""}
                             </span>
                             <div className="pantry-item-actions">
                               <Button
                                 variant="secondary"
-                                onClick={() => setAdding(row)}
+                                onClick={() => beginAdd(row)}
                                 disabled={queued}
                               >
                                 <ShoppingBasket size={14} />
-                                {queued ? t("On the list") : t("Add to shopping list")}
+                                {queued ? t("shortage.onList") : t("shortage.addToList")}
                               </Button>
                               {queued ? (
                                 <span className="pantry-resolution-hint">
-                                  {t("This shortage will be resolved when the purchase is confirmed.")}
+                                  {t("shortage.autoResolution")}
                                 </span>
                               ) : (
                                 <Button
@@ -399,7 +382,7 @@ export function ShortagesPage() {
                                   onClick={() => resolve.mutate(row.id)}
                                   busy={resolve.isPending}
                                 >
-                                  {t("Mark as resolved")}
+                                  {t("shortage.resolve")}
                                 </Button>
                               )}
                             </div>
@@ -409,20 +392,20 @@ export function ShortagesPage() {
                       {item.tracked && item.alert && item.unitId && (
                         <div className="pantry-shortage-detail">
                           <span>
-                            {t("Suggested restock")}: {" "}
+                            {t("shortage.suggestedRestock")}: {" "}
                             {item.essential
-                              ? t("Essential · high priority")
-                              : t("Occasional item")}
+                              ? t("shortage.essential")
+                              : t("shortage.occasional")}
                           </span>
                           {pending.length ? (
                             <span className="pantry-resolution-hint">
-                              {t("An open shopping item already exists for this product; no duplicate was added.")}
+                              {t("shortage.duplicatePending")}
                             </span>
                           ) : (
                             <>
                               <Field
-                                label={t("Suggested quantity")}
-                                hint={t("Target balance minus current balance. You can adjust it before adding.")}
+                                label={t("shortage.quantity")}
+                                hint={t("shortage.quantityHint")}
                               >
                                 <Input
                                   type="number"
@@ -455,13 +438,13 @@ export function ShortagesPage() {
                                       ? "high"
                                       : "normal",
                                     assignedMemberId: null,
-                                    notes: t("Automatic restock suggestion"),
+                                    notes: t("shortage.automaticNote"),
                                   })
                                 }
                                 busy={suggest.isPending}
                               >
                                 <ShoppingBasket size={14} />
-                                {t("Add to shopping list")}
+                                {t("shortage.addToList")}
                               </Button>
                             </>
                           )}
@@ -480,29 +463,29 @@ export function ShortagesPage() {
                 return (
                   <article key={row.id} className="pantry-shortage">
                     <div className="pantry-shortage-copy">
-                      <h3>{row.description ?? t("Unlisted shortage")}</h3>
+                      <h3>{row.description ?? t("shortage.unlisted")}</h3>
                       <p>
                         {t("{{date}} · noticed by {{member}}", {
                           date: formatDate(row.occurredOn),
-                          member: members.find((m) => m.id === row.memberId)?.name ?? t("Unknown household member"),
+                          member: members.find((m) => m.id === row.memberId)?.name ?? t("fallback.memberUnknown"),
                         })}
                         {row.notes ? ` · ${row.notes}` : ""}
-                        {t(" · added {{date}} by {{member}}", { date: formatDate(row.createdAt.slice(0, 10)), member: members.find((m) => m.id === row.createdByMemberId)?.name ?? t("Unknown household member") })}
+                        {t(" · added {{date}} by {{member}}", { date: formatDate(row.createdAt.slice(0, 10)), member: members.find((m) => m.id === row.createdByMemberId)?.name ?? t("fallback.memberUnknown") })}
                       </p>
                       <span className="pantry-tag">{t("Standalone description")}</span>
                     </div>
                     <div className="pantry-item-actions">
                       <Button
                         variant="secondary"
-                        onClick={() => setAdding(row)}
+                        onClick={() => beginAdd(row)}
                         disabled={queued}
                       >
                         <ShoppingBasket size={14} />
-                        {queued ? t("On the list") : t("Add to shopping list")}
+                        {queued ? t("shortage.onList") : t("shortage.addToList")}
                       </Button>
                       {queued ? (
                         <span className="pantry-resolution-hint">
-                          {t("This shortage will be resolved when the purchase is confirmed.")}
+                          {t("shortage.autoResolution")}
                         </span>
                       ) : (
                         <Button
@@ -510,7 +493,7 @@ export function ShortagesPage() {
                           onClick={() => resolve.mutate(row.id)}
                           busy={resolve.isPending}
                         >
-                          {t("Mark as resolved")}
+                          {t("shortage.resolve")}
                         </Button>
                       )}
                     </div>
@@ -520,8 +503,9 @@ export function ShortagesPage() {
           </div>
         ) : (
           <EmptyState
-            title={t("No shortages or alerts")}
-            body={t("Alerts appear here alongside shortages for the same item. Record a shortage when you notice something that needs restocking.")}
+            title={t("shortage.empty.title")}
+            body={t("shortage.empty.body")}
+            action={<Button onClick={openShortageForm}><Plus size={14} />{t("Registrar falta")}</Button>}
           />
         )}
       </section>

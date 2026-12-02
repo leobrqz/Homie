@@ -25,6 +25,7 @@ import {
 import type { Purchase, PurchasePayload, Shopping } from "./types";
 import { EntityFieldsPanel } from "../fields";
 import { ReceiptPanel } from "../receipts";
+import { CatalogOptionField } from "./CatalogOptionField";
 
 type PurchaseLineDraft = {
   key: string;
@@ -70,6 +71,9 @@ export function ShoppingPage() {
   const [notice, setNotice] = useState("");
   const [listForm, setListForm] = useState(false);
   const [editing, setEditing] = useState<Shopping | null>(null);
+  const [shoppingItemId, setShoppingItemId] = useState("");
+  const [shoppingUnitId, setShoppingUnitId] = useState("");
+  const [shoppingDescription, setShoppingDescription] = useState("");
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [lines, setLines] = useState<PurchaseLineDraft[]>([blankLine()]);
@@ -82,9 +86,9 @@ export function ShoppingPage() {
   const [reconciliations, setReconciliations] = useState<
     Record<string, string>
   >({});
-  const [newStoreName, setNewStoreName] = useState("");
-  const [storeError, setStoreError] = useState("");
   const [storeId, setStoreId] = useState("");
+  const [paymentMethodId, setPaymentMethodId] = useState("");
+  const [instrumentId, setInstrumentId] = useState("");
   const shoppingHistory = useQuery({
     queryKey: ["pantry-shopping-history"],
     queryFn: () => api<Shopping[]>("/api/pantry/shopping/history"),
@@ -118,14 +122,7 @@ export function ShoppingPage() {
   const idem = useRef<{ signature: string; key: string } | null>(null);
   const items = data?.items ?? [];
   const openRows = data?.shopping ?? [];
-  const stores = catalog.filter((x) => x.kind === "store" && !x.archivedAt);
   const units = catalog.filter((x) => x.kind === "unit" && !x.archivedAt);
-  const methods = catalog.filter(
-    (x) => x.kind === "payment_method" && !x.archivedAt,
-  );
-  const instruments = catalog.filter(
-    (x) => x.kind === "payment_instrument" && !x.archivedAt,
-  );
   const activeMembers = members.filter((x) => !x.archivedAt);
   const unitsForItem = (itemId: string) => {
     const item = items.find((row) => row.id === itemId);
@@ -200,6 +197,8 @@ export function ShoppingPage() {
       setPurchaseOpen(false);
       setEditingPurchase(null);
       setStoreId("");
+      setPaymentMethodId("");
+      setInstrumentId("");
       setLines([blankLine()]);
       setSelectedIds([]);
       await Promise.all([
@@ -240,6 +239,8 @@ export function ShoppingPage() {
     const chosen = openRows.filter((row) => selectedIds.includes(row.id));
     setEditingPurchase(null);
     setStoreId("");
+    setPaymentMethodId("");
+    setInstrumentId("");
     setLines(
       chosen.map((row) => ({
         key: crypto.randomUUID(),
@@ -262,29 +263,16 @@ export function ShoppingPage() {
     setLines([blankLine()]);
     setEditingPurchase(null);
     setStoreId("");
+    setPaymentMethodId("");
+    setInstrumentId("");
     setPurchaseOpen(true);
     setListForm(false);
-  }
-  async function createStore() {
-    setStoreError("");
-    try {
-      const created = await api<{ id: string; name: string }>("/api/stores", {
-        body: { name: newStoreName.trim() },
-      });
-      await client.invalidateQueries({ queryKey: ["catalog"] });
-      setNewStoreName("");
-      setStoreId(created.id);
-    } catch (error) {
-      setStoreError(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível cadastrar a loja.",
-      );
-    }
   }
   function editPurchase(row: Purchase) {
     setEditingPurchase(row);
     setStoreId(row.storeId ?? "");
+    setPaymentMethodId(row.paymentMethodId ?? "");
+    setInstrumentId(row.instrumentId ?? "");
     setPurchaseReason("");
     setReconciliations({});
     setLines(
@@ -337,8 +325,8 @@ export function ShoppingPage() {
         storeId: storeId || String(form.get("storeId")) || null,
         totalCents: cents(String(form.get("totalValue"))),
         paidOn: String(form.get("paidOn")) || null,
-        paymentMethodId: String(form.get("paymentMethodId")) || null,
-        instrumentId: String(form.get("instrumentId")) || null,
+        paymentMethodId: paymentMethodId || null,
+        instrumentId: instrumentId || null,
         notes: String(form.get("notes")) || null,
         resolveShortageIds,
         lines: rows.map((row) => ({
@@ -358,13 +346,13 @@ export function ShoppingPage() {
   function submitShopping(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const itemId = String(form.get("itemId") || "");
+    const itemId = shoppingItemId;
     const body = {
       itemId: itemId || null,
-      description: itemId ? undefined : String(form.get("description")).trim(),
+      description: itemId ? undefined : shoppingDescription.trim(),
       shortageId: String(form.get("shortageId")) || null,
       quantity: String(form.get("quantity")) || null,
-      unitId: String(form.get("unitId")) || null,
+      unitId: shoppingUnitId || null,
       priority: String(form.get("priority")),
       assignedMemberId: String(form.get("assignedMemberId")) || null,
       notes: String(form.get("notes")) || null,
@@ -374,7 +362,21 @@ export function ShoppingPage() {
   }
   function beginEdit(row: Shopping) {
     setEditing(row);
+    setShoppingItemId(row.itemId ?? "");
+    setShoppingUnitId(row.unitId ?? (row.itemId ? items.find((item) => item.id === row.itemId)?.unitId ?? "" : ""));
+    setShoppingDescription(row.description ?? "");
     setListForm(true);
+  }
+  function beginCreateShopping() {
+    setEditing(null);
+    setShoppingItemId("");
+    setShoppingUnitId("");
+    setShoppingDescription("");
+    setListForm(true);
+  }
+  function changeShoppingItem(itemId: string) {
+    setShoppingItemId(itemId);
+    setShoppingUnitId(items.find((item) => item.id === itemId)?.unitId ?? "");
   }
   return (
     <PageFrame title={t("Compras")}>
@@ -468,8 +470,8 @@ export function ShoppingPage() {
             <Button
               variant="secondary"
               onClick={() => {
-                setEditing(null);
-                setListForm((value) => !value);
+                if (listForm) { setListForm(false); setEditing(null); }
+                else beginCreateShopping();
               }}
             >
               <Plus size={15} />
@@ -503,7 +505,7 @@ export function ShoppingPage() {
                             : ids.filter((id) => id !== row.id),
                         )
                       }
-                      aria-label={t("Select {{name}}", { name: displayName })}
+                      aria-label={t("shopping.action.select", { name: displayName })}
                     />
                     <span className="pantry-checkmark">
                       <Check size={13} />
@@ -538,7 +540,7 @@ export function ShoppingPage() {
                     <Button
                       variant="quiet"
                       onClick={() => cancelShopping.mutate(row.id)}
-                      aria-label={t("Cancel {{name}}", { name: displayName })}
+                      aria-label={t("shopping.action.cancel", { name: displayName })}
                     >
                       <X size={14} />
                       {t("Cancelar")}</Button>
@@ -554,10 +556,7 @@ export function ShoppingPage() {
             action={
               <Button
                 variant="secondary"
-                onClick={() => {
-                  setEditing(null);
-                  setListForm(true);
-                }}
+                onClick={beginCreateShopping}
               >
                 <Plus size={14} />
                 {t("Adicionar pendência")}</Button>
@@ -593,85 +592,45 @@ export function ShoppingPage() {
               {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
-            <Field label={t("Item do catálogo")}>
-              <Select name="itemId" defaultValue={editing?.itemId ?? ""}>
-                <option value="">{t("Descrição livre")}</option>
-                {items.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
+            <Field label={t("shopping.form.item")}>
+              <Select name="itemId" value={shoppingItemId} onChange={(event) => changeShoppingItem(event.target.value)}>
+                <option value="">{t("shopping.form.freeDescription")}</option>
+                {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </Select>
             </Field>
-            <Field label={t("Descrição livre")}>
-              <Input
-                name="description"
-                defaultValue={editing?.description ?? ""}
-                placeholder={t("Use quando não houver item cadastrado")}
-              />
+            {!shoppingItemId && <Field label={t("shopping.form.freeDescription")}>
+              <Input name="description" value={shoppingDescription} onChange={(event) => setShoppingDescription(event.target.value)} placeholder={t("shopping.form.freeDescriptionHint")} />
+            </Field>}
+            <Field label={t("shopping.form.quantity")}>
+              <Input name="quantity" type="number" min="0.000001" step="0.000001" defaultValue={editing?.quantity ?? ""} />
             </Field>
-            <Field label={t("Quantidade")}>
-              <Input
-                name="quantity"
-                type="number"
-                min="0.000001"
-                step="0.000001"
-                defaultValue={editing?.quantity ?? ""}
-              />
-            </Field>
-            <Field label={t("Unidade")}>
-              <Select name="unitId" defaultValue={editing?.unitId ?? ""}>
-                <option value="">{t("Sem unidade")}</option>
-                {unitsForItem(editing?.itemId ?? "").map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t("Prioridade")}>
-              <Select
-                name="priority"
-                defaultValue={editing?.priority ?? "normal"}
-              >
-                <option value="high">{t("Alta")}</option>
-                <option value="normal">{t("Normal")}</option>
-                <option value="low">{t("Baixa")}</option>
-              </Select>
-            </Field>
-            <Field label={t("Responsável")}>
-              <Select
-                name="assignedMemberId"
-                defaultValue={editing?.assignedMemberId ?? ""}
-              >
-                <option value="">{t("Sem responsável")}</option>
-                {activeMembers.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t("Vincular falta")}>
-              <Select
-                name="shortageId"
-                defaultValue={editing?.shortageId ?? ""}
-              >
-                <option value="">{t("Sem vínculo")}</option>
-                {(data?.shortages ?? []).map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.itemId
-                      ? items.find((i) => i.id === row.itemId)?.name
-                      : row.description}{" "}
-                    · {formatDate(row.occurredOn)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t("Observação")}>
-              <Input name="notes" defaultValue={editing?.notes ?? ""} />
-            </Field>
+            <CatalogOptionField kind="unit" fieldName="unitId" label={t("shopping.form.unit")} value={shoppingUnitId} onChange={setShoppingUnitId} emptyLabel={t("shopping.form.noUnit")} allowedIds={unitsForItem(shoppingItemId).map((unit) => unit.id)} allowCreate={!shoppingItemId} />
           </div>
+          <details className="pantry-advanced">
+            <summary>{t("shopping.form.optionalDetails")}</summary>
+            <div className="pantry-form-grid">
+              <Field label={t("shopping.form.priority")}>
+                <Select name="priority" defaultValue={editing?.priority ?? "normal"}>
+                  <option value="high">{t("shopping.form.high")}</option>
+                  <option value="normal">{t("shopping.form.normal")}</option>
+                  <option value="low">{t("shopping.form.low")}</option>
+                </Select>
+              </Field>
+              <Field label={t("shopping.form.assignee")}>
+                <Select name="assignedMemberId" defaultValue={editing?.assignedMemberId ?? ""}>
+                  <option value="">{t("shopping.form.noAssignee")}</option>
+                  {activeMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+                </Select>
+              </Field>
+              <Field label={t("shopping.form.shortageLink")}>
+                <Select name="shortageId" defaultValue={editing?.shortageId ?? ""}>
+                  <option value="">{t("shopping.form.noLink")}</option>
+                  {(data?.shortages ?? []).map((row) => <option key={row.id} value={row.id}>{row.itemId ? items.find((item) => item.id === row.itemId)?.name : row.description} ? {formatDate(row.occurredOn)}</option>)}
+                </Select>
+              </Field>
+              <Field label={t("shopping.form.notes")}><Input name="notes" defaultValue={editing?.notes ?? ""} /></Field>
+            </div>
+          </details>
           <Button
             type="submit"
             busy={addShopping.isPending || updateShopping.isPending}
@@ -700,133 +659,30 @@ export function ShoppingPage() {
               {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
-            <Field label={t("Data da compra")}>
-              <Input
-                name="occurredOn"
-                type="date"
-                defaultValue={
-                  editingPurchase?.occurredOn ??
-                  todayInTimezone(localContext?.context?.timezone)
-                }
-                required
-              />
-            </Field>
+            <Field label={t("Data da compra")}><Input name="occurredOn" type="date" defaultValue={editingPurchase?.occurredOn ?? todayInTimezone(localContext?.context?.timezone)} required /></Field>
             <Field label={t("Quem comprou")}>
-              <Select
-                name="buyerMemberId"
-                defaultValue={
-                  editingPurchase?.buyerMemberId ??
-                  localContext?.context?.memberId ??
-                  ""
-                }
-              >
+              <Select name="buyerMemberId" defaultValue={editingPurchase?.buyerMemberId ?? localContext?.context?.memberId ?? ""}>
                 <option value="">{t("Pessoa conectada")}</option>
-                {activeMembers.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
+                {activeMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
               </Select>
             </Field>
-            <Field label={t("Quem pagou (opcional)")}>
-              <Select
-                name="payerMemberId"
-                defaultValue={editingPurchase?.payerMemberId ?? ""}
-              >
-                <option value="">{t("shopping.purchase.notProvided")}</option>
-                {activeMembers.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t("Loja (opcional)")}>
-              <Select
-                name="storeId"
-                value={storeId || editingPurchase?.storeId || ""}
-                onChange={(event) => setStoreId(event.target.value)}
-              >
-                <option value="">{t("Não informada")}</option>
-                {stores.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <div className="pantry-inline-store">
-              <Field label={t("Nova loja")}>
-                <Input
-                  value={newStoreName}
-                  onChange={(e) => setNewStoreName(e.target.value)}
-                  placeholder={t("Nome da loja")}
-                />
-              </Field>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={!newStoreName.trim()}
-                onClick={() => void createStore()}
-              >
-                {t("Criar loja")}</Button>
-              {storeError && (
-                <p role="alert">
-                  {storeError}{" "}
-                  <button type="button" onClick={() => void createStore()}>
-                    {t("Tentar novamente")}</button>
-                </p>
-              )}
-            </div>
-            <Field label={t("Total pago (opcional)")}>
-              <Input
-                name="totalValue"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder={t("0.00")}
-                defaultValue={
-                  editingPurchase?.totalCents == null
-                    ? ""
-                    : (editingPurchase.totalCents / 100).toFixed(2)
-                }
-              />
-            </Field>
-            <Field label={t("Pago em")}>
-              <Input
-                name="paidOn"
-                type="date"
-                defaultValue={editingPurchase?.paidOn ?? ""}
-              />
-            </Field>
-            <Field label={t("Meio de pagamento")}>
-              <Select
-                name="paymentMethodId"
-                defaultValue={editingPurchase?.paymentMethodId ?? ""}
-              >
-                <option value="">{t(t("shopping.purchase.notProvided"))}</option>
-                {methods.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t("Cartão ou conta")}>
-              <Select
-                name="instrumentId"
-                defaultValue={editingPurchase?.instrumentId ?? ""}
-              >
-                <option value="">{t(t("shopping.purchase.notProvided"))}</option>
-                {instruments.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                    {row.last4 ? ` ···· ${row.last4}` : ""}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <CatalogOptionField kind="store" fieldName="storeId" label={t("shopping.purchase.store")} value={storeId} onChange={setStoreId} emptyLabel={t("shopping.purchase.storeUnknown")} />
           </div>
+          <details className="pantry-advanced">
+            <summary>{t("shopping.purchase.optionalDetails")}</summary>
+            <div className="pantry-form-grid">
+              <Field label={t("Quem pagou (opcional)")}>
+                <Select name="payerMemberId" defaultValue={editingPurchase?.payerMemberId ?? ""}>
+                  <option value="">{t("shopping.purchase.notProvided")}</option>
+                  {activeMembers.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+                </Select>
+              </Field>
+              <Field label={t("Total pago (opcional)")}><Input name="totalValue" type="number" min="0" step="0.01" placeholder={t("0.00")} defaultValue={editingPurchase?.totalCents == null ? "" : (editingPurchase.totalCents / 100).toFixed(2)} /></Field>
+              <Field label={t("Pago em")}><Input name="paidOn" type="date" defaultValue={editingPurchase?.paidOn ?? ""} /></Field>
+              <CatalogOptionField kind="payment_method" fieldName="paymentMethodId" label={t("shopping.purchase.paymentMethod")} value={paymentMethodId} onChange={setPaymentMethodId} emptyLabel={t("shopping.purchase.notProvided")} />
+              <CatalogOptionField kind="payment_instrument" fieldName="instrumentId" label={t("shopping.purchase.instrument")} value={instrumentId} onChange={setInstrumentId} emptyLabel={t("shopping.purchase.notProvided")} />
+            </div>
+          </details>
           {editingPurchase && (
             <>
               <Field label={t("Motivo da correção")}>
@@ -918,21 +774,7 @@ export function ShoppingPage() {
                     required
                   />
                 </Field>
-                <Field label={t("Unidade")}>
-                  <Select
-                    value={line.unitId}
-                    onChange={(e) =>
-                      updateLine(line.key, { unitId: e.target.value })
-                    }
-                  >
-                    <option value="">{t("Sem unidade")}</option>
-                    {unitsForItem(line.itemId).map((unit) => (
-                      <option key={unit.id} value={unit.id}>
-                        {unit.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+                <CatalogOptionField kind="unit" label={t("shopping.form.unit")} value={line.unitId} onChange={(unitId) => updateLine(line.key, { unitId })} emptyLabel={t("shopping.form.noUnit")} allowedIds={unitsForItem(line.itemId).map((unit) => unit.id)} allowCreate={!line.itemId} />
                 <Field label={t("Valor do item")}>
                   <Input
                     type="number"

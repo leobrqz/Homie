@@ -67,8 +67,10 @@ try {
 
   const setup = await json(base, "/api/setup", { method: "POST", body: { householdName: "Prova descartável OurHome", memberName: "Morador de teste", timezone: "America/Sao_Paulo" } });
   const memberId = setup.context.memberId;
-  const unit = await json(base, "/api/catalog", { method: "POST", memberId, body: { kind: "unit", name: "unidade" } });
-  const box = await json(base, "/api/catalog", { method: "POST", memberId, body: { kind: "unit", name: "caixa" } });
+  const units = await json(base, "/api/catalog?kind=unit", { memberId });
+  const unit = units.find(entry => entry.name === "unidade" && !entry.archivedAt);
+  const box = units.find(entry => entry.name === "caixa" && !entry.archivedAt);
+  if (!unit || !box) throw new Error(`O setup não disponibilizou as unidades semeadas unidade e caixa: ${JSON.stringify(units.map(entry => ({ name: entry.name, archivedAt: entry.archivedAt })))}`);
   const tomato = await json(base, "/api/pantry/items", { method: "POST", memberId, body: { name: "Tomate", unitId: unit.id, tracked: true, essential: true } });
   const milk = await json(base, "/api/pantry/items", { method: "POST", memberId, body: { name: "Leite", unitId: unit.id, tracked: true, conversions: [{ unitId: box.id, factor: "12" }] } });
   await json(base, "/api/pantry/movements", { method: "POST", memberId, body: { itemId: tomato.id, kind: "in", quantity: "3", unitId: unit.id, occurredOn: new Date().toISOString().slice(0, 10) } });

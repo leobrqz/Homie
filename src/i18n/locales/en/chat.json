@@ -23,5 +23,14 @@
   "you": "You",
   "assistant": "Assistant",
   "processing": "Waiting for a response…",
-  "genericError": "This action could not be completed."
+  "genericError": "This action could not be completed.",
+  "errors.usageLimit": "Codex usage limit reached. Try again after the limit resets.",
+  "errors.usageLimitAt": "Codex usage limit reached. Next retry available: {{retryAt}}.",
+  "errors.loginRequired": "Sign in to your Codex account again, then retry this message.",
+  "errors.installRequired": "Codex is unavailable on this computer. Check its installation and try again.",
+  "errors.runtimeFailed": "Codex could not start. Check that the host and Codex app are available.",
+  "errors.connectionFailed": "The connection to Codex was interrupted. Check your connection and retry this message.",
+  "errors.executionFailed": "Codex could not complete this response. You can try sending the message again.",
+  "errors.retryAmbiguous": "Check the conversation history before retrying. A change may already have been recorded.",
+  "errors.unlockRetry": "I checked the history; try again"
 }

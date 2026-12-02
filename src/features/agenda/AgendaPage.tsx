@@ -37,10 +37,30 @@ function dayLabel(date: string, locale: string) {
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
+function monthDate(date: string, offset: number): string {
+  const [year, month] = date.split("-").map(Number);
+  const value = new Date(Date.UTC(year, month - 1 + offset, 1, 12));
+  return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-01`;
+}
+
+function monthCalendarDays(month: string): string[] {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const first = new Date(Date.UTC(year, monthNumber - 1, 1, 12));
+  const mondayOffset = (first.getUTCDay() + 6) % 7;
+  const count = new Date(Date.UTC(year, monthNumber, 0, 12)).getUTCDate();
+  return Array.from({ length: Math.ceil((mondayOffset + count) / 7) * 7 }, (_, index) => {
+    const date = new Date(Date.UTC(year, monthNumber - 1, 1 + index - mondayOffset, 12));
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+  });
+}
+
 export function AgendaPage() {
   const { t } = useTranslation("agenda");
   const [params, setParams] = useSearchParams();
   const [offset, setOffset] = useState(0);
+  const [view, setView] = useState<"list" | "calendar">("list");
+  const [monthOffset, setMonthOffset] = useState(0);
+  const [selectedDate, setSelectedDate] = useState("");
   const currentTab = params.get("tab") === "avisos" ? "avisos" : "agenda";
   const localContext = useLocalContext();
   const timezone = localContext.data?.context?.timezone ?? "America/Sao_Paulo";
@@ -51,15 +71,14 @@ export function AgendaPage() {
   const finance = useFinance();
   const start = addDays(today, offset);
   const end = addDays(start, 13);
+  const month = monthDate(today, monthOffset);
+  const calendarDays = monthCalendarDays(month);
 
-  const entries: AgendaEntry[] = [
+  const allEntries: AgendaEntry[] = [
     ...(tasks.data?.tasks ?? [])
       .filter(
         (row) =>
-          row.dueOn &&
-          !["done", "cancelled"].includes(row.status) &&
-          row.dueOn >= start &&
-          row.dueOn <= end,
+          row.dueOn && !["done", "cancelled"].includes(row.status),
       )
       .map((row) => ({
         id: row.id,
@@ -77,9 +96,7 @@ export function AgendaPage() {
     ...(finance.data?.charges ?? [])
       .filter(
         (row) =>
-          !["paid", "waived"].includes(row.status) &&
-          row.dueOn >= start &&
-          row.dueOn <= end,
+          !["paid", "waived"].includes(row.status),
       )
       .map((row) => ({
         id: row.id,
@@ -98,6 +115,16 @@ export function AgendaPage() {
     (a, b) =>
       a.date.localeCompare(b.date) || a.title.localeCompare(b.title, locale),
   );
+  const entries = allEntries.filter((row) => row.date >= start && row.date <= end);
+  const selectedDay = selectedDate || today;
+  const selectedEntries = allEntries.filter((row) => row.date === selectedDay);
+  const markedDates = new Set(allEntries.map((row) => row.date));
+  const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${month}T12:00:00Z`));
+  const weekdayLabels = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(Date.UTC(2024, 0, 1 + index, 12));
+    return new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(date);
+  });
 
   const alerts = useMemo(() => {
     const result: AgendaAlert[] = [];
@@ -218,6 +245,34 @@ export function AgendaPage() {
         <p role="status">{t("status.loading")}</p>
       ) : currentTab === "agenda" ? (
         <>
+          <nav className="agenda-view-tabs" aria-label={t("view.label")}>
+            <button type="button" aria-pressed={view === "calendar"} className={view === "calendar" ? "is-current" : ""} onClick={() => setView("calendar")}>{t("view.calendar")}</button>
+            <button type="button" aria-pressed={view === "list"} className={view === "list" ? "is-current" : ""} onClick={() => setView("list")}>{t("view.list")}</button>
+          </nav>
+          {view === "calendar" ? <>
+            <div className="agenda-range agenda-month-range">
+              <button type="button" onClick={() => { setMonthOffset((value) => value - 1); setSelectedDate(monthDate(today, monthOffset - 1)); }} aria-label={t("month.previousAria")}>{t("month.previous")}</button>
+              <strong>{monthLabel}</strong>
+              <button type="button" onClick={() => { setMonthOffset((value) => value + 1); setSelectedDate(monthDate(today, monthOffset + 1)); }} aria-label={t("month.nextAria")}>{t("month.next")}</button>
+              {(monthOffset !== 0 || selectedDay !== today) && <button type="button" className="agenda-today" onClick={() => { setMonthOffset(0); setSelectedDate(today); }}>{t("range.today")}</button>}
+            </div>
+            <section className="agenda-calendar" aria-label={monthLabel}>
+              {weekdayLabels.map((label, index) => <span className="agenda-weekday" key={`${label}-${index}`}>{label}</span>)}
+              {calendarDays.map((date) => {
+                const inMonth = date.slice(0, 7) === month.slice(0, 7);
+                const count = allEntries.filter((row) => row.date === date).length;
+                return <button type="button" key={date} className={`agenda-calendar-day${inMonth ? "" : " is-outside"}${selectedDay === date ? " is-selected" : ""}${date === today ? " is-today" : ""}`} aria-pressed={selectedDay === date} aria-label={t("month.dayAria", { date: dayLabel(date, locale), items: count })} onClick={() => { setSelectedDate(date); if (!inMonth) setMonthOffset((value) => value + (date < month ? -1 : 1)); }}>
+                  <span>{Number(date.slice(-2))}</span>{markedDates.has(date) && <i aria-hidden="true" />}{count > 0 && <small>{count}</small>}
+                </button>;
+              })}
+            </section>
+            <section className="agenda-day agenda-selected-day" aria-live="polite">
+              <h2>{dayLabel(selectedDay, locale)}</h2>
+              {selectedEntries.length ? selectedEntries.map((row) => <Link key={`${row.kind}-${row.id}`} to={row.href} className={`agenda-row ${row.overdue ? "is-overdue" : ""}`}>
+                <span className={`agenda-kind agenda-kind-${row.kind}`}>{t(`entry.kind.${row.kind}`)}</span><strong>{row.title}</strong><span>{row.detail}</span>
+              </Link>) : <p className="agenda-empty">{t("empty.day")}</p>}
+            </section>
+          </> : <>
           <div className="agenda-range">
             <button
               onClick={() => setOffset((value) => value - 14)}
@@ -261,6 +316,7 @@ export function AgendaPage() {
           ) : (
             <p className="agenda-empty">{t("empty.agenda")}</p>
           )}
+          </>}
         </>
       ) : alerts.length ? (
         <div className="agenda-alert-list">

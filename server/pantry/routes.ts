@@ -209,6 +209,7 @@ export function registerPantryRoutes(
     for (const c of d.conversions ?? [])
       catalog(context, s.householdId, c.unitId, "unit");
     context.db.transaction(() => {
+      for (const tagId of d.tagIds ?? []) catalog(context, s.householdId, tagId, "tag");
       context.db
         .prepare(
           "INSERT INTO pantry_items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -234,6 +235,8 @@ export function registerPantryRoutes(
         context.db
           .prepare("INSERT INTO pantry_conversions VALUES(?,?,?,?)")
           .run(s.householdId, id, c.unitId, q(c.factor));
+      for (const tagId of d.tagIds ?? [])
+        context.db.prepare("INSERT INTO pantry_item_tags(item_id,tag_id) VALUES(?,?)").run(id, tagId);
     })();
     reply.code(201);
     return itemDto(
@@ -280,7 +283,12 @@ export function registerPantryRoutes(
           data.locationId,
           "location",
           true,
+          data.locationId !== current.location_id,
         );
+      if (data.tagIds !== undefined) {
+        const existingTagIds = context.db.prepare("SELECT tag_id FROM pantry_item_tags WHERE item_id=?").all(id).map((row) => (row as { tag_id: string }).tag_id);
+        for (const tagId of data.tagIds) catalog(context, actor.householdId, tagId, "tag", false, existingTagIds.includes(tagId) ? false : true);
+      }
       if (
         data.unitId !== undefined &&
         data.unitId !== current.unit_id &&
@@ -413,6 +421,10 @@ export function registerPantryRoutes(
               q(conversion.factor),
             );
         }
+      }
+      if (data.tagIds !== undefined) {
+        context.db.prepare("DELETE FROM pantry_item_tags WHERE item_id=?").run(id);
+        for (const tagId of data.tagIds) context.db.prepare("INSERT INTO pantry_item_tags(item_id,tag_id) VALUES(?,?)").run(id, tagId);
       }
       return itemOwned(context, actor.householdId, id);
     });

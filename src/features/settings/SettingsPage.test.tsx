@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
       memberName: "Ana",
     },
   },
+  catalog: [] as { id: string; kind: string; name: string; archivedAt: string | null }[],
 }));
 
 vi.mock("../updates/windows-update-contract", () => ({
@@ -32,7 +33,7 @@ vi.mock("../../lib/api", () => ({
 vi.mock("../local-context/hooks", () => ({
   useLocalContext: () => ({ data: mocks.context }),
   useMembers: () => ({ data: [] }),
-  useCatalog: () => ({ data: [] }),
+  useCatalog: () => ({ data: mocks.catalog }),
 }));
 
 function renderSettings() {
@@ -56,6 +57,7 @@ describe("Household timezone selector", () => {
   beforeEach(() => {
     mocks.api.mockReset().mockResolvedValue(mocks.context);
     mocks.context.context.timezone = "Europe/Lisbon";
+    mocks.catalog = [];
   });
 
   it("preserves an already configured timezone outside the preset list", async () => {
@@ -127,6 +129,42 @@ describe("Household timezone selector", () => {
     fireEvent.click(screen.getByRole("button", { name: "Payment instruments" }));
     expect(screen.getByLabelText("Cardholder")).toBeTruthy();
     expect(screen.getByLabelText("Last four digits")).toBeTruthy();
+  });
+});
+
+describe("catalog editor recovery", () => {
+  afterEach(async () => {
+    cleanup();
+    await changeAppLanguage("pt-BR");
+  });
+
+  beforeEach(() => {
+    mocks.api.mockReset().mockResolvedValue(mocks.context);
+    mocks.catalog = [];
+  });
+
+  it("keeps an edited catalog draft open when saving fails", async () => {
+    mocks.catalog = [{ id: "category-1", kind: "category", name: "Alimentação", archivedAt: null }];
+    mocks.api.mockRejectedValueOnce(new Error("Falha ao salvar"));
+    renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Categorias" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const input = screen.getByRole("textbox", { name: "Nome da opção" });
+    fireEvent.change(input, { target: { value: "Mercado" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("Falha ao salvar"));
+    expect(screen.getByRole("textbox", { name: "Nome da opção" })).toHaveProperty("value", "Mercado");
+  });
+
+  it("hides optional suggestions that already exist in the catalog", () => {
+    mocks.catalog = [{ id: "category-1", kind: "category", name: "Food", archivedAt: null }];
+    renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Categorias" }));
+
+    expect(screen.queryByLabelText("Alimentação")).toBeNull();
+    expect(screen.getByLabelText("Higiene")).toBeTruthy();
+    expect(screen.getByLabelText("Limpeza")).toBeTruthy();
   });
 });
 

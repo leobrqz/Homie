@@ -32,10 +32,14 @@ export function itemDto(
       "SELECT unit_id, factor FROM pantry_conversions WHERE household_id=? AND item_id=?",
     )
     .all(householdId, row.id) as { unit_id: string; factor: number }[];
+  const tagIds = context.db
+    .prepare("SELECT tag_id FROM pantry_item_tags WHERE item_id=? ORDER BY tag_id")
+    .all(row.id) as { tag_id: string }[];
   return {
     id: row.id,
     name: row.name,
     categoryId: row.category_id,
+    tagIds: tagIds.map(({ tag_id }) => tag_id),
     unitId: row.unit_id,
     locationId: row.location_id,
     notes: row.notes,

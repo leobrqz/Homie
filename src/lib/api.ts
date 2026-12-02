@@ -4,17 +4,23 @@ import { apiErrorMessage, localizedErrorMessage } from "../i18n/errors";
 export interface ApiError extends Error {
   code?: string;
   fields?: Record<string, string>;
+  retryAt?: string;
+  causeCode?: string;
 }
 
 class LocalizedApiError extends Error implements ApiError {
   code?: string;
   fields?: Record<string, string>;
+  retryAt?: string;
+  causeCode?: string;
 
-  constructor(code?: string, fields?: Record<string, string>) {
+  constructor(code?: string, fields?: Record<string, string>, retryAt?: string, causeCode?: string) {
     super();
     this.name = "ApiError";
     this.code = code;
     this.fields = fields;
+    this.retryAt = retryAt;
+    this.causeCode = causeCode;
     Object.defineProperty(this, "message", {
       configurable: true,
       enumerable: true,
@@ -130,9 +136,10 @@ export async function disconnectMobileDevice(): Promise<void> {
 
 function apiError(payload: unknown): ApiError {
   const errorPayload = payload as
-    | { error?: { code?: string; message?: string; fields?: Record<string, string> } }
+    | { error?: { code?: string; message?: string; fields?: Record<string, string>; retryAt?: string; causeCode?: string } }
     | undefined;
-  return new LocalizedApiError(errorPayload?.error?.code, errorPayload?.error?.fields);
+  const retryAt = errorPayload?.error?.retryAt;
+  return new LocalizedApiError(errorPayload?.error?.code, errorPayload?.error?.fields, typeof retryAt === "string" && Number.isFinite(Date.parse(retryAt)) ? retryAt : undefined, typeof errorPayload?.error?.causeCode === "string" ? errorPayload.error.causeCode : undefined);
 }
 
 function withLocalizedMessage(error: unknown): Error & { code?: string } {

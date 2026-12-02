@@ -23,5 +23,14 @@
   "you": "Você",
   "assistant": "Assistente",
   "processing": "Aguardando resposta…",
-  "genericError": "Não foi possível concluir esta ação."
+  "genericError": "Não foi possível concluir esta ação.",
+  "errors.usageLimit": "Limite de uso do Codex atingido. Tente novamente após a renovação do limite.",
+  "errors.usageLimitAt": "Limite de uso do Codex atingido. Próxima tentativa disponível: {{retryAt}}.",
+  "errors.loginRequired": "Entre novamente na sua conta do Codex e tente reenviar a mensagem.",
+  "errors.installRequired": "O Codex não está disponível neste computador. Verifique a instalação e tente novamente.",
+  "errors.runtimeFailed": "Não foi possível iniciar o Codex. Verifique se o host e o aplicativo do Codex estão disponíveis.",
+  "errors.connectionFailed": "A conexão com o Codex foi interrompida. Confira a conexão e reenvie a mensagem.",
+  "errors.executionFailed": "O Codex não concluiu esta resposta. Você pode tentar enviar a mensagem novamente.",
+  "errors.retryAmbiguous": "Confira o histórico da conversa antes de tentar novamente. Uma alteração pode já ter sido registrada.",
+  "errors.unlockRetry": "Já conferi o histórico; tentar novamente"
 }

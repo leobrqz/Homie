@@ -14,6 +14,7 @@ export const setupSchema = z.object({
   householdName: z.string().trim().min(1).max(100),
   memberName: z.string().trim().min(1).max(100),
   timezone: z.string().refine(validTimezone).optional(),
+  locale: z.enum(["pt-BR", "en"]).optional(),
 });
 export const memberCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),

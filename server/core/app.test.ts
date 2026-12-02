@@ -28,6 +28,9 @@ describe("local household context", () => {
     });
     expect(setup.statusCode).toBe(200);
     const initial = setup.json().context as { householdId: string; memberId: string };
+    const catalog = await app.inject({ method: "GET", url: "/api/catalog", headers: { "x-ourhome-member-id": initial.memberId } });
+    expect(catalog.json().filter((entry: { kind: string }) => entry.kind === "unit").map((entry: { name: string }) => entry.name)).toEqual(["caixa", "g", "kg", "litro", "ml", "unidade"]);
+    expect(catalog.json().find((entry: { name: string }) => entry.name === "Crédito")).toMatchObject({ kind: "payment_method", paymentMode: "invoice" });
     expect(setup.json()).toMatchObject({
       setupRequired: false,
       context: {
@@ -53,6 +56,17 @@ describe("local household context", () => {
     expect((await app.inject({ method: "GET", url: "/api/session" })).statusCode).toBe(404);
     expect((await app.inject({ method: "POST", url: "/api/auth/login", payload: {} })).statusCode).toBe(404);
     expect((await app.inject({ method: "POST", url: "/api/auth/setup", payload: {} })).statusCode).toBe(404);
+  });
+
+  it("seeds the initial catalog in the selected setup language", async () => {
+    const setup = await app.inject({ method: "POST", url: "/api/setup", payload: { householdName: "Home", memberName: "Sam", locale: "en" } });
+    const catalog = await app.inject({ method: "GET", url: "/api/catalog", headers: { "x-ourhome-member-id": setup.json().context.memberId } });
+    expect(catalog.json()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "category", name: "Food" }),
+      expect.objectContaining({ kind: "unit", name: "box" }),
+      expect.objectContaining({ kind: "payment_method", name: "Credit", paymentMode: "invoice" }),
+    ]));
+    expect(catalog.json().some((entry: { name: string }) => entry.name === "Alimentação")).toBe(false);
   });
 
   it("selects an active resident and records that resident as the actor", async () => {

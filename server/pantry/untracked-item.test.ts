@@ -71,6 +71,21 @@ describe("untracked pantry catalog items", () => {
     expect(db.prepare("SELECT COUNT(*) count FROM pantry_movements").get()).toEqual({ count: 0 });
   });
 
+  it("keeps stable item tag links and preserves archived tags on partial edits", async () => {
+    seed();
+    db.prepare("INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES('tag-active','home','tag','Essential','2024-01-01'),('tag-archived','home','tag','Legacy','2024-01-01')").run();
+    const created = await app.inject({ method: "POST", url: "/api/pantry/items", payload: { name: "Arroz", tagIds: ["tag-active"] } });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().tagIds).toEqual(["tag-active"]);
+    db.prepare("UPDATE catalog_entries SET archived_at='2026-01-01' WHERE id IN ('tag-active','tag-archived')").run();
+    const partial = await app.inject({ method: "PATCH", url: `/api/pantry/items/${created.json().id}`, payload: { name: "Arroz integral" } });
+    expect(partial.json()).toMatchObject({ name: "Arroz integral", tagIds: ["tag-active"] });
+    const rejected = await app.inject({ method: "PATCH", url: `/api/pantry/items/${created.json().id}`, payload: { tagIds: ["tag-archived"] } });
+    expect(rejected.statusCode).toBe(400);
+    const listed = await app.inject({ method: "GET", url: "/api/pantry" });
+    expect(listed.json().items[0].tagIds).toEqual(["tag-active"]);
+  });
+
   it("requires a unit for tracked creation and allows tracking after assigning an active unit", async () => {
     seed();
     const invalid = await app.inject({

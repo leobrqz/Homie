@@ -24,11 +24,11 @@
 
 - **See what needs attention.** The home page brings together shortages, low stock, pending shopping, open tasks and bills due soon.
 - **Manage supplies and shopping.** Track stock movements, record shortages, keep a shared shopping list and register full or partial purchases.
-- **Plan household work.** Create chores, service requests and recurring routines, then review tasks and completed activities together.
+- **Plan household work.** Create chores, service requests and recurring routines, then review deadlines in the monthly calendar and completed work in the activity list.
 - **Track bills and payments.** Manage recurring and one-off expenses, record partial payments and reconcile card purchases with statements.
-- **Review the household record.** Filter history, save views, explore reports and export lists or reports as CSV.
+- **Review the household record.** Open ready-made reports, filter history, save custom views and export lists or reports as CSV.
 - **Ask the home assistant.** Use the local Codex chat from the browser or a paired Android phone when its Windows runtime is available.
-- **Keep the setup flexible.** Maintain residents, categories, units, stores and payment options, and add custom fields as the household needs them.
+- **Keep the setup flexible.** Start with editable categories, tags, units, stock locations and payment options. Maintain residents, stores and custom fields as the household needs them.
 
 ## Get started
 
@@ -102,7 +102,7 @@ homie status
 homie auth
 ```
 
-Paths with spaces are supported. `homie --help` and `homie help compras` work while OurHome is closed; `homie status --json` reports connection state. Choose an active resident with `homie auth --member-id <id>`. Writes require the same `--idempotency-key` when retrying an uncertain result:
+Paths with spaces are supported. `homie --help`, `homie help compras` and `homie help cadastros` work while OurHome is closed; `homie status --json` reports connection state. Choose an active resident with `homie auth --member-id <id>`. Writes require the same `--idempotency-key` when retrying an uncertain result:
 
 ```powershell
 $leite = '{"description":"Leite (2 caixas)","quantity":"2"}'

@@ -81,9 +81,9 @@ const actions: HomeAction[] = [
   query("members.list", "cadastros", "Lista moradores ativos e arquivados.", "/api/members"),
   fixed("members.create", "cadastros", "Cria morador ativo e registra o autor autenticado.", "POST", "/api/members", memberCreateSchema),
   action("members.update", "cadastros", "Renomeia ou arquiva um morador existente.", withId(memberPatchSchema), value => [{ method: "PATCH", url: `/api/members/${urlId(value)}`, body: omit(value, "id") }]),
-  query("catalog.list", "cadastros", "Consulta os cadastros de categorias, etiquetas, unidades, locais, lojas e pagamentos.", "/api/catalog", z.object({ kind: z.enum(["category", "tag", "unit", "location", "store", "payment_method", "payment_instrument"]).optional() })),
-  fixed("catalog.create", "cadastros", "Cria categoria, etiqueta, unidade, local, loja ou meio/instrumento de pagamento.", "POST", "/api/catalog", catalogSchema),
-  action("catalog.update", "cadastros", "Atualiza ou arquiva um cadastro; identificadores existentes permanecem estáveis.", withId(catalogPatchSchema), value => [{ method: "PATCH", url: `/api/catalog/${urlId(value)}`, body: omit(value, "id") }]),
+  query("catalog.list", "cadastros", "Lista categorias, etiquetas, unidades, locais, lojas, meios de pagamento e instrumentos. Use kind opcional; inclui arquivados com archivedAt preenchido.", "/api/catalog", z.object({ kind: z.enum(["category", "tag", "unit", "location", "store", "payment_method", "payment_instrument"]).optional() })),
+  fixed("catalog.create", "cadastros", "Cria categoria, etiqueta, unidade, local, loja, meio de pagamento ou instrumento/cartão. Envie kind e name; instrumentos aceitam holderMemberId e last4, meios aceitam paymentMode.", "POST", "/api/catalog", catalogSchema),
+  action("catalog.update", "cadastros", "Edite com name e/ou campos do instrumento. archived:true arquiva e remove de novas seleções, preservando vínculos históricos; archived:false restaura. O ID permanece estável.", withId(catalogPatchSchema), value => [{ method: "PATCH", url: `/api/catalog/${urlId(value)}`, body: omit(value, "id") }]),
   fixed("stores.create", "cadastros", "Cria uma loja para uso imediato em compras.", "POST", "/api/stores", z.object({ name: z.string().trim().min(1).max(120) })),
 
   query("pantry.read", "estoque", "Lê saldo atual, movimentos, faltas, lista e compras recentes.", "/api/pantry"),

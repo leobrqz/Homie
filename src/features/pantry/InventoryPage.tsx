@@ -13,7 +13,7 @@ import {
   todayInTimezone,
 } from "../../lib/format";
 import { useCatalog, useMembers, useLocalContext } from "../local-context/hooks";
-import { catalogEntries, pantryKey, usePantry } from "./hooks";
+import { pantryKey, usePantry } from "./hooks";
 import {
   EmptyState,
   ErrorMessage,
@@ -26,6 +26,8 @@ import type { PantryItem } from "./types";
 import type { PantryItemHistory } from "../../../shared/pantry";
 import type { CatalogEntryView } from "../../../shared/core";
 import { EntityFieldsPanel } from "../fields";
+import { CatalogOptionField } from "./CatalogOptionField";
+import { CatalogTagField } from "./CatalogTagField";
 import "./pantry.css";
 
 const messageFor = (kind: string, t: (key: string) => string) =>
@@ -46,15 +48,14 @@ export function PantryInventoryPage() {
   const { data: members = [] } = useMembers();
   const { data: localContext } = useLocalContext();
   const active = catalog.filter((row) => !row.archivedAt);
-  const categories = catalogEntries("category", active);
-  const units = catalogEntries("unit", active);
-  const locations = catalogEntries("location", active);
+  const units = active.filter((row) => row.kind === "unit");
   const [editing, setEditing] = useState<PantryItem | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [tracked, setTracked] = useState(false);
   const [unitId, setUnitId] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [unitName, setUnitName] = useState("");
+  const [locationId, setLocationId] = useState("");
+  const [tagIds, setTagIds] = useState<string[]>([]);
   const currentUnit = editing?.unitId
     ? catalog.find((entry) => entry.id === editing.unitId)
     : undefined;
@@ -65,15 +66,6 @@ export function PantryInventoryPage() {
     import("./types").Movement | null
   >(null);
   const [correctionReason, setCorrectionReason] = useState("");
-  const createUnit = useMutation({
-    mutationFn: (name: string) =>
-      api<CatalogEntryView>("/api/catalog", { body: { kind: "unit", name } }),
-    onSuccess: async (entry) => {
-      setUnitId(entry.id);
-      setUnitName("");
-      await client.invalidateQueries({ queryKey: ["catalog"] });
-    },
-  });
   const reactivateUnit = useMutation({
     mutationFn: (id: string) =>
       api<CatalogEntryView>(`/api/catalog/${id}`, {
@@ -193,7 +185,8 @@ export function PantryInventoryPage() {
     setTracked(false);
     setUnitId("");
     setCategoryId("");
-    setUnitName("");
+    setLocationId("");
+    setTagIds([]);
     setShowForm(true);
   };
   const submitItem = (event: React.FormEvent<HTMLFormElement>) => {
@@ -209,7 +202,8 @@ export function PantryInventoryPage() {
     const body = {
       name: String(form.get("name")).trim(),
       categoryId: categoryId || null,
-      locationId: String(form.get("locationId")) || null,
+      tagIds,
+      locationId,
       notes: String(form.get("notes")) || null,
       tracked,
       essential: tracked
@@ -279,7 +273,8 @@ export function PantryInventoryPage() {
                 setTracked(false);
                 setUnitId("");
                 setCategoryId("");
-                setUnitName("");
+                setLocationId("");
+                setTagIds([]);
               }}
             >
               {t("Fechar")}</Button>
@@ -294,46 +289,9 @@ export function PantryInventoryPage() {
                 placeholder={t("Ex.: Arroz")}
               />
             </Field>
-            <Field label={t("Categoria")}>
-              <Select
-                name="categoryId"
-                value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
-              >
-                <option value="">{t("Sem categoria")}</option>
-                {editing?.categoryId &&
-                  !categories.some((row) => row.id === editing.categoryId) && (
-                    <option value={editing.categoryId} disabled>
-                      {catalog.find((row) => row.id === editing.categoryId)?.name ?? t("fallback.category")} {t("(arquivada)")}</option>
-                  )}
-                {categories.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <CatalogOptionField kind="category" fieldName="categoryId" label={t("Categoria")} value={categoryId} onChange={setCategoryId} emptyLabel={t("Sem categoria")} includeArchived={editing?.categoryId ? catalog.find((row) => row.id === editing.categoryId) : undefined} />
             {tracked && (
-              <Field label={t("Unidade de controle")}>
-                <Select
-                  name="unitId"
-                  value={unitId}
-                  onChange={(event) => setUnitId(event.target.value)}
-                  required
-                >
-                  <option value="">{t("Escolha uma unidade")}</option>
-                  {editing?.unitId &&
-                    !units.some((row) => row.id === editing.unitId) && (
-                      <option value={editing.unitId} disabled>
-                        {catalog.find((row) => row.id === editing.unitId)?.name ?? t("fallback.unit")} {t("(arquivada)")}</option>
-                    )}
-                  {units.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              <CatalogOptionField kind="unit" fieldName="unitId" required label={t("Unidade de controle")} value={unitId} onChange={setUnitId} emptyLabel={t("Escolha uma unidade")} includeArchived={currentUnit?.archivedAt ? currentUnit : undefined} allowCreate={!editingHasMovements} />
             )}
             {tracked && currentUnit?.archivedAt && (
               <div className="pantry-archived-unit" role="group" aria-label={t("Unidade arquivada")}>
@@ -349,19 +307,7 @@ export function PantryInventoryPage() {
                 </Button>
               </div>
             )}
-            <Field label={t("Local (opcional)")}>
-              <Select
-                name="locationId"
-                defaultValue={editing?.locationId ?? ""}
-              >
-                <option value="">{t("Sem local definido")}</option>
-                {locations.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <CatalogOptionField kind="location" fieldName="locationId" label={t("Local (opcional)")} value={locationId} onChange={setLocationId} emptyLabel={t("Sem local definido")} includeArchived={editing?.locationId ? catalog.find((row) => row.id === editing.locationId) : undefined} />
             {tracked && (
               <>
             <Field
@@ -411,29 +357,10 @@ export function PantryInventoryPage() {
               />{" "}
               {t("Avisar se ocasional zerar")}</label>}
           </div>
+          <CatalogTagField value={tagIds} onChange={setTagIds} />
           {!tracked && editingHasMovements && (
             <p className="pantry-message" role="status">
               {t("O saldo ficará oculto. A unidade e as conversões serão mantidas para preservar o histórico e permitir reativar o controle depois.")}</p>
-          )}
-          {tracked && !editingHasMovements && (
-            <div className="pantry-inline-unit">
-              {createUnit.error && <ErrorMessage error={createUnit.error} />}
-              <Field label={t("Criar unidade sem sair do formulário")}>
-                <Input
-                  value={unitName}
-                  onChange={(event) => setUnitName(event.target.value)}
-                  maxLength={120}
-                  placeholder={t("Ex.: pacote, litro, unidade")}
-                />
-              </Field>
-              <Button
-                variant="secondary"
-                disabled={!unitName.trim() || createUnit.isPending}
-                busy={createUnit.isPending}
-                onClick={() => createUnit.mutate(unitName.trim())}
-              >
-                {t("Criar unidade")}</Button>
-            </div>
           )}
           <details className="pantry-advanced">
             <summary>{t("Conversão de unidade e observações")}</summary>
@@ -910,6 +837,7 @@ export function PantryInventoryPage() {
                       {item.locationId
                         ? ` · ${catalog.find((row) => row.id === item.locationId)?.name ?? t("fallback.locationArchived")}`
                         : ""}{" "}
+                      {(item.tagIds ?? []).map((id) => catalog.find((row) => row.id === id)?.name).filter(Boolean).map((name) => ` · ${name}`).join("")}
                       {item.tracked
                         ? ` · ${item.essential ? t("Essencial") : t("Ocasional")}`
                         : ""}
@@ -961,7 +889,8 @@ export function PantryInventoryPage() {
                         setTracked(item.tracked);
                         setUnitId(item.unitId ?? "");
                         setCategoryId(item.categoryId ?? "");
-                        setUnitName("");
+                        setLocationId(item.locationId ?? "");
+                        setTagIds(item.tagIds ?? []);
                         setShowForm(true);
                       }}
                       aria-label={t("Edit {{name}}", { name: item.name })}

@@ -68,9 +68,10 @@ function setup(initial: { pantry?: PantryData; catalog?: CatalogEntryView[] } = 
       return response(updated);
     }
     if (path === "/api/catalog" && method === "POST") {
+      const input = JSON.parse(String(init?.body));
       const entry = {
-        id: "unit-new",
-        ...JSON.parse(String(init?.body)),
+        id: `${input.kind}-new`,
+        ...input,
         archivedAt: null,
       };
       catalogRows = [...catalogRows, entry];
@@ -125,6 +126,7 @@ describe("PantryInventoryPage item setup", () => {
         id: "item-missing-unit",
         name: "Farinha",
         categoryId: null,
+        tagIds: [],
         unitId: "unit-archived",
         locationId: null,
         notes: null,
@@ -169,6 +171,7 @@ describe("PantryInventoryPage item setup", () => {
     expect(JSON.parse(String(init?.body))).toMatchObject({
       name: "Arroz",
       categoryId: null,
+      tagIds: [],
       unitId: null,
       tracked: false,
       essential: false,
@@ -190,13 +193,32 @@ describe("PantryInventoryPage item setup", () => {
       screen.getByRole("spinbutton", { name: /Limite de estoque baixo/ }),
     ).toBeTruthy();
 
-    await user.type(
-      screen.getByRole("textbox", { name: "Criar unidade sem sair do formulário" }),
-      "pacote",
-    );
     await user.click(screen.getByRole("button", { name: "Criar unidade" }));
+    await user.type(screen.getByRole("textbox", { name: "Nome da opção de unidade" }), "pacote");
+    await user.click(screen.getByRole("button", { name: "Salvar opção" }));
     await waitFor(() => expect(unitSelect.value).toBe("unit-new"));
     expect(fetchMock.mock.calls.some(([, options]) => options?.method === "POST")).toBe(true);
+  });
+
+  it("creates and selects item catalog options without losing the item draft", async () => {
+    const { user, fetchMock } = setup();
+    await user.click(screen.getByRole("button", { name: "Novo item" }));
+    await user.type(screen.getByRole("textbox", { name: "Nome" }), "Café");
+    for (const [kind, label] of [["category", "categoria"], ["tag", "etiqueta"], ["location", "local"]] as const) {
+      await user.click(screen.getByRole("button", { name: `Criar ${label}` }));
+      await user.type(screen.getByRole("textbox", { name: `Nome da opção de ${label}` }), `Novo ${label}`);
+      await user.click(screen.getByRole("button", { name: "Salvar opção" }));
+      await waitFor(() => expect(screen.getByRole(kind === "tag" ? "checkbox" : "combobox", kind === "tag" ? { name: "Novo etiqueta" } : { name: new RegExp(kind === "category" ? "Categoria" : "Local") })).toBeTruthy());
+    }
+    await user.click(screen.getByRole("checkbox", { name: "Controlar saldo" }));
+    await user.click(screen.getByRole("button", { name: "Criar unidade" }));
+    await user.type(screen.getByRole("textbox", { name: "Nome da opção de unidade" }), "pacote");
+    await user.click(screen.getByRole("button", { name: "Salvar opção" }));
+    await waitFor(() => expect((screen.getByLabelText("Unidade de controle") as HTMLSelectElement).value).toBe("unit-new"));
+    await user.click(screen.getByRole("button", { name: "Adicionar ao estoque" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === "/api/pantry/items")).toBe(true));
+    const body = JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url) === "/api/pantry/items")?.[1]?.body));
+    expect(body).toMatchObject({ name: "Café", categoryId: "category-new", tagIds: ["tag-new"], locationId: "location-new", unitId: "unit-new" });
   });
 
   it("preserves archived category and unit links while editing an existing item", async () => {
@@ -212,6 +234,7 @@ describe("PantryInventoryPage item setup", () => {
         id: "item-existing",
         name: "Feijão",
         categoryId: "category-old",
+        tagIds: [],
         unitId: "unit-old",
         locationId: null,
         notes: null,
@@ -245,6 +268,7 @@ describe("PantryInventoryPage item setup", () => {
     const [, patch] = fetchMock.mock.calls.find(([, options]) => options?.method === "PATCH")!;
     expect(JSON.parse(String(patch?.body))).toMatchObject({
       categoryId: "category-old",
+      tagIds: [],
       unitId: "unit-old",
       tracked: true,
     });
@@ -257,6 +281,7 @@ describe("PantryInventoryPage item setup", () => {
         id: "item-free",
         name: "Lâmpada avulsa",
         categoryId: null,
+        tagIds: [],
         unitId: "unit-active",
         locationId: null,
         notes: null,
@@ -305,6 +330,7 @@ describe("PantryInventoryPage item setup", () => {
         id: "item-existing",
         name: "Farinha",
         categoryId: null,
+        tagIds: [],
         unitId: "unit-base",
         locationId: null,
         notes: null,
@@ -376,6 +402,7 @@ describe("PantryInventoryPage item setup", () => {
         id: "item-existing",
         name: "Farinha",
         categoryId: null,
+        tagIds: [],
         unitId: "unit-old",
         locationId: null,
         notes: null,

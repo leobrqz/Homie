@@ -339,6 +339,7 @@ class CodexChatSession {
   private readonly itemTypes = new Set<string>();
   private readonly assistantTextByTurn = new Map<string, string>();
   private activeDeltaHandler?: (delta: string) => void;
+  private activeWriteHandler?: () => void;
   private activeTurnId?: string;
   private earlyTurnDeltas: Array<{ turnId: string; delta: string }> = [];
   private readonly completedTurns: Array<{ threadId: string; turn: RpcRecord }> = [];
@@ -394,13 +395,14 @@ class CodexChatSession {
     }
   }
 
-  async sendTurn(prompt: string, onDelta?: (delta: string) => void): Promise<{ text: string; threadId: string; model: string; effort: string }> {
+  async sendTurn(prompt: string, onDelta?: (delta: string) => void, onWriteStart?: () => void): Promise<{ text: string; threadId: string; model: string; effort: string }> {
     if (this.busy) throw new Error("Esta conversa já está processando outra mensagem.");
     this.busy = true;
     this.dynamicToolCalls.clear();
     this.unexpectedRequests.length = 0;
     this.itemTypes.clear();
     this.activeDeltaHandler = onDelta;
+    this.activeWriteHandler = onWriteStart;
     this.activeTurnId = undefined;
     this.earlyTurnDeltas = [];
     const turnCount = this.completedTurns.filter(entry => entry.threadId === this.threadId).length;
@@ -430,8 +432,12 @@ class CodexChatSession {
       }
       if (!completion) throw new Error("O Codex não concluiu a resposta antes do limite de tempo.");
       if (completion.status !== "completed") {
-        const error = completion.error && typeof completion.error === "object" ? (completion.error as RpcRecord).message : undefined;
-        throw new Error(typeof error === "string" ? error : `O turno do Codex terminou com status ${String(completion.status)}.`);
+        const providerError = completion.error && typeof completion.error === "object" ? completion.error as RpcRecord : {};
+        const { code, retryAt } = classifyCodexTurnFailure(providerError);
+        const failure = new Error(`Codex turn failed: ${code}`) as Error & { code: string; retryAt?: string };
+        failure.code = code;
+        if (retryAt) failure.retryAt = new Date(retryAt).toISOString();
+        throw failure;
       }
       if (this.unexpectedRequests.length > 0 || [...this.itemTypes].some(type => ["commandExecution", "fileChange", "mcpToolCall", "webSearch", "imageView", "collabToolCall"].includes(type)))
         throw new Error("O App Server tentou usar uma ferramenta externa ao catálogo MCP OurHome; a resposta foi bloqueada.");
@@ -446,6 +452,7 @@ class CodexChatSession {
       return { text: text.trim(), threadId: this.threadId, model: MODEL, effort: EFFORT };
     } finally {
       this.activeDeltaHandler = undefined;
+      this.activeWriteHandler = undefined;
       this.activeTurnId = undefined;
       this.busy = false;
     }
@@ -537,12 +544,53 @@ class CodexChatSession {
       this.unexpectedRequests.push(`dynamic-tool:${tool}`);
       throw new Error("Ferramenta fora do catálogo OurHome.");
     }
+    if (HOME_ACTIONS.find(entry => entry.name === action)?.writes) this.activeWriteHandler?.();
     const result = await this.mcp.call(action, params.arguments, String(id)) as RpcRecord;
     const text = typeof result?.structuredContent === "undefined"
       ? JSON.stringify(result?.content ?? result ?? null)
       : JSON.stringify(result.structuredContent);
     return { contentItems: [{ type: "inputText", text }], success: !result?.isError };
   }
+}
+
+export function classifyCodexTurnFailure(error: RpcRecord): { code: string; retryAt?: number } {
+  const info = error.codexErrorInfo;
+  const infoName = typeof info === "string" ? info : info && typeof info === "object" ? Object.keys(info)[0] ?? "" : "";
+  const providerCode = (infoName || String(error.code ?? "")).toLowerCase();
+  const message = typeof error.message === "string" ? error.message : "";
+  const providerCodeKnown = /usage[_ .-]?limit|rate[_ .-]?limit|sessionbudget|spendlimit|auth|login|account|connect|network|transport|responsestream/.test(providerCode);
+  const diagnostic = providerCodeKnown ? providerCode : message.toLowerCase();
+  const code = /usage[_ .-]?limit|rate[_ .-]?limit|sessionbudget|spendlimit|quota/i.test(diagnostic) ? "codex_usage_limit"
+    : /auth|login|account|unauthorized/i.test(diagnostic) ? "codex_login_required"
+      : /connect|network|transport|responsestream/.test(diagnostic) ? "codex_connection_failed" : "codex_execution_failed";
+  const retryAt = code === "codex_usage_limit" ? findRetryAt(error) : undefined;
+  return { code, ...(retryAt ? { retryAt } : {}) };
+}
+
+function findRetryAt(error: RpcRecord): number | undefined {
+  const explicitKeys = ["retryAt", "retry_at"];
+  const pending: unknown[] = [error, error.data, error.details, error.metadata, error.additionalDetails];
+  const seen = new Set<object>();
+  while (pending.length) {
+    const value = pending.pop();
+    if (!value || typeof value !== "object" || seen.has(value)) continue;
+    seen.add(value);
+    const record = value as RpcRecord;
+    if (typeof record.usedPercent === "number" && record.usedPercent >= 100 && typeof record.resetsAt === "number") {
+      const resetAt = record.resetsAt > 1_000_000_000_000 ? record.resetsAt : record.resetsAt * 1000;
+      if (Number.isFinite(resetAt) && resetAt > Date.now()) return resetAt;
+    }
+    for (const [key, item] of Object.entries(value)) {
+      if (explicitKeys.includes(key) && (typeof item === "string" || typeof item === "number")) {
+        const parsed = typeof item === "number"
+          ? item > 1_000_000_000_000 ? item : item > 1_000_000_000 ? item * 1000 : Number.NaN
+          : /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(item) ? Date.parse(item) : Number.NaN;
+        if (Number.isFinite(parsed) && parsed > Date.now()) return parsed;
+      }
+      if (item && typeof item === "object") pending.push(item);
+    }
+  }
+  return undefined;
 }
 
 function buildConfigArguments(sqliteHome: string, logDir: string, mcpServerNames: string[]): string[] {
@@ -755,7 +803,7 @@ export function createCodexChatRuntime(options: CodexChatRuntimeOptions): AiChat
       const session = await getSession(input);
       if (closed) throw new Error("O runtime de chat está encerrado.");
       if (session.memberId !== input.memberId) throw new Error("A conversa não pertence ao morador autenticado desta solicitação.");
-      return session.sendTurn(input.prompt, input.onDelta);
+      return session.sendTurn(input.prompt, input.onDelta, input.onWriteStart);
     },
     async close() {
       closed = true;

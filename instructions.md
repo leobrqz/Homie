@@ -27,11 +27,15 @@ Quando já configurado, leia `GET /api/local-context` e use `context.memberId` c
 
 ## Chat, MCP e homie
 
-`GET /api/ai/chat/status` informa disponibilidade do Codex App Server, modelo `gpt-6-luna` e esforço `max`. Não inicie uma conversa se a resposta indicar runtime indisponível. `POST /api/ai/chats` cria uma conversa isolada e `GET /api/ai/chats` lista as conversas do morador ativo; `GET /api/ai/chats/:id/messages` lê o histórico e `POST /api/ai/chats/:id/messages` recebe `{ "content": "...", "idempotencyKey": "chave-unica" }`. Uma repetição com a mesma chave e texto devolve a resposta persistida; chave em processamento retorna conflito e texto diferente com chave repetida é recusado.
+`GET /api/ai/chat/status` informa disponibilidade do Codex App Server, modelo `gpt-6-luna` e esforço `max`. Não inicie uma conversa se a resposta indicar runtime indisponível. `POST /api/ai/chats` cria uma conversa isolada e `GET /api/ai/chats` lista as conversas do morador ativo; `GET /api/ai/chats/:id/messages` lê o histórico e `POST /api/ai/chats/:id/messages` recebe `{ "content": "...", "idempotencyKey": "chave-unica" }`. A mesma chave com o mesmo texto devolve a resposta persistida se o envio terminou. Em falha antes de iniciar uma gravação, a mesma chave permite repetir o turno sem duplicar a mensagem. Aguarde concluir se estiver processando. Em `chat_retry_ambiguous`, confira o histórico e os registros antes de um novo envio. Quando presente, `error.causeCode` identifica a causa original do erro. Cada chave identifica um único texto.
+
+Falhas do provedor no envio retornam um código de erro estável do chat. Atingir o limite de uso do Codex retorna `codex_usage_limit`, com `error.retryAt` em ISO 8601 quando houver um horário de nova tentativa disponível. A interface mostra a mensagem localizada no chat e mantém o texto digitado.
 
 `GET /api/ai/tools` retorna os schemas JSON do catálogo OurHome. `POST /api/ai/actions` recebe `{ "name": "pantry.shopping.create", "input": { "description": "Leite (2 caixas)" }, "idempotencyKey": "conversa:chamada" }`; a rota verifica o ator, valida os argumentos com os schemas de domínio, chama as rotas existentes e guarda resposta/hash para replay idempotente. Todas as gravações seguem a mesma autoria, transação e regra de validação da interface. Não crie um caminho paralelo no SQLite e releia a entidade depois da ação.
 
 O catálogo é compartilhado com o MCP stdio `ourhome` e o CLI `homie`; grupos de terminal: `estoque`, `faltas`, `compras`, `tarefas`, `agenda`, `contas`, `despesas`, `cadastros` e `consultas`. O host portátil grava `server.json` em `%LOCALAPPDATA%\OurHomeData` para indicar endereço/porta loopback; o MCP e o CLI só aceitam endereços loopback. `homie --help` não precisa do host. `homie auth` lista moradores ativos e guarda somente o ID selecionado em `homie.json`, sem senha/token. As gravações exigem `--idempotency-key`; em erro incerto, repita a mesma chave/corpo.
+
+Consulte `homie help cadastros` para listar, criar, editar, arquivar e restaurar opções. Os comandos `homie cadastros catalog.list`, `homie cadastros catalog.create` e `homie cadastros catalog.update` usam as mesmas ações no MCP. Envie `archived: true` para arquivar e `archived: false` para restaurar.
 
 No ZIP portátil, `homie.cmd` fica em `<pasta do OurHome>\current`. Ao iniciar, o launcher adiciona automaticamente esse diretório ao `Path` do usuário em `HKCU\Environment`, preservando demais entradas e evitando duplicações em reinícios/updates. Atualiza o ambiente do launcher e transmite `WM_SETTINGCHANGE` para novos processos. Falha de persistência é registrada em `desktop.log` e não impede a API. O shim usa o Node incluído no pacote, aceita caminhos com espaços e mantém `--help` disponível quando o host está desligado.
 
@@ -108,14 +112,14 @@ Todas as rotas abaixo, salvo indicação, exigem `X-OurHome-Member-Id` apontando
 
 ### Casa, moradores e cadastros
 
-- `GET /api/local-context`: estado de configuração e contexto/ator ativo. `POST /api/setup`: cria a casa e o primeiro morador, somente antes da configuração. `PATCH /api/household`: atualiza nome/fuso.
+- `GET /api/local-context`: estado de configuração e contexto/ator ativo. `POST /api/setup` cria a casa, o primeiro morador e os cadastros padrão na mesma transação. Aceita `locale` opcional com `pt-BR` ou `en`. Quando omitido, o padrão é `pt-BR`. `PATCH /api/household`: atualiza nome/fuso.
 - `GET|POST /api/members`, `PATCH /api/members/:id`: lista, cria, renomeia ou arquiva morador (`name`, `archived`).
-- `GET /api/catalog`: lista categorias, etiquetas, unidades, locais, lojas, meios e instrumentos de pagamento. `POST /api/catalog` e `PATCH /api/catalog/:id`: criam/alteram ou arquivam essas opções. Campos específicos de instrumento incluem titular, quatro últimos dígitos e modo `direct`/`invoice`.
+- `GET /api/catalog`: lista categorias, etiquetas, unidades, locais, lojas, meios e instrumentos de pagamento. `POST /api/catalog` cria opções. `PATCH /api/catalog/:id` edita o cadastro, arquiva com `archived: true` e restaura com `archived: false`. O arquivamento preserva os vínculos existentes. Campos específicos de instrumento incluem titular, quatro últimos dígitos e modo `direct`/`invoice`.
 - `POST /api/stores`: criação rápida de loja. Para conteúdo exato dos schemas de catálogo, use `server/core/schemas.ts` e a validação da rota.
 
 ### Despensa, faltas, lista e compras
 
-- `GET /api/pantry`: itens, movimentos, faltas, lista e compras atuais, conforme o DTO da rota. `POST /api/pantry/items`, `PATCH /api/pantry/items/:id`: cria/edita item de catálogo. A criação exige nome; `categoryId` e `unitId` são opcionais/nulos. Se `tracked` for omitido, o item fica acompanhado quando recebe `unitId` e não acompanhado quando criado só com nome. `tracked: true` exige uma unidade ativa.
+- `GET /api/pantry`: itens, movimentos, faltas, lista e compras atuais, conforme o DTO da rota. `POST /api/pantry/items`, `PATCH /api/pantry/items/:id`: cria/edita item de catálogo. A criação exige nome. `categoryId` e `unitId` são opcionais e aceitam `null`. `tagIds` aceita a lista de IDs de etiquetas da casa. Na edição, omitir `tagIds` preserva os vínculos e enviar `[]` remove as etiquetas do item. Se `tracked` for omitido, o item fica acompanhado quando recebe `unitId` e não acompanhado quando criado só com nome. `tracked: true` exige uma unidade ativa.
 Item não acompanhado tem `tracked: false`, `categoryId: null`, `unitId: null` e `balance: null` quando criado com `{ name }`. Verifique a criação por nova leitura antes de informar sucesso:
 
 ```powershell

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changeAppLanguage } from "../../i18n";
 import { LocalSetup } from "./LocalSetup";
+import { api } from "../../lib/api";
 
 vi.mock("../../lib/api", () => ({
   api: vi.fn(),
@@ -56,5 +57,17 @@ describe("LocalSetup localization", () => {
       "Como as pessoas chamam essa pessoa",
     );
     expect(screen.getByRole("button", { name: "Criar casa" })).toBeTruthy();
+  });
+
+  it("sends the selected app language with setup", async () => {
+    vi.mocked(api).mockResolvedValue({ setupRequired: false, context: null } as never);
+    await changeAppLanguage("en");
+    renderSetup();
+    fireEvent.change(screen.getByLabelText("Household name"), { target: { value: "Maple" } });
+    fireEvent.change(screen.getByLabelText("First resident's name"), { target: { value: "Sam" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Create home" }).closest("form")!);
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/setup", expect.objectContaining({
+      body: expect.objectContaining({ locale: "en" }),
+    })));
   });
 });

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getAppLocale } from "../../i18n";
+import { addDays, todayInTimezone } from "../../../shared/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
@@ -35,7 +36,7 @@ import type {
   SavedView,
 } from "../../../shared/insights";
 import { api, apiBinary } from "../../lib/api";
-import { useCatalog, useMembers } from "../local-context/hooks";
+import { useCatalog, useMembers, useLocalContext } from "../local-context/hooks";
 import { usePantry } from "../pantry/hooks";
 import { Button } from "../../components/ui/Button";
 import { Field, Input, Select } from "../../components/ui/Field";
@@ -913,6 +914,14 @@ function cell(row: HistoryRow, col: string, fields: CustomFieldDefinition[], t: 
 }
 export function ReportsPage() {
   const { t } = useTranslation("insights");
+  const localContext = useLocalContext();
+  const [customizationOpen, setCustomizationOpen] = useState(false);
+  const timezone = localContext.data?.context?.timezone ?? "America/Sao_Paulo";
+  const today = todayInTimezone(timezone);
+  const [periodDays, setPeriodDays] = useState(90);
+  const periodFrom = addDays(today, -(periodDays - 1));
+  const periodLabel = `${dateLabel(periodFrom, t)} – ${dateLabel(today, t)}`;
+  const pantry = usePantry();
   const metricNames: Record<ReportQuery["metric"], string> = {
     spending: t("metric.spending"), cashflow: t("metric.cashflow"),
     unit_price: t("metric.unitPrice"), consumption: t("metric.consumption"),
@@ -938,12 +947,57 @@ export function ReportsPage() {
   const query = useQuery({
     queryKey: ["reports", q],
     queryFn: () => api<ReportResponse>(queryUrl("/api/reports", q)),
+    enabled: customizationOpen,
     staleTime: 0,
   });
   const views = useViews("report");
   const config = { filters, metric, groupBy, fieldId, visualization };
   const result = query.data;
   const groups = result?.groups ?? [];
+  const dashboardFilters: HistoryQuery = { ...baseHistory, from: periodFrom, to: today };
+  const reportQueryFor = (groupBy: ReportQuery["groupBy"], metric: ReportQuery["metric"] = "spending", type?: HistoryType[]) => ({
+    ...dashboardFilters,
+    ...(type ? { type } : {}),
+    metric,
+    groupBy,
+    visualization: "table" as const,
+  });
+  const spendingByMonth = useQuery({
+    queryKey: ["reports", "ready", "spending", "month", periodFrom, today],
+    queryFn: () => api<ReportResponse>(queryUrl("/api/reports", reportQueryFor("month"))),
+    staleTime: 0,
+  });
+  const spendingByCategory = useQuery({
+    queryKey: ["reports", "ready", "spending", "category", periodFrom, today],
+    queryFn: () => api<ReportResponse>(queryUrl("/api/reports", reportQueryFor("category"))),
+    staleTime: 0,
+  });
+  const spendingByStore = useQuery({
+    queryKey: ["reports", "ready", "spending", "store", periodFrom, today],
+    queryFn: () => api<ReportResponse>(queryUrl("/api/reports", reportQueryFor("store", "spending", ["purchase"]))),
+    staleTime: 0,
+  });
+  const historyQueryFor = (type: HistoryType, status?: string) => ({
+    ...baseHistory,
+    from: periodFrom,
+    to: today,
+    type: [type],
+    ...(status ? { status: [status] } : {}),
+    pageSize: 5,
+  });
+  const useDashboardHistory = (type: HistoryType, status?: string) => useQuery({
+    queryKey: ["history", "ready-report", type, status, periodFrom, today],
+    queryFn: () => api<{ rows: HistoryRow[]; total: number }>(queryUrl("/api/history", historyQueryFor(type, status))),
+    staleTime: 0,
+  });
+  const purchaseHistory = useDashboardHistory("purchase");
+  const openShortageHistory = useDashboardHistory("shortage", "open");
+  const resolvedShortageHistory = useDashboardHistory("shortage", "resolved");
+  const movementHistory = useDashboardHistory("movement");
+  const activityHistory = useDashboardHistory("activity", "valid");
+  const dashboardLoading = localContext.isLoading || pantry.isLoading || spendingByMonth.isLoading || spendingByCategory.isLoading || spendingByStore.isLoading || purchaseHistory.isLoading || openShortageHistory.isLoading || resolvedShortageHistory.isLoading || movementHistory.isLoading || activityHistory.isLoading;
+  const dashboardError = localContext.error || pantry.error || spendingByMonth.error || spendingByCategory.error || spendingByStore.error || purchaseHistory.error || openShortageHistory.error || resolvedShortageHistory.error || movementHistory.error || activityHistory.error;
+  const stockItems = (pantry.data?.items ?? []).filter((row) => row.tracked).slice(0, 5);
   const load = (v: View) => {
     const c = v.config as {
       filters?: HistoryQuery;
@@ -958,16 +1012,6 @@ export function ReportsPage() {
     setFieldId(c.fieldId ?? "");
     setVisualization(c.visualization ?? "table");
   };
-  if (look.error)
-    return (
-      <main className="content-wrap insights-page">
-        <h1>{t("Relatórios")}</h1>
-        <p role="alert">
-          {t("Não foi possível carregar os cadastros necessários:")}{" "}
-          {(look.error as Error).message}
-        </p>
-      </main>
-    );
   const decimalLabel = (value: number) =>
     new Intl.NumberFormat(getAppLocale(), { maximumFractionDigits: 4 }).format(value);
   const valueLabel = (g: ReportResponse["groups"][number]) =>
@@ -1017,6 +1061,68 @@ export function ReportsPage() {
           <ArrowDownToLine size={16} />
           {t("Exportar CSV")}</Button>
       </header>
+      <section className="ready-reports" aria-labelledby="ready-reports-title">
+        <div className="ready-reports-heading">
+          <div>
+            <h2 id="ready-reports-title">{t("report.ready.title")}</h2>
+            <p>{t("report.ready.period", { period: periodLabel })}</p>
+          </div>
+          <Field label={t("report.ready.periodSelect")}>
+            <Select value={periodDays} onChange={(e) => setPeriodDays(Number(e.target.value))}>
+              <option value={30}>{t("report.ready.days", { count: 30 })}</option>
+              <option value={90}>{t("report.ready.days", { count: 90 })}</option>
+              <option value={365}>{t("report.ready.days", { count: 365 })}</option>
+            </Select>
+          </Field>
+        </div>
+        {dashboardError && <div className="insight-state" role="alert"><p>{t("report.ready.error")}</p><Button variant="secondary" onClick={() => { void pantry.refetch(); void localContext.refetch(); void spendingByMonth.refetch(); void spendingByCategory.refetch(); void spendingByStore.refetch(); void purchaseHistory.refetch(); void openShortageHistory.refetch(); void resolvedShortageHistory.refetch(); void movementHistory.refetch(); void activityHistory.refetch(); }}>{t("Tentar novamente")}</Button></div>}
+        {dashboardLoading ? <p role="status">{t("report.ready.loading")}</p> : <>
+          <div className="ready-report-grid">
+            <section className="ready-report-card">
+              <h3>{t("report.ready.spendingTime")}</h3>
+              {(spendingByMonth.data?.groups ?? []).length ? <div className="ready-report-table"><table><thead><tr><th>{t("report.table.group")}</th><th>{t("metric.spending")}</th><th>{t("report.table.records")}</th></tr></thead><tbody>{spendingByMonth.data!.groups.map((g) => <tr key={g.key}><th scope="row">{g.label}</th><td>{valueLabel(g)}</td><td>{g.count}</td></tr>)}</tbody></table></div> : <p className="ready-empty">{t(spendingByMonth.isError ? "report.ready.error" : "report.ready.emptySpending")}</p>}
+            </section>
+            <section className="ready-report-card">
+              <h3>{t("report.ready.spendingCategory")}</h3>
+              {(spendingByCategory.data?.groups ?? []).length ? <div className="ready-report-table"><table><thead><tr><th>{t("report.table.group")}</th><th>{t("metric.spending")}</th><th>{t("report.table.records")}</th></tr></thead><tbody>{spendingByCategory.data!.groups.map((g) => <tr key={g.key}><th scope="row">{g.label}</th><td>{g.value === null ? t("value.unavailable") : currency(g.value, t)}</td><td>{g.count}</td></tr>)}</tbody></table></div> : <p className="ready-empty">{t(spendingByCategory.isError ? "report.ready.error" : "report.ready.emptySpending")}</p>}
+            </section>
+            <section className="ready-report-card">
+              <h3>{t("report.ready.purchases")}</h3>
+              <p className="ready-kpi">{purchaseHistory.data?.total ?? "—"}</p><p>{t("report.ready.purchaseCount")}</p>
+              {purchaseHistory.isError && <p className="ready-empty">{t("report.ready.error")}</p>}
+              {(purchaseHistory.data?.rows ?? []).length ? <ul className="ready-report-list">{purchaseHistory.data!.rows.map((purchase) => <li key={purchase.id}><Link to={purchase.source.path}>{dateLabel(purchase.occurredOn, t)} · {purchase.title}</Link><strong>{purchase.amountCents == null ? t("value.unavailable") : currency(purchase.amountCents, t)}</strong></li>)}</ul> : !purchaseHistory.isError && <p className="ready-empty">{t("report.ready.emptyPurchases")}</p>}
+            </section>
+            <section className="ready-report-card">
+              <h3>{t("report.ready.byStore")}</h3>
+              {(spendingByStore.data?.groups ?? []).length ? <div className="ready-report-table"><table><thead><tr><th>{t("report.table.group")}</th><th>{t("metric.spending")}</th><th>{t("report.table.records")}</th></tr></thead><tbody>{spendingByStore.data!.groups.map((g) => <tr key={g.key}><th scope="row">{g.label}</th><td>{g.value === null ? t("value.unavailable") : currency(g.value, t)}</td><td>{g.count}</td></tr>)}</tbody></table></div> : <p className="ready-empty">{t(spendingByStore.isError ? "report.ready.error" : "report.ready.emptyPurchases")}</p>}
+            </section>
+            <section className="ready-report-card">
+              <h3>{t("report.ready.shortages")}</h3>
+              <div className="ready-kpi-pair"><div><strong>{openShortageHistory.data?.total ?? "—"}</strong><span>{t("report.ready.openShortages")}</span></div><div><strong>{resolvedShortageHistory.data?.total ?? "—"}</strong><span>{t("report.ready.resolvedShortages")}</span></div></div>
+              {(openShortageHistory.isError || resolvedShortageHistory.isError) && <p className="ready-empty">{t("report.ready.error")}</p>}
+              {(openShortageHistory.data?.rows.length ?? 0) + (resolvedShortageHistory.data?.rows.length ?? 0) ? <ul className="ready-report-list">{[...(openShortageHistory.data?.rows ?? []), ...(resolvedShortageHistory.data?.rows ?? [])].slice(0,5).map((row) => <li key={row.id}><Link to={row.source.path}>{row.title}</Link><span>{dateLabel(row.occurredOn, t)} · {historyStatusLabel("shortage", row.status, t)}</span></li>)}</ul> : !openShortageHistory.isError && !resolvedShortageHistory.isError && <p className="ready-empty">{t("report.ready.emptyShortages")}</p>}
+            </section>
+            <section className="ready-report-card">
+              <h3>{t("report.ready.stockMovements")}</h3>
+              <p className="ready-kpi">{movementHistory.data?.total ?? "—"}</p><p>{t("report.ready.movementCount")}</p>
+              {movementHistory.isError && <p className="ready-empty">{t("report.ready.error")}</p>}
+              {(movementHistory.data?.rows ?? []).length ? <ul className="ready-report-list">{movementHistory.data!.rows.map((movement) => <li key={movement.id}><Link to={movement.source.path}>{movement.title}</Link><span>{dateLabel(movement.occurredOn, t)} · {movement.quantity == null ? t("value.unavailable") : `${quantity(movement.quantity, t)} ${movement.unitName ?? ""}`} · {historyStatusLabel("movement", movement.status, t)}</span></li>)}</ul> : !movementHistory.isError && <p className="ready-empty">{t("report.ready.emptyMovements")}</p>}
+              <h4>{t("report.ready.currentStock")}</h4>
+              {pantry.isError ? <p className="ready-empty">{t("report.ready.error")}</p> : stockItems.length ? <ul className="ready-report-list">{stockItems.map((item) => <li key={item.id}><Link to={`/estoque?id=${encodeURIComponent(item.id)}`}>{item.name}</Link><span>{item.balance == null ? t("value.unavailable") : `${quantity(item.balance, t)} ${look.catalog.find((entry) => entry.id === item.unitId)?.name ?? ""}`}</span></li>)}</ul> : <p className="ready-empty">{t("report.ready.emptyStock")}</p>}
+            </section>
+            <section className="ready-report-card">
+              <h3>{t("report.ready.activities")}</h3>
+              <p className="ready-kpi">{activityHistory.data?.total ?? "—"}</p><p>{t("unit.activities")}</p>
+              {activityHistory.isError && <p className="ready-empty">{t("report.ready.error")}</p>}
+              {(activityHistory.data?.rows ?? []).length ? <ul className="ready-report-list">{activityHistory.data!.rows.map((activity) => <li key={activity.id}><Link to={activity.source.path}>{activity.title}</Link><span>{dateLabel(activity.occurredOn, t)} · {activity.personName ?? activity.createdByName ?? t("common.emDash")}</span></li>)}</ul> : !activityHistory.isError && <p className="ready-empty">{t("report.ready.emptyActivities")}</p>}
+            </section>
+          </div>
+          <p className="ready-report-footnote">{t("report.ready.stockFootnote")}</p>
+        </>}
+      </section>
+      <details className="report-customization" open={customizationOpen} onToggle={(event) => setCustomizationOpen(event.currentTarget.open)}>
+        <summary><SlidersHorizontal size={16} />{t("report.ready.customize")}</summary>
+      {look.error && <p role="alert" className="insight-error">{t("Não foi possível carregar os cadastros necessários:")} {(look.error as Error).message}</p>}
       <ViewBar
         scope="report"
         views={views.data ?? []}
@@ -1316,6 +1422,7 @@ export function ReportsPage() {
           </table>
         </div>
       )}
+      </details>
     </main>
   );
 }

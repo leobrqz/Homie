@@ -21,6 +21,7 @@ const pantryItemConversions = z.array(
 export const pantryItemInput = z.object({
   name: z.string().trim().min(1).max(160),
   categoryId: id.nullable().optional(),
+  tagIds: z.array(id).max(50).refine((ids) => new Set(ids).size === ids.length).optional(),
   unitId: id.nullable().optional(),
   locationId: nullableId,
   notes: z.string().max(2000).nullable().optional(),
@@ -160,6 +161,7 @@ export interface PantryItemView {
   id: string;
   name: string;
   categoryId: string | null;
+  tagIds: string[];
   unitId: string | null;
   locationId: string | null;
   notes: string | null;
