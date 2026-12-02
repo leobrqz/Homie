@@ -60,6 +60,7 @@ describe("Household timezone selector", () => {
 
   it("preserves an already configured timezone outside the preset list", async () => {
     renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.household", { ns: "settings" }) }));
 
     const selector = screen.getByRole("combobox");
     expect(selector).toHaveProperty("value", "Europe/Lisbon");
@@ -75,6 +76,7 @@ describe("Household timezone selector", () => {
 
   it("shows friendly Portuguese labels and submits the selected IANA ID", async () => {
     renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.household", { ns: "settings" }) }));
 
     const selector = screen.getByRole("combobox");
     expect(screen.getByRole("option", { name: i18n.t("timezone.saoPaulo", { ns: "settings" }) }).getAttribute("value")).toBe("America/Sao_Paulo");
@@ -112,6 +114,7 @@ describe("Household timezone selector", () => {
   it("localizes household, resident, and payment instrument labels in English", async () => {
     await changeAppLanguage("en");
     renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("settings.household", { ns: "settings" }) }));
 
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     expect(screen.getByLabelText("Household name")).toHaveProperty("value", "Casa");

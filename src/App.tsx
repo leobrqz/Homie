@@ -390,6 +390,14 @@ export function LocalAppLayout({
             {t("navigation.overview")}
           </NavLink>
           <NavLink
+            to="/assistente"
+            pathname={location.pathname}
+            onClick={() => setMobileOpen(false)}
+            icon={<MessageCircle size={17} />}
+          >
+            {t("navigation.chat")}
+          </NavLink>
+          <NavLink
             to="/estoque"
             pathname={location.pathname}
             onClick={() => setMobileOpen(false)}
@@ -454,14 +462,6 @@ export function LocalAppLayout({
             {t("navigation.reports")}
           </NavLink>
           <NavLink
-            to="/assistente"
-            pathname={location.pathname}
-            onClick={() => setMobileOpen(false)}
-            icon={<MessageCircle size={17} />}
-          >
-            {t("navigation.chat")}
-          </NavLink>
-          <NavLink
             to="/configuracoes"
             pathname={location.pathname}
             exact
@@ -472,13 +472,6 @@ export function LocalAppLayout({
           </NavLink>
         </nav>
         <div className="sidebar-bottom">
-          <LanguageSwitcher
-            expanded={languagePanelExpanded}
-            onExpandedChange={(expanded) => {
-              setLanguagePanelExpanded(expanded);
-              if (expanded) setSidebarCollapsed(false);
-            }}
-          />
           {compactDesktop ? <div className="profile-line compact-profile-line">
             <button
               ref={compactMemberTriggerRef}
@@ -598,7 +591,7 @@ export function LocalAppLayout({
           </button>
           <Brand />
         </header>
-        <main className="page">
+        <main className={`page${location.pathname === "/assistente" ? " page-chat" : ""}`}>
           <Outlet context={{ activeMemberId }} />
         </main>
       </div>

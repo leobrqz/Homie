@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { getAppLocale, tr } from "../../i18n";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Archive, Check, Download, House, Plus, Smartphone, Tag, Users } from "lucide-react";
@@ -51,7 +52,7 @@ const TIMEZONE_OPTIONS = [
 
 export function SettingsPage() {
   useTranslation();
-  const [section, setSection] = useState<"household" | "members" | "fields" | "mobile" | "updates" | "windows-updates" | CatalogKind>("household");
+  const [section, setSection] = useState<"general" | "household" | "members" | "fields" | "mobile" | "updates" | "windows-updates" | CatalogKind>("general");
   const hasWindowsUpdater = !isNativeApp() && getWindowsUpdateBridge() !== null;
 
   return (
@@ -62,6 +63,7 @@ export function SettingsPage() {
       </div>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={tr("settings.settings.sections", "settings")}>
+          <button className={section === "general" ? "selected" : ""} onClick={() => setSection("general")}>{tr("settings.general", "settings")}</button>
           <button className={section === "household" ? "selected" : ""} onClick={() => setSection("household")}><House size={16} />{tr("settings.household", "settings")}</button>
           <button className={section === "members" ? "selected" : ""} onClick={() => setSection("members")}><Users size={16} />{tr("settings.residents", "settings")}</button>
           <div className="settings-nav-label"><Tag size={14} />{tr("settings.registrations", "settings")}</div>
@@ -72,7 +74,7 @@ export function SettingsPage() {
           {!isNativeApp() && <button className={section === "mobile" ? "selected" : ""} onClick={() => setSection("mobile")}><Smartphone size={16} />{tr("settings.mobile.access", "settings")}</button>}
         </nav>
         <section className="settings-content">
-          {section === "household" ? <HouseholdPanel /> : section === "members" ? <MembersPanel /> : section === "fields" ? <FieldsSettingsPanel /> : section === "mobile" ? <MobileSharingPanel /> : section === "updates" ? <AndroidUpdateCard /> : section === "windows-updates" ? <WindowsUpdateCard /> : <CatalogPanel kind={section} />}
+          {section === "general" ? <div className="settings-preferences"><div className="section-heading"><div><h2>{tr("settings.general", "settings")}</h2><p>{tr("settings.language.preference", "settings")}</p></div></div><LanguageSwitcher expanded /></div> : section === "household" ? <HouseholdPanel /> : section === "members" ? <MembersPanel /> : section === "fields" ? <FieldsSettingsPanel /> : section === "mobile" ? <MobileSharingPanel /> : section === "updates" ? <AndroidUpdateCard /> : section === "windows-updates" ? <WindowsUpdateCard /> : <CatalogPanel kind={section} />}
         </section>
       </div>
     </div>
