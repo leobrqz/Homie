@@ -6,8 +6,9 @@ type SendResult = { assistantMessage: ChatMessage };
 
 const pause = (signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
   if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
-  const onAbort = () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); };
-  const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, 120);
+  const timer: { id?: ReturnType<typeof setTimeout> } = {};
+  const onAbort = () => { if (timer.id) clearTimeout(timer.id); reject(new DOMException("Aborted", "AbortError")); };
+  timer.id = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, 120);
   signal?.addEventListener("abort", onAbort, { once: true });
 });
 
