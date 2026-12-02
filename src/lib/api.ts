@@ -229,7 +229,7 @@ async function nativeRequest(
 
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; headers?: HeadersInit } = {},
+  options: { method?: string; body?: unknown; headers?: HeadersInit; signal?: AbortSignal; cache?: RequestCache } = {},
 ): Promise<T> {
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -260,6 +260,8 @@ export async function api<T>(
       credentials: "same-origin",
       headers,
       body: requestBody,
+      signal: options.signal,
+      cache: options.cache,
     });
   } catch {
     throw new LocalizedApiError("request_failed");

@@ -83,6 +83,17 @@ async function runtimeStatus(runtime?: AiChatRuntime) {
 }
 
 type ChatRow = { id: string; household_id: string; member_id: string; title: string; codex_thread_id: string | null; workspace_path: string; created_at: string; updated_at: string; last_message_at: string | null };
+type ChatAssistantMessage = { id: string; role: string; content: string; status: string; createdAt: string };
+function getUserAttachments(db: Database.Database, messageId: string) {
+  return db.prepare("SELECT id,file_name fileName,mime_type mimeType,size_bytes sizeBytes FROM ai_chat_attachments WHERE message_id=? ORDER BY position").all(messageId);
+}
+function getAssistantMessage(db: Database.Database, chatId: string, messageId: string): ChatAssistantMessage | undefined {
+  return db.prepare("SELECT id,role,content,status,created_at createdAt FROM ai_chat_messages WHERE chat_id=? AND in_reply_to_message_id=? AND role='assistant'")
+    .get(chatId, messageId) as ChatAssistantMessage | undefined;
+}
+function getCompletedTurnResult(db: Database.Database, chatId: string, messageId: string) {
+  return { userMessageId: messageId, userAttachments: getUserAttachments(db, messageId), assistantMessage: getAssistantMessage(db, chatId, messageId) ?? null };
+}
 function getChat(db: Database.Database, actor: { householdId: string; memberId: string }, chatId: string): ChatRow {
   const row = db.prepare("SELECT * FROM ai_chats WHERE id=? AND household_id=? AND member_id=?").get(chatId, actor.householdId, actor.memberId) as ChatRow | undefined;
   if (!row) throw new ApiError(404, "chat_not_found", "Conversa não encontrada para este morador.");
@@ -120,8 +131,9 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
     return { id, title: input.data.title ?? "Nova conversa", createdAt: at, updatedAt: at, lastMessageAt: null, model: status.model, effort: status.effort };
   });
 
-  routes.get("/api/ai/chats/:id/messages", async (request) => {
+  routes.get("/api/ai/chats/:id/messages", async (request, reply) => {
     const actor = context.requireActor(request);
+    reply.header("Cache-Control", "private, no-store");
     const chatId = (request.params as { id: string }).id;
     getChat(context.db, actor, chatId);
     const rows = context.db.prepare("SELECT id,role,content,status,created_at createdAt,CASE WHEN role='user' THEN idempotency_key ELSE NULL END idempotencyKey FROM ai_chat_messages WHERE chat_id=? ORDER BY created_at,id").all(chatId) as Array<Record<string, unknown> & { id: string }>;
@@ -139,18 +151,17 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
     return reply.send(file.content);
   });
 
-  routes.get("/api/ai/chats/:id/turns/:key", async (request) => {
+  routes.get("/api/ai/chats/:id/turns/:key", async (request, reply) => {
     const actor = context.requireActor(request);
+    reply.header("Cache-Control", "private, no-store");
     const { id: chatId, key } = request.params as { id: string; key: string };
     getChat(context.db, actor, chatId);
-    const message = context.db.prepare("SELECT id,status,created_at createdAt FROM ai_chat_messages WHERE chat_id=? AND role='user' AND idempotency_key=?")
-      .get(chatId, key) as { id: string; status: "processing" | "completed" | "failed"; createdAt: string } | undefined;
+    const message = context.db.prepare("SELECT id,status,retry_safe retrySafe,created_at createdAt FROM ai_chat_messages WHERE chat_id=? AND role='user' AND idempotency_key=?")
+      .get(chatId, key) as { id: string; status: "processing" | "completed" | "failed"; retrySafe: number; createdAt: string } | undefined;
     if (!message) return { status: "pending", text: "" }; // authorized chat; POST may not have persisted its idempotency key yet
     const active = activeTurns.get(message.id);
-    const assistant = message.status === "completed"
-      ? context.db.prepare("SELECT content FROM ai_chat_messages WHERE in_reply_to_message_id=? AND role='assistant'").get(message.id) as { content: string } | undefined
-      : undefined;
-    return { status: message.status, text: active?.text ?? assistant?.content ?? "" };
+    const result = message.status === "completed" ? getCompletedTurnResult(context.db, chatId, message.id) : undefined;
+    return { status: message.status, text: active?.text ?? result?.assistantMessage?.content ?? "", ...(result ? { result } : {}), ...(message.status === "failed" ? { retrySafe: message.retrySafe === 1 } : {}) };
   });
 
   routes.post("/api/ai/chats/:id/messages", { bodyLimit: uploadBodyLimit }, async (request, reply) => {
@@ -168,10 +179,7 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
       if (existing.status === "failed" && existing.retrySafe !== 1)
         throw new ApiError(409, "chat_retry_ambiguous", "Confira o histórico da conversa antes de tentar outra mensagem; uma ação pode já ter sido registrada.");
       if (existing.status === "completed") {
-        const assistant = context.db.prepare("SELECT id,role,content,status,created_at createdAt FROM ai_chat_messages WHERE chat_id=? AND in_reply_to_message_id=?")
-          .get(chatId, existing.id);
-        const userAttachments = context.db.prepare("SELECT id,file_name fileName,mime_type mimeType,size_bytes sizeBytes FROM ai_chat_attachments WHERE message_id=? ORDER BY position").all(existing.id);
-        return { replayed: true, userMessageId: existing.id, userAttachments, assistantMessage: assistant ?? null };
+        return { replayed: true, ...getCompletedTurnResult(context.db, chatId, existing.id) };
       }
     }
     let prompt = input.content;
@@ -251,8 +259,7 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
       turn.status = "completed";
       turn.text = result.text;
       reply.code(201);
-      const userAttachments = context.db.prepare("SELECT id,file_name fileName,mime_type mimeType,size_bytes sizeBytes FROM ai_chat_attachments WHERE message_id=? ORDER BY position").all(messageId);
-      return { replayed: false, userMessageId: messageId, userAttachments, assistantMessage: { id: answerId, role: "assistant", content: result.text, status: "completed", createdAt: answerAt }, model: result.model, effort: result.effort };
+      return { replayed: false, ...getCompletedTurnResult(context.db, chatId, messageId), model: result.model, effort: result.effort };
     } catch (error) {
       turn.status = "failed";
       context.db.prepare("UPDATE ai_chat_messages SET status='failed' WHERE id=? AND status='processing'").run(messageId);

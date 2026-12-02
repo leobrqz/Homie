@@ -52,6 +52,7 @@ describe("OurHome Codex chat routes", () => {
     const history = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/messages`, headers });
     expect(history.json()).toHaveLength(2);
     expect(history.json().find((message: { role: string }) => message.role === "user").idempotencyKey).toBe(payload.idempotencyKey);
+    expect(history.headers["cache-control"]).toBe("private, no-store");
   });
 
   it("exposes incremental text until completion, then final text and no active cache", async () => {
@@ -70,6 +71,7 @@ describe("OurHome Codex chat routes", () => {
     emit?.("Resposta ");
     const partial = await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers });
     expect(partial.json()).toEqual({ status: "processing", text: "Resposta " });
+    expect(partial.headers["cache-control"]).toBe("private, no-store");
     emit?.("final");
     try {
       const beforeFinish = await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers });
@@ -78,7 +80,9 @@ describe("OurHome Codex chat routes", () => {
       finish({ text: "Resposta final", threadId: "thread-1", model: "gpt-6-luna", effort: "max" });
       await post;
     }
-    expect((await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers })).json()).toEqual({ status: "completed", text: "Resposta final" });
+    const final = await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers });
+    expect(final.json()).toMatchObject({ status: "completed", text: "Resposta final", result: { userMessageId: expect.any(String), userAttachments: [], assistantMessage: { role: "assistant", content: "Resposta final", status: "completed" } } });
+    expect(final.headers["cache-control"]).toBe("private, no-store");
   });
 
   it("retries a failed turn only when no write reached the OurHome broker", async () => {
@@ -90,6 +94,7 @@ describe("OurHome Codex chat routes", () => {
     const failedReadOnly = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload });
     expect(failedReadOnly.statusCode).toBe(503);
     expect(failedReadOnly.json().error).toMatchObject({ code: "codex_usage_limit", retryAt: "2026-12-04T00:00:00.000Z" });
+    expect((await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/turns/${payload.idempotencyKey}`, headers })).json()).toMatchObject({ status: "failed", retrySafe: true });
     const retried = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload });
     expect(retried.statusCode).toBe(201);
 
@@ -101,6 +106,7 @@ describe("OurHome Codex chat routes", () => {
     const failedWrite = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload: unsafePayload });
     expect(failedWrite.statusCode).toBe(503);
     expect(failedWrite.json().error.code).toBe("chat_retry_ambiguous");
+    expect((await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/turns/${unsafePayload.idempotencyKey}`, headers })).json()).toMatchObject({ status: "failed", retrySafe: false });
     const refused = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload: unsafePayload });
     expect(refused.statusCode).toBe(409);
     expect(refused.json().error.code).toBe("chat_retry_ambiguous");
@@ -122,6 +128,7 @@ describe("OurHome Codex chat routes", () => {
     const otherHeaders = { "x-ourhome-member-id": other.json().id as string };
     const otherChats = await app.inject({ method: "GET", url: "/api/ai/chats", headers: otherHeaders });
     const hidden = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/messages`, headers: otherHeaders });
+    const hiddenTurn = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/turns/owner-message-1`, headers: otherHeaders });
     const forbiddenWrite = await app.inject({
       method: "POST",
       url: `/api/ai/chats/${chatId}/messages`,
@@ -132,6 +139,7 @@ describe("OurHome Codex chat routes", () => {
     expect(otherChats.json()).toEqual([]);
     expect(hidden.statusCode).toBe(404);
     expect(hidden.json().error.code).toBe("chat_not_found");
+    expect(hiddenTurn.statusCode).toBe(404);
     expect(forbiddenWrite.statusCode).toBe(404);
     expect(forbiddenWrite.json().error.code).toBe("chat_not_found");
     expect(runtime.sendTurn).toHaveBeenCalledTimes(1);
@@ -154,6 +162,8 @@ describe("OurHome Codex chat routes", () => {
     expect(runtime.sendTurn).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: "O que é isso?", attachments: [expect.objectContaining({ mimeType: "image/png", dataUrl: expect.stringMatching(/^data:image\/png;base64,/) })] }));
     const replay = await app.inject(options);
     expect(replay.json().replayed).toBe(true);
+    const turn = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/turns/image-msg-001`, headers });
+    expect(turn.json()).toMatchObject({ status: "completed", result: { userMessageId: first.json().userMessageId, userAttachments: first.json().userAttachments, assistantMessage: first.json().assistantMessage } });
     expect(runtime.sendTurn).toHaveBeenCalledTimes(1);
     const changed = Buffer.from(tinyPng); changed[28] ^= 1;
     const conflict = await app.inject({ ...options, payload: chatMultipart("O que é isso?", "image-msg-001", changed) });
