@@ -205,6 +205,30 @@ export class LanServerController {
   }
 
   private operations: Promise<unknown> = Promise.resolve();
+  private automaticTimer: NodeJS.Timeout | undefined;
+  private automaticStopped = false;
+
+  /** Desktop hosts poll the OS inventory without blocking the loopback API. */
+  startAutomatic(): void {
+    if (this.automaticTimer) return;
+    this.automaticStopped = false;
+    const reconcile = () => {
+      if (this.automaticStopped || this.server) return;
+      const candidates = this.interfaces();
+      const selected = candidates.find((entry) => entry.name.toLowerCase().includes("tailscale"))
+        ?? candidates.find((entry) => isRfc1918Ipv4(entry.address));
+      if (selected) void this.start(selected.address).catch(() => undefined);
+    };
+    reconcile();
+    this.automaticTimer = setInterval(reconcile, 2_000);
+    this.automaticTimer.unref();
+  }
+
+  stopAutomatic(): void {
+    this.automaticStopped = true;
+    if (this.automaticTimer) clearInterval(this.automaticTimer);
+    this.automaticTimer = undefined;
+  }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const result = this.operations.then(operation, operation);
@@ -245,6 +269,7 @@ export class LanServerController {
   }
 
   stop(): Promise<void> {
+    this.stopAutomatic();
     return this.enqueue(() => this.stopActive());
   }
 
