@@ -42,6 +42,27 @@ describe("OurHome Codex chat routes", () => {
     expect(history.json()).toHaveLength(2);
   });
 
+  it("exposes incremental text until completion, then final text and no active cache", async () => {
+    let emit: ((delta: string) => void) | undefined;
+    let finish!: (value: { text: string; threadId: string; model: string; effort: string }) => void;
+    vi.mocked(runtime.sendTurn).mockImplementationOnce(async ({ onDelta }) => {
+      emit = onDelta;
+      return new Promise(resolve => { finish = resolve; });
+    });
+    const headers = { "x-ourhome-member-id": memberId };
+    const { json: chat } = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const key = "stream-msg-1";
+    const post = app.inject({ method: "POST", url: `/api/ai/chats/${chat.id}/messages`, headers, payload: { content: "pergunta", idempotencyKey: key } });
+    await vi.waitFor(() => expect(emit).toBeTypeOf("function"));
+    emit?.("Resposta ");
+    const partial = await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers });
+    expect(partial.json()).toEqual({ status: "processing", text: "Resposta " });
+    emit?.("final");
+    finish({ text: "Resposta final", threadId: "thread-1", model: "gpt-6-luna", effort: "max" });
+    await post;
+    expect((await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers })).json()).toEqual({ status: "completed", text: "Resposta final" });
+  });
+
   it("scopes chat lists, histories, and writes to the active member and reports runtime availability", async () => {
     const headers = { "x-ourhome-member-id": memberId };
     const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });

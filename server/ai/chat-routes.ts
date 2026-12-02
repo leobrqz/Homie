@@ -8,8 +8,11 @@ import { ApiError } from "../core/errors.js";
 export type AiChatRuntime = {
   status(): Promise<{ available: boolean; code?: string; message?: string; model: string; effort: string }>;
   prepareConversation(chatId: string): Promise<string>;
-  sendTurn(input: { chatId: string; threadId: string | null; workspacePath: string; memberId: string; prompt: string }): Promise<{ text: string; threadId: string; model: string; effort: string }>;
+  sendTurn(input: { chatId: string; threadId: string | null; workspacePath: string; memberId: string; prompt: string; onDelta?: (delta: string) => void }): Promise<{ text: string; threadId: string; model: string; effort: string }>;
 };
+
+type ActiveTurn = { chatId: string; memberId: string; text: string; status: "processing" | "completed" | "failed" };
+const activeTurns = new Map<string, ActiveTurn>();
 
 const newChatInput = z.object({ title: z.string().trim().min(1).max(120).optional() });
 const messageInput = z.object({ content: z.string().trim().min(1).max(8000), idempotencyKey: z.string().trim().min(8).max(200) });
@@ -64,6 +67,20 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
       .all(chatId);
   });
 
+  app.get("/api/ai/chats/:id/turns/:key", async (request) => {
+    const actor = context.requireActor(request);
+    const { id: chatId, key } = request.params as { id: string; key: string };
+    getChat(context.db, actor, chatId);
+    const message = context.db.prepare("SELECT id,status,created_at createdAt FROM ai_chat_messages WHERE chat_id=? AND role='user' AND idempotency_key=?")
+      .get(chatId, key) as { id: string; status: "processing" | "completed" | "failed"; createdAt: string } | undefined;
+    if (!message) throw new ApiError(404, "chat_turn_not_found", "Turno não encontrado para este morador.");
+    const active = activeTurns.get(message.id);
+    const assistant = message.status === "completed"
+      ? context.db.prepare("SELECT content FROM ai_chat_messages WHERE in_reply_to_message_id=? AND role='assistant'").get(message.id) as { content: string } | undefined
+      : undefined;
+    return { status: message.status, text: active?.text ?? assistant?.content ?? "" };
+  });
+
   app.post("/api/ai/chats/:id/messages", async (request, reply) => {
     const actor = context.requireActor(request);
     const chatId = (request.params as { id: string }).id;
@@ -88,6 +105,9 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
         .run(at, at, chatId);
     }).immediate();
 
+    const turn: ActiveTurn = { chatId, memberId: actor.memberId, text: "", status: "processing" };
+    activeTurns.set(messageId, turn);
+
     try {
       const result = await runtime.sendTurn({
         chatId,
@@ -95,6 +115,7 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
         workspacePath: chat.workspace_path,
         memberId: actor.memberId,
         prompt: input.data.content,
+        onDelta: delta => { turn.text += delta; },
       });
       const answerAt = now(), answerId = randomUUID();
       context.db.transaction(() => {
@@ -104,12 +125,17 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
         context.db.prepare("INSERT INTO ai_chat_messages(id,chat_id,role,content,status,in_reply_to_message_id,created_at) VALUES(?,?,'assistant',?,'completed',?,?)")
           .run(answerId, chatId, result.text, messageId, answerAt);
       }).immediate();
+      turn.status = "completed";
+      turn.text = result.text;
       reply.code(201);
       return { replayed: false, userMessageId: messageId, assistantMessage: { id: answerId, role: "assistant", content: result.text, status: "completed", createdAt: answerAt }, model: result.model, effort: result.effort };
     } catch (error) {
+      turn.status = "failed";
       context.db.prepare("UPDATE ai_chat_messages SET status='failed' WHERE id=? AND status='processing'").run(messageId);
       const detail = error instanceof Error ? error.message : "Falha desconhecida no Codex.";
       throw new ApiError(503, "codex_turn_failed", detail);
+    } finally {
+      activeTurns.delete(messageId);
     }
   });
 }

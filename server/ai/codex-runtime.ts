@@ -338,6 +338,8 @@ class CodexChatSession {
   private readonly unexpectedRequests: string[] = [];
   private readonly itemTypes = new Set<string>();
   private readonly assistantTextByTurn = new Map<string, string>();
+  private activeDeltaHandler?: (delta: string) => void;
+  private activeTurnId?: string;
   private readonly completedTurns: Array<{ threadId: string; turn: RpcRecord }> = [];
   private busy = false;
 
@@ -359,6 +361,7 @@ class CodexChatSession {
       const delta = typeof params.delta === "string" ? params.delta : "";
       if (!turnId || !itemId || !delta) return;
       this.assistantTextByTurn.set(`${turnId}:${itemId}`, `${this.assistantTextByTurn.get(`${turnId}:${itemId}`) ?? ""}${delta}`);
+      if (turnId === this.activeTurnId) this.activeDeltaHandler?.(delta);
     }));
     rpc.onAny(event => {
       if (event.method === "turn/completed") {
@@ -389,15 +392,16 @@ class CodexChatSession {
     }
   }
 
-  async sendTurn(prompt: string): Promise<{ text: string; threadId: string; model: string; effort: string }> {
+  async sendTurn(prompt: string, onDelta?: (delta: string) => void): Promise<{ text: string; threadId: string; model: string; effort: string }> {
     if (this.busy) throw new Error("Esta conversa já está processando outra mensagem.");
     this.busy = true;
     this.dynamicToolCalls.clear();
     this.unexpectedRequests.length = 0;
     this.itemTypes.clear();
+    this.activeDeltaHandler = onDelta;
     const turnCount = this.completedTurns.filter(entry => entry.threadId === this.threadId).length;
     try {
-      await this.rpc.request("turn/start", {
+      const started = await this.rpc.request<RpcRecord>("turn/start", {
         threadId: this.threadId,
         model: MODEL,
         effort: EFFORT,
@@ -406,6 +410,8 @@ class CodexChatSession {
         environments: [],
         input: [{ type: "text", text: prompt }],
       }, RPC_TIMEOUT_MS);
+      const turnStart = (started.turn as RpcRecord | undefined)?.id;
+      this.activeTurnId = typeof turnStart === "string" ? turnStart : undefined;
       const deadline = Date.now() + TURN_TIMEOUT_MS;
       let completion: RpcRecord | undefined;
       while (Date.now() < deadline) {
@@ -430,6 +436,8 @@ class CodexChatSession {
       if (!text.trim()) throw new Error("O Codex concluiu o turno sem produzir uma resposta de texto.");
       return { text: text.trim(), threadId: this.threadId, model: MODEL, effort: EFFORT };
     } finally {
+      this.activeDeltaHandler = undefined;
+      this.activeTurnId = undefined;
       this.busy = false;
     }
   }
@@ -738,7 +746,7 @@ export function createCodexChatRuntime(options: CodexChatRuntimeOptions): AiChat
       const session = await getSession(input);
       if (closed) throw new Error("O runtime de chat está encerrado.");
       if (session.memberId !== input.memberId) throw new Error("A conversa não pertence ao morador autenticado desta solicitação.");
-      return session.sendTurn(input.prompt);
+      return session.sendTurn(input.prompt, input.onDelta);
     },
     async close() {
       closed = true;
