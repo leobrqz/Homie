@@ -207,17 +207,24 @@ export class LanServerController {
   private operations: Promise<unknown> = Promise.resolve();
   private automaticTimer: NodeJS.Timeout | undefined;
   private automaticStopped = false;
+  private automaticAttempt: Promise<unknown> | undefined;
 
   /** Desktop hosts poll the OS inventory without blocking the loopback API. */
   startAutomatic(): void {
     if (this.automaticTimer) return;
     this.automaticStopped = false;
     const reconcile = () => {
-      if (this.automaticStopped || this.server) return;
+      if (this.automaticStopped || this.server || this.automaticAttempt) return;
       const candidates = this.interfaces();
-      const selected = candidates.find((entry) => entry.name.toLowerCase().includes("tailscale"))
-        ?? candidates.find((entry) => isRfc1918Ipv4(entry.address));
-      if (selected) void this.start(selected.address).catch(() => undefined);
+      const selected = candidates.find((entry) => entry.name.toLowerCase().includes("tailscale")
+        && isAllowedLanIpv4(entry.address) && !isRfc1918Ipv4(entry.address));
+      if (selected) {
+        const attempt = this.start(selected.address);
+        this.automaticAttempt = attempt;
+        void attempt.catch(() => undefined).finally(() => {
+          if (this.automaticAttempt === attempt) this.automaticAttempt = undefined;
+        });
+      }
     };
     reconcile();
     this.automaticTimer = setInterval(reconcile, 2_000);

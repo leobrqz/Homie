@@ -121,7 +121,8 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       });
     }
     await app.listen({ host, port });
-    if (process.env.OURHOME_DESKTOP_LAUNCHER === "1") lanController.startAutomatic();
+    if (process.env.OURHOME_DESKTOP_LAUNCHER === "1" && !process.env.OURHOME_TEST_INSTANCE_SUFFIX)
+      lanController.startAutomatic();
   } catch (error) {
     await app.close().catch(() => undefined);
     throw error;

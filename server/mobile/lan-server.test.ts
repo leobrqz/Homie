@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash, createPrivateKey, X509Certificate } from "node:crypto";
 import selfsigned from "selfsigned";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openDatabase } from "../core/db.js";
 import { MobileAccess } from "./mobile-access.js";
 import { getLanInterfaces, isAllowedLanIpv4, LanServerController, loadOrCreateCertificate } from "./lan-server.js";
@@ -304,5 +304,69 @@ describe("LAN server lifecycle and TLS identity", () => {
     await controller.stop();
     expect(httpsCloseCount).toBe(1);
     expect(discoveryCloseCount).toBe(1);
+  });
+
+  it("automatically starts only on Tailscale, detects it late, and stops polling", async () => {
+    vi.useFakeTimers();
+    const database = openDatabase(":memory:");
+    databases.push(database);
+    let interfaces: { name: string; address: string }[] = [{ name: "Ethernet", address: "192.168.1.20" }];
+    const listens: string[] = [];
+    const controller = new LanServerController(
+      new MobileAccess(database),
+      () => ({
+        listen: async ({ host }) => { listens.push(host); return `https://${host}:3032`; },
+        close: async () => undefined,
+      }),
+      () => interfaces,
+      async () => ({ key: "test-key", cert: "test-cert", fingerprint: "ab".repeat(32) }),
+      noDiscovery,
+    );
+
+    controller.startAutomatic();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(listens).toEqual([]);
+
+    interfaces = [...interfaces, { name: "Tailscale", address: "100.100.10.20" }];
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(listens).toEqual(["100.100.10.20"]);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(listens).toHaveLength(1);
+
+    await controller.stop();
+    interfaces = [...interfaces, { name: "Tailscale", address: "100.100.10.21" }];
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(listens).toEqual(["100.100.10.20"]);
+    vi.useRealTimers();
+  });
+
+  it("does not enqueue repeated automatic starts while certificate creation is pending", async () => {
+    vi.useFakeTimers();
+    const database = openDatabase(":memory:");
+    databases.push(database);
+    let resolveCertificate!: (identity: { key: string; cert: string; fingerprint: string }) => void;
+    let certificateCalls = 0;
+    let closeCalls = 0;
+    const certificatePending = new Promise<{ key: string; cert: string; fingerprint: string }>((resolve) => {
+      resolveCertificate = resolve;
+    });
+    const controller = new LanServerController(
+      new MobileAccess(database),
+      () => ({ listen: async () => "https://100.100.10.20:3032", close: async () => { closeCalls += 1; } }),
+      () => [{ name: "Tailscale", address: "100.100.10.20" }],
+      async () => { certificateCalls += 1; return certificatePending; },
+      noDiscovery,
+    );
+    controller.startAutomatic();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(certificateCalls).toBe(1);
+
+    const stopping = controller.stop();
+    resolveCertificate({ key: "test-key", cert: "test-cert", fingerprint: "ab".repeat(32) });
+    await stopping;
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(certificateCalls).toBe(1);
+    expect(closeCalls).toBe(1);
+    vi.useRealTimers();
   });
 });
