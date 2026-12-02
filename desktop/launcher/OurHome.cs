@@ -173,24 +173,36 @@ internal static class OurHomeLauncher
 
         private void RegisterHomiePath()
         {
+            if (!File.Exists(Path.Combine(_currentRoot, "homie.cmd"))) return;
+            var processPath = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Process) ?? "";
+            var processUpdated = AppendPath(processPath, _currentRoot);
+            Environment.SetEnvironmentVariable("Path", processUpdated, EnvironmentVariableTarget.Process);
             try
             {
-                using (var key = Registry.CurrentUser.OpenSubKey("Environment", true))
+                bool changed = false;
+                using (var key = Registry.CurrentUser.CreateSubKey("Environment"))
                 {
                     if (key == null) throw new InvalidOperationException("HKCU\\Environment não está disponível para gravação.");
-                    var existing = Convert.ToString(key.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames)) ?? "";
-                    var parts = existing.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
-                    var found = false;
-                    foreach (var part in parts) if (String.Equals(part.Trim().TrimEnd('\\'), _currentRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) found = true;
-                    var updated = found ? existing : (String.IsNullOrEmpty(existing) ? _currentRoot : existing.TrimEnd(';') + ";" + _currentRoot);
-                    if (!found) key.SetValue("Path", updated, RegistryValueKind.ExpandString);
-                    Environment.SetEnvironmentVariable("Path", updated, EnvironmentVariableTarget.Process);
-                    Environment.SetEnvironmentVariable("PATH", updated, EnvironmentVariableTarget.Process);
-                    UIntPtr result;
-                    SendMessageTimeout(HwndBroadcast, 0x001A, UIntPtr.Zero, "Environment", 2, 5000, out result);
+                    var raw = key.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames);
+                    var existing = Convert.ToString(raw) ?? "";
+                    var updated = AppendPath(existing, _currentRoot);
+                    if (!String.Equals(updated, existing, StringComparison.Ordinal))
+                    {
+                        var kind = key.GetValueKind("Path");
+                        key.SetValue("Path", updated, kind);
+                        changed = true;
+                    }
                 }
+                if (changed) { UIntPtr result; SendMessageTimeout(HwndBroadcast, 0x001A, UIntPtr.Zero, "Environment", 2, 5000, out result); }
             }
             catch (Exception ex) { Log("Não foi possível registrar homie no Path do usuário: " + ex.Message); }
+        }
+
+        private static string AppendPath(string value, string entry)
+        {
+            foreach (var part in value.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                if (String.Equals(part.Trim().TrimEnd('\\'), entry.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return value;
+            return String.IsNullOrEmpty(value) ? entry : value.TrimEnd(';') + ";" + entry;
         }
 
         private void StartServer()
