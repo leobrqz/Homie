@@ -63,7 +63,7 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
     const actor = context.requireActor(request);
     const chatId = (request.params as { id: string }).id;
     getChat(context.db, actor, chatId);
-    return context.db.prepare("SELECT id,role,content,status,created_at createdAt FROM ai_chat_messages WHERE chat_id=? ORDER BY created_at,id")
+    return context.db.prepare("SELECT id,role,content,status,created_at createdAt,CASE WHEN role='user' THEN idempotency_key ELSE NULL END idempotencyKey FROM ai_chat_messages WHERE chat_id=? ORDER BY created_at,id")
       .all(chatId);
   });
 

@@ -40,6 +40,7 @@ describe("OurHome Codex chat routes", () => {
     expect(runtime.sendTurn).toHaveBeenCalledTimes(1);
     const history = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/messages`, headers });
     expect(history.json()).toHaveLength(2);
+    expect(history.json().find((message: { role: string }) => message.role === "user").idempotencyKey).toBe(payload.idempotencyKey);
   });
 
   it("exposes incremental text until completion, then final text and no active cache", async () => {
