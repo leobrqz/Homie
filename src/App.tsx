@@ -206,7 +206,6 @@ export function LocalAppLayout({
   const { t } = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [languagePanelExpanded, setLanguagePanelExpanded] = useState(false);
   const [compactMemberOpen, setCompactMemberOpen] = useState(false);
   const [compactMemberPosition, setCompactMemberPosition] = useState<{ top: number; left: number } | null>(null);
   const [memberTooltipPosition, setMemberTooltipPosition] = useState<{ top: number; left: number } | null>(null);
@@ -268,7 +267,6 @@ export function LocalAppLayout({
     .toLocaleUpperCase(getAppLocale()) || "?";
   const compactDesktop = sidebarCollapsed && !isMobile;
   const toggleSidebar = () => {
-    if (!sidebarCollapsed) setLanguagePanelExpanded(false);
     setSidebarCollapsed((collapsed) => !collapsed);
   };
 
@@ -577,7 +575,7 @@ export function LocalAppLayout({
           aria-label={t("action.closeMenu")}
         />
       )}
-      <div className="main-column">
+      <div className={`main-column${location.pathname === "/assistente" ? " main-column-chat" : ""}`}>
         <header className="mobile-header">
           <button
             ref={menuTriggerRef}
