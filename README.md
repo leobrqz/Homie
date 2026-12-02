@@ -13,6 +13,7 @@
   <a href="#get-started">Get started</a> &nbsp;·&nbsp;
   <a href="#windows">Windows</a> &nbsp;·&nbsp;
   <a href="#android">Android</a> &nbsp;·&nbsp;
+  <a href="#homie-cli">Homie CLI</a> &nbsp;·&nbsp;
   <a href="#build-and-develop">Build</a> &nbsp;·&nbsp;
   <a href="#repository">Repository</a>
 </p>
@@ -26,6 +27,7 @@
 - **Plan household work.** Create chores, service requests and recurring routines, then review tasks and completed activities together.
 - **Track bills and payments.** Manage recurring and one-off expenses, record partial payments and reconcile card purchases with statements.
 - **Review the household record.** Filter history, save views, explore reports and export lists or reports as CSV.
+- **Ask the home assistant.** Use the local Codex chat from the browser or a paired Android phone when its Windows runtime is available.
 - **Keep the setup flexible.** Maintain residents, categories, units, stores and payment options, and add custom fields as the household needs them.
 
 ## Get started
@@ -88,6 +90,26 @@ Pair your phone with the household from the web app.
 3. Select the computer and scan its pairing QR from the Android app. The QR is single-use and expires after two minutes. Discovery does not cross Tailscale; when connecting across networks, use the Tailscale address in the QR.
 
 The Android app reads and saves household data over a live connection to the computer.
+
+## Homie CLI
+
+The Windows portable ZIP includes `current\homie.cmd`. Add the extracted `current` directory to your user PATH to run `homie` from any terminal. For a temporary PowerShell session, from the extracted package root:
+
+```powershell
+$env:Path += ";$PWD\current"
+homie --help
+homie status
+homie auth
+```
+
+To keep it available, add the full path to `current` (for example `C:\Apps\OurHome\current`) to the user `Path` in Windows Environment Variables. Paths with spaces are supported. `homie --help` and `homie help compras` work while OurHome is closed; `homie status --json` reports connection state. Choose an active resident with `homie auth --member-id <id>`. Writes require the same `--idempotency-key` when retrying an uncertain result:
+
+```powershell
+homie compras shopping.create --data '{"description":"Leite (2 caixas)","quantity":"2"}' --idempotency-key leite-2026-12-02 --json
+homie faltas create --data '{"description":"Tomate","occurredOn":"2026-12-02"}' --idempotency-key tomate-2026-12-02
+```
+
+CLI exit codes are `0` for success/help, `2` for usage/schema errors, `3` for an offline host, `4` for resident/authorization errors, `5` for domain conflicts and `6` for host failures. Use idempotency keys of 8–100 characters. The CLI stores only the selected resident ID; it reuses the local OurHome process and does not store a password or token.
 
 ## Build and develop
 

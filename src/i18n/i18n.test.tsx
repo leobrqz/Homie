@@ -26,6 +26,7 @@ const finalNamespaces = [
   "agenda",
   "insights",
   "receipts",
+  "chat",
 ].sort();
 
 afterEach(async () => {
@@ -88,6 +89,7 @@ describe("translation resources", () => {
     expect(Object.keys(localeResources)).toEqual([...SUPPORTED_LANGUAGES].sort());
     const loadedNamespaces = Object.keys(localeResources.en).sort();
     expect(loadedNamespaces).toEqual(Object.keys(localeResources["pt-BR"]).sort());
+    expect(Object.keys(localeResources.en.chat).sort()).toEqual(Object.keys(localeResources["pt-BR"].chat).sort());
     expect(loadedNamespaces).toEqual(finalNamespaces);
     for (const namespace of loadedNamespaces) {
       expect(Object.keys(en[namespace] ?? {}).sort()).toEqual(

@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import { openDatabase } from "./core/db.js";
@@ -7,6 +7,7 @@ import { buildApp } from "./app.js";
 import { MobileAccess } from "./mobile/mobile-access.js";
 import { LanServerController } from "./mobile/lan-server.js";
 import { createDesktopUpdateController, type DesktopUpdateController } from "./desktop-updates.js";
+import { ensureAiChatRoot } from "./ai/workspace.js";
 import {
   coordinateDesktopApply,
   DesktopControlDecoder,
@@ -28,8 +29,33 @@ export type RunningServer = {
   close(): Promise<void>;
 };
 
+function writeDiscoveryState(host: string, port: number): string | undefined {
+  if (process.env.OURHOME_DESKTOP_LAUNCHER !== "1") return undefined;
+  const localAppData = process.env.LOCALAPPDATA ?? process.env.APPDATA ?? "";
+  const dataDirectory = process.env.OURHOME_DATA_DIR ?? join(localAppData, "OurHomeData");
+  const statePath = join(dataDirectory, "server.json");
+  mkdirSync(dataDirectory, { recursive: true });
+  const temporary = `${statePath}.${process.pid}.tmp`;
+  writeFileSync(temporary, JSON.stringify({ host, port, pid: process.pid, updatedAt: new Date().toISOString() }), { encoding: "utf8", mode: 0o600 });
+  renameSync(temporary, statePath);
+  return statePath;
+}
+
+function removeDiscoveryState(statePath: string | undefined): void {
+  if (!statePath) return;
+  try {
+    const state = JSON.parse(readFileSync(statePath, "utf8")) as { pid?: unknown };
+    if (state.pid === process.pid) unlinkSync(statePath);
+  } catch { /* a stale or replaced discovery file is left for the next host to update */ }
+}
+
 /** Starts the loopback API and UI. All filesystem paths are explicit or module-relative. */
 export async function startServer(options: ServerOptions = {}): Promise<RunningServer> {
+  if (process.env.OURHOME_DESKTOP_LAUNCHER === "1") {
+    const installRoot = process.env.OURHOME_VELOPACK_ROOT;
+    if (!installRoot) throw new Error("O launcher não informou a pasta portátil do OurHome para preparar o assistente.");
+    await ensureAiChatRoot(installRoot);
+  }
   const databasePath = options.databasePath ?? process.env.OURHOME_DB ?? "ourhome.sqlite";
   const host = options.host ?? process.env.HOST ?? "127.0.0.1";
   const port = options.port ?? Number(process.env.PORT ?? 3031);
@@ -85,13 +111,14 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     await app.close().catch(() => undefined);
     throw error;
   }
+  const discoveryPath = writeDiscoveryState(host, port);
 
   let closePromise: Promise<void> | undefined;
   return {
     host,
     port,
     close: () => {
-      closePromise ??= app.close();
+      closePromise ??= app.close().finally(() => removeDiscoveryState(discoveryPath));
       return closePromise;
     },
   };

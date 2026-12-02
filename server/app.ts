@@ -28,6 +28,8 @@ import type { MobileAccess } from "./mobile/mobile-access.js";
 import type { LanServerController } from "./mobile/lan-server.js";
 import { MobileRateLimiter } from "./mobile/rate-limiter.js";
 import { registerDesktopUpdateRoutes, type DesktopUpdateController } from "./desktop-updates.js";
+import { registerAiActionRoutes } from "./ai/routes.js";
+import { registerAiChatRoutes, type AiChatRuntime } from "./ai/chat-routes.js";
 
 const now = () => new Date().toISOString();
 function fail(status: number, code: string, message: string): never {
@@ -59,6 +61,7 @@ export interface AppOptions {
   rateLimit?: { globalMax: number; pairingMax: number; timeWindowMs: number };
   desktopUpdates?: DesktopUpdateController;
   desktopUpdateHost?: string;
+  aiChat?: AiChatRuntime;
 }
 
 export function buildApp(options: AppOptions = {}) {
@@ -477,6 +480,8 @@ export function buildApp(options: AppOptions = {}) {
   registerFieldRoutes(app, context);
   registerReceiptRoutes(app, context);
   registerInsightRoutes(app, context);
+  registerAiActionRoutes(app, context);
+  registerAiChatRoutes(app, context, options.aiChat);
   if (!options.database) app.addHook("onClose", async () => db.close());
   return app;
 }

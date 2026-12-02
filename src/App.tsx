@@ -14,6 +14,7 @@ import {
   Home,
   House,
   Menu,
+  MessageCircle,
   Package,
   Settings2,
   ShoppingBasket,
@@ -74,6 +75,9 @@ const ReportsPage = lazy(() =>
     default: module.ReportsPage,
   })),
 );
+const ChatPage = lazy(() =>
+  import("./features/chat/ChatPage").then((module) => ({ default: module.ChatPage })),
+);
 
 function App() {
   const { t, i18n } = useTranslation();
@@ -88,6 +92,7 @@ function App() {
     "/agenda": "navigation.agenda",
     "/historico": "navigation.history",
     "/relatorios": "navigation.reports",
+    "/assistente": "navigation.chat",
     "/configuracoes": "navigation.settings",
   } as Record<string, string>)[location.pathname];
   useEffect(() => {
@@ -182,6 +187,7 @@ export function ConnectedApp() {
             <Route path="contas" element={<FinancePage />} />
             <Route path="historico" element={<HistoryPage />} />
             <Route path="relatorios" element={<ReportsPage />} />
+            <Route path="assistente" element={<ChatPage />} />
             <Route path="agenda" element={<AgendaPage />} />
             <Route path="configuracoes" element={<SettingsPage />} />
             <Route path="*" element={<NotFound />} />
@@ -446,6 +452,14 @@ export function LocalAppLayout({
             icon={<ChartNoAxesCombined size={17} />}
           >
             {t("navigation.reports")}
+          </NavLink>
+          <NavLink
+            to="/assistente"
+            pathname={location.pathname}
+            onClick={() => setMobileOpen(false)}
+            icon={<MessageCircle size={17} />}
+          >
+            {t("navigation.chat")}
           </NavLink>
           <NavLink
             to="/configuracoes"

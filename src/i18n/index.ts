@@ -26,6 +26,8 @@ import enInsights from "./locales/en/insights.json";
 import ptBRInsights from "./locales/pt-BR/insights.json";
 import enReceipts from "./locales/en/receipts.json";
 import ptBRReceipts from "./locales/pt-BR/receipts.json";
+import enChat from "./locales/en/chat.json";
+import ptBRChat from "./locales/pt-BR/chat.json";
 
 export const LANGUAGE_STORAGE_KEY = "ourhome.language";
 export const SUPPORTED_LANGUAGES = ["pt-BR", "en"] as const;
@@ -45,8 +47,8 @@ export function readSavedLanguage(): AppLanguage {
 }
 
 export const localeResources = {
-  en: { common: enCommon, errors: enErrors, updates: enUpdates, settings: enSettings, mobile: enMobile, setup: enSetup, home: enHome, pantry: enPantry, tasks: enTasks, finance: enFinance, agenda: enAgenda, insights: enInsights, receipts: enReceipts },
-  "pt-BR": { common: ptBRCommon, errors: ptBRErrors, updates: ptBRUpdates, settings: ptBRSettings, mobile: ptBRMobile, setup: ptBRSetup, home: ptBRHome, pantry: ptBRPantry, tasks: ptBRTasks, finance: ptBRFinance, agenda: ptBRAgenda, insights: ptBRInsights, receipts: ptBRReceipts },
+  en: { common: enCommon, errors: enErrors, updates: enUpdates, settings: enSettings, mobile: enMobile, setup: enSetup, home: enHome, pantry: enPantry, tasks: enTasks, finance: enFinance, agenda: enAgenda, insights: enInsights, receipts: enReceipts, chat: enChat },
+  "pt-BR": { common: ptBRCommon, errors: ptBRErrors, updates: ptBRUpdates, settings: ptBRSettings, mobile: ptBRMobile, setup: ptBRSetup, home: ptBRHome, pantry: ptBRPantry, tasks: ptBRTasks, finance: ptBRFinance, agenda: ptBRAgenda, insights: ptBRInsights, receipts: ptBRReceipts, chat: ptBRChat },
 };
 
 void i18next.use(initReactI18next).init({
@@ -55,7 +57,7 @@ void i18next.use(initReactI18next).init({
   fallbackLng: "pt-BR",
   supportedLngs: [...SUPPORTED_LANGUAGES],
   defaultNS: "common",
-  ns: ["common", "errors", "updates", "settings", "mobile", "setup", "home", "pantry", "tasks", "finance", "agenda", "insights", "receipts"],
+  ns: ["common", "errors", "updates", "settings", "mobile", "setup", "home", "pantry", "tasks", "finance", "agenda", "insights", "receipts", "chat"],
   interpolation: { escapeValue: false },
   keySeparator: false,
   returnEmptyString: false,

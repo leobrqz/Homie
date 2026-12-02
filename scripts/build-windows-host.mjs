@@ -162,6 +162,18 @@ try {
     private: true,
     type: "module",
   }, null, 2));
+  writeFileSync(join(payloadRoot, "homie.cmd"), [
+    "@echo off",
+    "setlocal",
+    "set \"OURHOME_HOMIE_DIR=%~dp0\"",
+    "if not exist \"%OURHOME_HOMIE_DIR%resources\\runtime\\node.exe\" (",
+    "  echo OurHome CLI package is incomplete. Reinstall the current portable package. 1>&2",
+    "  exit /b 6",
+    ")",
+    "\"%OURHOME_HOMIE_DIR%resources\\runtime\\node.exe\" \"%OURHOME_HOMIE_DIR%resources\\app\\dist\\server\\cli.js\" %*",
+    "exit /b %ERRORLEVEL%",
+    "",
+  ].join("\r\n"), "utf8");
 
   for (const name of ["fastify", "@fastify/static", "@fastify/multipart", "better-sqlite3", "selfsigned", "zod", "velopack"]) {
     addPackage(name, root);

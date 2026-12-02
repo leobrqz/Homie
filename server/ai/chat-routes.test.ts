@@ -1,0 +1,59 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../app.js";
+import type { AiChatRuntime } from "./chat-routes.js";
+
+describe("OurHome Codex chat routes", () => {
+  let app: FastifyInstance;
+  let memberId = "";
+  const runtime: AiChatRuntime = {
+    status: async () => ({ available: true, model: "gpt-6-luna", effort: "max" }),
+    prepareConversation: async (id) => `C:/portable/ai-chat/workspace/${id}`,
+    sendTurn: vi.fn(async ({ threadId, prompt }) => ({
+      text: `Conferido: ${prompt}`,
+      threadId: threadId ?? "thread-1",
+      model: "gpt-6-luna",
+      effort: "max",
+    })),
+  };
+
+  beforeEach(async () => {
+    app = buildApp({ databasePath: ":memory:", aiChat: runtime });
+    await app.ready();
+    const setup = await app.inject({ method: "POST", url: "/api/setup", payload: { householdName: "Teste", memberName: "Ana" } });
+    memberId = setup.json().context.memberId as string;
+    vi.mocked(runtime.sendTurn).mockClear();
+  });
+  afterEach(async () => { await app.close(); });
+
+  it("keeps one chat thread per conversation and replays a sent message", async () => {
+    const headers = { "x-ourhome-member-id": memberId };
+    const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    expect(created.statusCode).toBe(201);
+    const chatId = created.json().id as string;
+    const payload = { content: "Acabou os tomate tudo", idempotencyKey: "msg-0001" };
+    const first = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload });
+    const replay = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers, payload });
+    expect(first.statusCode).toBe(201);
+    expect(first.json().assistantMessage.content).toBe("Conferido: Acabou os tomate tudo");
+    expect(replay.json().replayed).toBe(true);
+    expect(runtime.sendTurn).toHaveBeenCalledTimes(1);
+    const history = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/messages`, headers });
+    expect(history.json()).toHaveLength(2);
+  });
+
+  it("hides another member's chat and fails clearly when runtime is unavailable", async () => {
+    const headers = { "x-ourhome-member-id": memberId };
+    const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const other = await app.inject({ method: "POST", url: "/api/members", headers, payload: { name: "Bia" } });
+    const hidden = await app.inject({ method: "GET", url: `/api/ai/chats/${created.json().id}/messages`, headers: { "x-ourhome-member-id": other.json().id } });
+    expect(hidden.statusCode).toBe(404);
+
+    const unavailable = buildApp({ databasePath: ":memory:" });
+    await unavailable.ready();
+    try {
+      const status = await unavailable.inject({ method: "GET", url: "/api/ai/chat/status" });
+      expect(status.json()).toMatchObject({ available: false, code: "portable_host_required", model: "gpt-6-luna", effort: "max" });
+    } finally { await unavailable.close(); }
+  });
+});

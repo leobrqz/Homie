@@ -25,6 +25,16 @@ $actorId = $setup.context.memberId
 
 Quando já configurado, leia `GET /api/local-context` e use `context.memberId` como ator: `$context = Invoke-RestMethod -Uri "$base/api/local-context"; $actorId = $context.context.memberId`. Para listar e escolher outro morador ativo, consulte `GET /api/members`; confirme o nome e `archivedAt` antes de usar o `id`. Não escolha morador arquivado. A API exige esse ator em todas as rotas protegidas por `requireActor`.
 
+## Chat, MCP e homie
+
+`GET /api/ai/chat/status` informa disponibilidade do Codex App Server, modelo `gpt-6-luna` e esforço `max`. Não inicie uma conversa se a resposta indicar runtime indisponível. `POST /api/ai/chats` cria uma conversa isolada e `GET /api/ai/chats` lista as conversas do morador ativo; `GET /api/ai/chats/:id/messages` lê o histórico e `POST /api/ai/chats/:id/messages` recebe `{ "content": "...", "idempotencyKey": "chave-unica" }`. Uma repetição com a mesma chave e texto devolve a resposta persistida; chave em processamento retorna conflito e texto diferente com chave repetida é recusado.
+
+`GET /api/ai/tools` retorna os schemas JSON do catálogo OurHome. `POST /api/ai/actions` recebe `{ "name": "pantry.shopping.create", "input": { "description": "Leite (2 caixas)" }, "idempotencyKey": "conversa:chamada" }`; a rota verifica o ator, valida os argumentos com os schemas de domínio, chama as rotas existentes e guarda resposta/hash para replay idempotente. Todas as gravações seguem a mesma autoria, transação e regra de validação da interface. Não crie um caminho paralelo no SQLite e releia a entidade depois da ação.
+
+O catálogo é compartilhado com o MCP stdio `ourhome` e o CLI `homie`; grupos de terminal: `estoque`, `faltas`, `compras`, `tarefas`, `agenda`, `contas`, `despesas`, `cadastros` e `consultas`. O host portátil grava `server.json` em `%LOCALAPPDATA%\OurHomeData` para indicar endereço/porta loopback; o MCP e o CLI só aceitam endereços loopback. `homie --help` não precisa do host. `homie auth` lista moradores ativos e guarda somente o ID selecionado em `homie.json`, sem senha/token. As gravações exigem `--idempotency-key`; em erro incerto, repita a mesma chave/corpo.
+
+Exit codes do CLI: `0` sucesso/ajuda, `2` uso ou schema inválido, `3` host offline, `4` morador/autorização, `5` regra/estado do domínio e `6` falha inesperada do host. Use `--json` para saída automatizável. O status do runtime é fonte de verdade; não contorne falha de inicialização nem habilite chat sem contenção verificada.
+
 ## Requisições e verificação
 
 Envie JSON com `Content-Type: application/json` nas gravações JSON e inclua `X-OurHome-Member-Id` com o ID estável do morador ativo. Leituras também exigem esse cabeçalho quando protegidas. `GET /api/local-context` e a configuração inicial não precisam dele. Na API loopback, mantenha `Origin` na mesma origem loopback quando presente. O APK não chama essa API: usa o listener móvel HTTPS e uma credencial de aparelho pareado, além do ator de morador. Não use proxy remoto ou encaminhamento de porta no roteador.

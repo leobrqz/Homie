@@ -51,11 +51,13 @@ function Add-MinimalWindowsPayloadFiles {
     param([Parameter(Mandatory = $true)][string]$Root)
     $files = @(
         'resources/runtime/node.exe',
+        'homie.cmd',
         'Velopack.dll',
         'Newtonsoft.Json.dll',
         'resources/app/package.json',
         'resources/app/dist/public/index.html',
         'resources/app/dist/server/main.js',
+        'resources/app/dist/server/cli.js',
         'resources/app/dist/shared/pantry.js',
         'resources/app/dist/server/migrations/001_core.sql',
         'resources/app/node_modules/fastify/package.json',
@@ -130,6 +132,8 @@ try {
         Add-TestZipEntry $zip 'current/resources/app/package.json' ([Text.Encoding]::UTF8.GetBytes('{}'))
         Add-TestZipEntry $zip 'current/resources/app/dist/public/index.html' ([Text.Encoding]::UTF8.GetBytes('<div id="root"></div>'))
         Add-TestZipEntry $zip 'current/resources/app/dist/server/main.js' ([byte[]]@(1))
+        Add-TestZipEntry $zip 'current/resources/app/dist/server/cli.js' ([byte[]]@(1))
+        Add-TestZipEntry $zip 'current/homie.cmd' ([Text.Encoding]::ASCII.GetBytes('@echo off'))
         Add-TestZipEntry $zip 'current/resources/app/dist/shared/pantry.js' ([byte[]]@(1))
         Add-TestZipEntry $zip 'current/resources/app/dist/server/migrations/001_core.sql' ([byte[]]@(1))
         Add-TestZipEntry $zip 'current/resources/app/node_modules/fastify/package.json' ([Text.Encoding]::UTF8.GetBytes('{}'))
