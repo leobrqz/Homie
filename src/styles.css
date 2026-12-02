@@ -47,21 +47,83 @@ body {
   min-width: 320px;
   min-height: 100vh;
 }
-.language-switcher {
-  position: fixed;
-  z-index: 120;
-  top: 12px;
-  right: 14px;
+.language-panel {
+  display: grid;
+  gap: 7px;
 }
-.language-switcher select {
-  min-height: 34px;
-  max-width: 170px;
-  padding: 5px 28px 5px 10px;
-  border: 1px solid var(--line);
+.language-panel__trigger,
+.language-panel__option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
   border-radius: 8px;
+  background: transparent;
   color: var(--ink);
-  background: var(--surface);
-  box-shadow: 0 2px 8px rgb(25 45 35 / 8%);
+  text-align: left;
+  cursor: pointer;
+}
+.language-panel__trigger:hover,
+.language-panel__option:hover {
+  background: #eeefea;
+}
+.language-panel__trigger:focus-visible,
+.language-panel__option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.language-panel__options {
+  display: grid;
+  gap: 3px;
+  padding-left: 7px;
+}
+.language-panel__options[hidden] {
+  display: none;
+}
+.language-panel__option[aria-pressed="true"] {
+  background: #e8efeb;
+  color: #214c40;
+  font-weight: 600;
+}
+.language-flag {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 16px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 9%);
+}
+.sidebar-bottom > .language-panel {
+  margin: 0 5px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.sidebar-collapsed .language-panel__trigger {
+  width: 40px;
+  height: 40px;
+  justify-content: center;
+  margin: 0 auto;
+  padding: 0;
+}
+.sidebar-collapsed .language-panel__trigger > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.setup-card > .language-panel,
+.mobile-recovery-card > .language-panel,
+.mobile-pair-card > .language-panel {
+  margin-top: 22px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
 }
 button,
 input,
@@ -898,13 +960,24 @@ a {
   gap: 14px;
 }
 .boot {
-  display: flex;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   min-height: 100vh;
+  gap: 16px;
+  padding: 24px;
+  color: #314239;
+}
+.boot-message {
+  display: flex;
   align-items: center;
   justify-content: center;
+  align-self: center;
   gap: 9px;
-  color: #314239;
   font-weight: 600;
+}
+.boot > .language-panel {
+  width: min(100%, 390px);
+  justify-self: center;
 }
 .not-used {
   display: none;

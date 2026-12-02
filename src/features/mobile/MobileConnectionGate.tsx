@@ -17,6 +17,7 @@ import {
   type MobilePairingPayload,
 } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 import { AndroidUpdateCard } from "../updates/AndroidUpdateCard";
 import "./mobile-connection.css";
 
@@ -64,7 +65,7 @@ export function MobileConnectionGate({ children }: { children: React.ReactNode }
     return () => { active = false; window.clearInterval(timer); };
   }, [queryClient]);
 
-  if (!state) return <div className="boot" role="status"><span className="brand-mark"><House size={18} /></span><span>{tr("mobile.checking.connection", "mobile")}</span></div>;
+  if (!state) return <div className="boot"><div className="boot-message" role="status"><span className="brand-mark"><House size={18} /></span><span>{tr("mobile.checking.connection", "mobile")}</span></div><LanguageSwitcher /></div>;
   if (showRecoverySettings) return <MobileRecoverySettings onBack={closeRecoverySettings} onPairAgain={openPairingFromRecovery} />;
   if (!state.paired || pairAgain) return <MobilePairScreen onPaired={() => { setPairAgain(false); void refresh(); }} onOpenSettings={openRecoverySettings} />;
   if (state.online && !state.authorized) return <RevokedScreen onPairAgain={() => setPairAgain(true)} onOpenSettings={openRecoverySettings} />;
@@ -103,6 +104,7 @@ function MobileRecoverySettings({ onBack, onPairAgain }: { onBack: () => void; o
           <p className="muted">{tr("mobile.use.a.new.qr.code.if.the.network.address.or.this.device.pairing.has.ch", "mobile")}</p>
           <Button onClick={onPairAgain}><ScanLine size={16} /> {tr("mobile.scan.new.connection.qr.code", "mobile")}</Button>
         </section>
+        <LanguageSwitcher />
       </section>
     </main>
   );
@@ -119,6 +121,7 @@ function OfflineScreen({ onRetry, onPairAgain, onOpenSettings }: { onRetry: () =
         <p className="muted">{tr("mobile.the.data.is.stored.on.the.computer.check.that.it.and.the.server.are.sw", "mobile")}</p>
         <div className="mobile-pair-form"><Button onClick={onRetry}>{tr("mobile.try.again.04fc24", "mobile")}</Button><Button variant="secondary" onClick={onPairAgain}>{tr("mobile.scan.new.connection.qr.code.3566e6", "mobile")}</Button><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> {tr("mobile.app.settings.67a888", "mobile")}</Button></div>
         <p className="mobile-pair-note"><WifiOff size={15} />{tr("mobile.no.recordings.were.sent.while.the.computer.was.unavailable", "mobile")}</p>
+        <LanguageSwitcher />
       </section>
     </main>
   );
@@ -134,6 +137,7 @@ function RevokedScreen({ onPairAgain, onOpenSettings }: { onPairAgain: () => voi
         <h1 id="mobile-revoked-title">{tr("mobile.pair.this.device.again", "mobile")}</h1>
         <p className="muted">{tr("mobile.access.for.this.device.has.been.revoked.on.the.computer.generate.a.new", "mobile")}</p>
         <div className="mobile-pair-form"><Button onClick={onPairAgain}>{tr("mobile.scan.new.qr.code.3064f7", "mobile")}</Button><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> {tr("mobile.app.settings.67a888", "mobile")}</Button></div>
+        <LanguageSwitcher />
       </section>
     </main>
   );
@@ -255,6 +259,7 @@ function MobilePairScreen({ onPaired, onOpenSettings }: { onPaired: () => void; 
         </form>
         <div className="mobile-pair-recovery-action"><Button variant="quiet" onClick={onOpenSettings}><Settings2 size={16} /> {tr("mobile.app.settings.67a888", "mobile")}</Button></div>
         <p className="mobile-pair-note"><WifiOff size={15} />{tr("mobile.the.data.remains.on.the.computer.without.a.connection.the.app.doesn.t.", "mobile")}</p>
+        <LanguageSwitcher />
       </section>
     </main>
   );

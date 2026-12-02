@@ -96,12 +96,11 @@ function App() {
   }, [i18n.language, pageKey, t]);
   const application = <ConnectedApp />;
   return <>
-    <LanguageSwitcher />
     {isNativeApp() ? <><AndroidUpdateMonitor /><MobileConnectionGate>{application}</MobileConnectionGate></> : application}
   </>;
 }
 
-function ConnectedApp() {
+export function ConnectedApp() {
   const { t } = useTranslation();
   const { data, isLoading, error } = useLocalContext();
   const [actorReady, setActorReady] = useState(false);
@@ -118,10 +117,13 @@ function ConnectedApp() {
   if (isLoading)
     return (
       <div className="boot">
-        <span className="brand-mark">
-          <House size={18} />
-        </span>
-        <span>{tr("common.ourhome", "common")}</span>
+        <div className="boot-message" role="status">
+          <span className="brand-mark">
+            <House size={18} />
+          </span>
+          <span>{tr("common.ourhome", "common")}</span>
+        </div>
+        <LanguageSwitcher />
       </div>
     );
 
@@ -135,6 +137,7 @@ function ConnectedApp() {
             {t("error.localAppUnavailable")}
           </p>
           <Button onClick={() => location.reload()}>{t("action.retry")}</Button>
+          <LanguageSwitcher />
         </div>
       </main>
     );
@@ -142,21 +145,27 @@ function ConnectedApp() {
   if (data?.context && !actorReady)
     return (
       <div className="boot">
-        <span className="brand-mark">
-          <House size={18} />
-        </span>
-        <span>{tr("common.ourhome.402233", "common")}</span>
+        <div className="boot-message" role="status">
+          <span className="brand-mark">
+            <House size={18} />
+          </span>
+          <span>{tr("common.ourhome.402233", "common")}</span>
+        </div>
+        <LanguageSwitcher />
       </div>
     );
 
   return (
     <Suspense
       fallback={
-        <div className="boot" role="status" aria-live="polite">
-          <span className="brand-mark">
-            <House size={18} />
-          </span>
-        <span>{t("loadingPage")}</span>
+        <div className="boot">
+          <div className="boot-message" role="status" aria-live="polite">
+            <span className="brand-mark">
+              <House size={18} />
+            </span>
+            <span>{t("loadingPage")}</span>
+          </div>
+          <LanguageSwitcher />
         </div>
       }
     >
@@ -191,6 +200,7 @@ export function LocalAppLayout({
   const { t } = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [languagePanelExpanded, setLanguagePanelExpanded] = useState(false);
   const [compactMemberOpen, setCompactMemberOpen] = useState(false);
   const [compactMemberPosition, setCompactMemberPosition] = useState<{ top: number; left: number } | null>(null);
   const [memberTooltipPosition, setMemberTooltipPosition] = useState<{ top: number; left: number } | null>(null);
@@ -251,6 +261,10 @@ export function LocalAppLayout({
     .join("")
     .toLocaleUpperCase(getAppLocale()) || "?";
   const compactDesktop = sidebarCollapsed && !isMobile;
+  const toggleSidebar = () => {
+    if (!sidebarCollapsed) setLanguagePanelExpanded(false);
+    setSidebarCollapsed((collapsed) => !collapsed);
+  };
 
   const showMemberTooltip = (element: HTMLButtonElement) => {
     if (!compactDesktop) return;
@@ -330,7 +344,7 @@ export function LocalAppLayout({
             aria-label={sidebarCollapsed ? t("action.expandSidebar") : t("action.collapseSidebar")}
             aria-expanded={!sidebarCollapsed}
             aria-controls="primary-navigation"
-            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            onClick={toggleSidebar}
           >
             {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
           </button>}
@@ -444,6 +458,13 @@ export function LocalAppLayout({
           </NavLink>
         </nav>
         <div className="sidebar-bottom">
+          <LanguageSwitcher
+            expanded={languagePanelExpanded}
+            onExpandedChange={(expanded) => {
+              setLanguagePanelExpanded(expanded);
+              if (expanded) setSidebarCollapsed(false);
+            }}
+          />
           {compactDesktop ? <div className="profile-line compact-profile-line">
             <button
               ref={compactMemberTriggerRef}

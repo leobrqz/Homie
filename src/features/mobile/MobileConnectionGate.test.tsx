@@ -66,6 +66,17 @@ describe("MobileConnectionGate", () => {
     expect(localStorage.getItem("ourhome.language")).toBe("en");
   });
 
+  it("keeps the language panel in the initial connection-check footer", async () => {
+    status.mockReturnValue(new Promise(() => undefined));
+    setup();
+
+    const boot = document.querySelector(".boot");
+    expect(screen.getByRole("status").textContent).toContain("Conferindo conexão");
+    expect(boot?.lastElementChild?.classList.contains("language-panel")).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Idioma" }));
+    expect(screen.getByRole("button", { name: "Português (Brasil)" })).toBeTruthy();
+  });
+
   it("shows the offline state and retries into the authorized app", async () => {
     status.mockResolvedValueOnce(offline).mockResolvedValueOnce(authorized);
     setup();

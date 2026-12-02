@@ -59,13 +59,23 @@ describe("language preference", () => {
     expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("pt-BR");
   });
 
-  it("updates the mounted accessible switcher and its labels after a language change", async () => {
+  it("updates the mounted language panel and selected button after a language change", async () => {
     await changeAppLanguage("pt-BR");
     render(<LanguageSwitcher />);
-    const selector = screen.getByRole("combobox", { name: "Idioma" });
-    fireEvent.change(selector, { target: { value: "en" } });
-    const englishSelector = await screen.findByRole("combobox", { name: "Language" });
-    expect((englishSelector as HTMLSelectElement).value).toBe("en");
+    const trigger = screen.getByRole("button", { name: "Idioma" });
+    const panelId = trigger.getAttribute("aria-controls");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(panelId).toBeTruthy();
+    expect(document.getElementById(panelId!)?.hasAttribute("hidden")).toBe(true);
+    fireEvent.click(trigger);
+    const portuguese = screen.getByRole("button", { name: "Português (Brasil)" });
+    const english = screen.getByRole("button", { name: "English" });
+    expect(portuguese.getAttribute("aria-pressed")).toBe("true");
+    expect(english.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(english);
+    const englishTrigger = await screen.findByRole("button", { name: "Language" });
+    expect(englishTrigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe("true");
     expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("en");
   });
 });

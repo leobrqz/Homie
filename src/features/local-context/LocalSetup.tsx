@@ -7,6 +7,7 @@ import type { LocalContextResponse } from "../../../shared/core";
 import { api, setActiveMemberId, type ApiError } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
 import { Field, Input } from "../../components/ui/Field";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 
 export function Brand() {
   useTranslation();
@@ -39,5 +40,5 @@ export function LocalSetup() {
       setBusy(false);
     }
   }
-  return <main className="setup-shell"><section className="setup-card"><Brand /><h1>{tr("setup.set.up.home", "setup")}</h1><p className="muted">{tr("setup.enter.the.name.of.the.household.and.register.the.first.person.responsi", "setup")}</p><form onSubmit={submit} className="stack"><Field label={tr("setup.householdName", "setup")}><Input name="householdName" autoComplete="organization" required placeholder={tr("setup.householdExample", "setup")} /></Field><Field label={tr("setup.firstResidentName", "setup")}><Input name="memberName" autoComplete="name" required placeholder={tr("setup.residentNameHint", "setup")} /></Field>{errorText && <p className="form-error" role="alert">{errorText}</p>}<Button type="submit" busy={busy} className="full">{tr("setup.createHome", "setup")} <ArrowRight size={16} /></Button></form></section></main>;
+  return <main className="setup-shell"><section className="setup-card"><Brand /><h1>{tr("setup.set.up.home", "setup")}</h1><p className="muted">{tr("setup.enter.the.name.of.the.household.and.register.the.first.person.responsi", "setup")}</p><form onSubmit={submit} className="stack"><Field label={tr("setup.householdName", "setup")}><Input name="householdName" autoComplete="organization" required placeholder={tr("setup.householdExample", "setup")} /></Field><Field label={tr("setup.firstResidentName", "setup")}><Input name="memberName" autoComplete="name" required placeholder={tr("setup.residentNameHint", "setup")} /></Field>{errorText && <p className="form-error" role="alert">{errorText}</p>}<Button type="submit" busy={busy} className="full">{tr("setup.createHome", "setup")} <ArrowRight size={16} /></Button></form><LanguageSwitcher /></section></main>;
 }
