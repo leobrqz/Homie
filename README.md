@@ -93,7 +93,7 @@ The Android app reads and saves household data over a live connection to the com
 
 ## Homie CLI
 
-The Windows portable ZIP includes `current\homie.cmd`. Add the extracted `current` directory to your user PATH to run `homie` from any terminal. For a temporary PowerShell session, from the extracted package root:
+The Windows portable ZIP includes `current\homie.cmd`. When `ourhome.exe` starts, it registers the package's `current` directory in the user Path automatically, without administrator access. The change preserves existing entries, is idempotent across restarts and updates, and is broadcast to Windows for new processes. If persistence fails, the desktop log under `%LOCALAPPDATA%\OurHomeData\logs\desktop.log` records the diagnostic; the API still starts. For a temporary PowerShell session, from the extracted package root:
 
 ```powershell
 $env:Path += ";$PWD\current"
@@ -102,7 +102,7 @@ homie status
 homie auth
 ```
 
-To keep it available, add the full path to `current` (for example `C:\Apps\OurHome\current`) to the user `Path` in Windows Environment Variables. Paths with spaces are supported. `homie --help` and `homie help compras` work while OurHome is closed; `homie status --json` reports connection state. Choose an active resident with `homie auth --member-id <id>`. Writes require the same `--idempotency-key` when retrying an uncertain result:
+Paths with spaces are supported. `homie --help` and `homie help compras` work while OurHome is closed; `homie status --json` reports connection state. Choose an active resident with `homie auth --member-id <id>`. Writes require the same `--idempotency-key` when retrying an uncertain result:
 
 ```powershell
 $leite = '{"description":"Leite (2 caixas)","quantity":"2"}'

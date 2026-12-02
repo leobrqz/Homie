@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 internal static class OurHomeLauncher
 {
@@ -21,6 +22,9 @@ internal static class OurHomeLauncher
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr handle);
+    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);
+    private static readonly IntPtr HwndBroadcast = new IntPtr(0xffff);
 
     [STAThread]
     private static int Main(string[] args)
@@ -153,6 +157,7 @@ internal static class OurHomeLauncher
             Directory.CreateDirectory(Path.Combine(dataDirectory, "logs"));
             Directory.CreateDirectory(Path.Combine(dataDirectory, "tls"));
             _logPath = Path.Combine(dataDirectory, "logs", "desktop.log");
+            RegisterHomiePath();
             _port = ReadPort(Environment.GetEnvironmentVariable("OURHOME_API_PORT"));
             StartServer();
             if (!WaitUntilReady(90000))
@@ -164,6 +169,28 @@ internal static class OurHomeLauncher
             _ready = true;
             _timer.Start();
             if (Environment.GetEnvironmentVariable("OURHOME_NO_BROWSER") != "1") OpenApp();
+        }
+
+        private void RegisterHomiePath()
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey("Environment", true))
+                {
+                    if (key == null) throw new InvalidOperationException("HKCU\\Environment não está disponível para gravação.");
+                    var existing = Convert.ToString(key.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames)) ?? "";
+                    var parts = existing.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+                    var found = false;
+                    foreach (var part in parts) if (String.Equals(part.Trim().TrimEnd('\\'), _currentRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) found = true;
+                    var updated = found ? existing : (String.IsNullOrEmpty(existing) ? _currentRoot : existing.TrimEnd(';') + ";" + _currentRoot);
+                    if (!found) key.SetValue("Path", updated, RegistryValueKind.ExpandString);
+                    Environment.SetEnvironmentVariable("Path", updated, EnvironmentVariableTarget.Process);
+                    Environment.SetEnvironmentVariable("PATH", updated, EnvironmentVariableTarget.Process);
+                    UIntPtr result;
+                    SendMessageTimeout(HwndBroadcast, 0x001A, UIntPtr.Zero, "Environment", 2, 5000, out result);
+                }
+            }
+            catch (Exception ex) { Log("Não foi possível registrar homie no Path do usuário: " + ex.Message); }
         }
 
         private void StartServer()
