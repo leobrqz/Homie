@@ -1,13 +1,14 @@
 import { api, getActiveMemberId } from "../../lib/api";
 
 export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status: "processing" | "completed" | "failed"; createdAt: string };
-type TurnSnapshot = { status: "processing" | "completed" | "failed"; text: string };
+type TurnSnapshot = { status: "pending" | "processing" | "completed" | "failed"; text: string };
 type SendResult = { assistantMessage: ChatMessage };
 
 const pause = (signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
   if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
-  const timer = setTimeout(resolve, 120);
-  signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); }, { once: true });
+  const onAbort = () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); };
+  const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, 120);
+  signal?.addEventListener("abort", onAbort, { once: true });
 });
 
 export async function sendChatMessageStream(
@@ -21,11 +22,22 @@ export async function sendChatMessageStream(
   };
   const path = `/ai/chats/${encodeURIComponent(chatId)}`;
   assertActor();
-  const post = api<SendResult>(`${path}/messages`, { method: "POST", body });
+  let postFinished = false;
+  const post = api<SendResult>(`${path}/messages`, { method: "POST", body }).finally(() => { postFinished = true; });
+  // Attach a rejection observer before the first poll so a failed POST cannot
+  // become an unhandled rejection while a pending turn is being checked.
+  void post.catch(() => undefined);
   let delivered = "";
   while (true) {
     assertActor();
-    const snapshot = await api<TurnSnapshot>(`${path}/turns/${encodeURIComponent(body.idempotencyKey)}`);
+    let snapshot: TurnSnapshot;
+    try {
+      snapshot = await api<TurnSnapshot>(`${path}/turns/${encodeURIComponent(body.idempotencyKey)}`);
+    } catch {
+      if (postFinished) return await post;
+      await pause(options.signal);
+      continue;
+    }
     assertActor();
     if (snapshot.text.startsWith(delivered)) {
       const delta = snapshot.text.slice(delivered.length);
@@ -35,7 +47,9 @@ export async function sendChatMessageStream(
       options.onDelta(snapshot.text);
       delivered = snapshot.text;
     }
-    if (snapshot.status !== "processing") break;
+    if (snapshot.status === "failed") return await post;
+    if (snapshot.status === "completed") break;
+    if (postFinished) return await post;
     await pause(options.signal);
   }
   assertActor();

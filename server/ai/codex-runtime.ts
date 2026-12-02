@@ -340,6 +340,7 @@ class CodexChatSession {
   private readonly assistantTextByTurn = new Map<string, string>();
   private activeDeltaHandler?: (delta: string) => void;
   private activeTurnId?: string;
+  private earlyTurnDeltas: Array<{ turnId: string; delta: string }> = [];
   private readonly completedTurns: Array<{ threadId: string; turn: RpcRecord }> = [];
   private busy = false;
 
@@ -361,6 +362,7 @@ class CodexChatSession {
       const delta = typeof params.delta === "string" ? params.delta : "";
       if (!turnId || !itemId || !delta) return;
       this.assistantTextByTurn.set(`${turnId}:${itemId}`, `${this.assistantTextByTurn.get(`${turnId}:${itemId}`) ?? ""}${delta}`);
+      if (this.busy && !this.activeTurnId) this.earlyTurnDeltas.push({ turnId, delta });
       if (turnId === this.activeTurnId) this.activeDeltaHandler?.(delta);
     }));
     rpc.onAny(event => {
@@ -399,6 +401,8 @@ class CodexChatSession {
     this.unexpectedRequests.length = 0;
     this.itemTypes.clear();
     this.activeDeltaHandler = onDelta;
+    this.activeTurnId = undefined;
+    this.earlyTurnDeltas = [];
     const turnCount = this.completedTurns.filter(entry => entry.threadId === this.threadId).length;
     try {
       const started = await this.rpc.request<RpcRecord>("turn/start", {
@@ -412,6 +416,11 @@ class CodexChatSession {
       }, RPC_TIMEOUT_MS);
       const turnStart = (started.turn as RpcRecord | undefined)?.id;
       this.activeTurnId = typeof turnStart === "string" ? turnStart : undefined;
+      if (this.activeTurnId) {
+        for (const entry of this.earlyTurnDeltas)
+          if (entry.turnId === this.activeTurnId) this.activeDeltaHandler?.(entry.delta);
+        this.earlyTurnDeltas = [];
+      }
       const deadline = Date.now() + TURN_TIMEOUT_MS;
       let completion: RpcRecord | undefined;
       while (Date.now() < deadline) {

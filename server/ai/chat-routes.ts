@@ -73,7 +73,7 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
     getChat(context.db, actor, chatId);
     const message = context.db.prepare("SELECT id,status,created_at createdAt FROM ai_chat_messages WHERE chat_id=? AND role='user' AND idempotency_key=?")
       .get(chatId, key) as { id: string; status: "processing" | "completed" | "failed"; createdAt: string } | undefined;
-    if (!message) throw new ApiError(404, "chat_turn_not_found", "Turno não encontrado para este morador.");
+    if (!message) return { status: "pending", text: "" }; // authorized chat; POST may not have persisted its idempotency key yet
     const active = activeTurns.get(message.id);
     const assistant = message.status === "completed"
       ? context.db.prepare("SELECT content FROM ai_chat_messages WHERE in_reply_to_message_id=? AND role='assistant'").get(message.id) as { content: string } | undefined

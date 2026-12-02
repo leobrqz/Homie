@@ -50,7 +50,8 @@ describe("OurHome Codex chat routes", () => {
       return new Promise(resolve => { finish = resolve; });
     });
     const headers = { "x-ourhome-member-id": memberId };
-    const { json: chat } = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const chat = created.json();
     const key = "stream-msg-1";
     const post = app.inject({ method: "POST", url: `/api/ai/chats/${chat.id}/messages`, headers, payload: { content: "pergunta", idempotencyKey: key } });
     await vi.waitFor(() => expect(emit).toBeTypeOf("function"));
@@ -58,8 +59,13 @@ describe("OurHome Codex chat routes", () => {
     const partial = await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers });
     expect(partial.json()).toEqual({ status: "processing", text: "Resposta " });
     emit?.("final");
-    finish({ text: "Resposta final", threadId: "thread-1", model: "gpt-6-luna", effort: "max" });
-    await post;
+    try {
+      const beforeFinish = await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers });
+      expect(beforeFinish.json()).toEqual({ status: "processing", text: "Resposta final" });
+    } finally {
+      finish({ text: "Resposta final", threadId: "thread-1", model: "gpt-6-luna", effort: "max" });
+      await post;
+    }
     expect((await app.inject({ method: "GET", url: `/api/ai/chats/${chat.id}/turns/${key}`, headers })).json()).toEqual({ status: "completed", text: "Resposta final" });
   });
 
