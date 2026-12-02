@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, Plus, Send } from "lucide-react";
+import { History, MessageCircle, Plus, Send, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import { Button } from "../../components/ui/Button";
@@ -25,6 +25,7 @@ export function ChatPage() {
   const [selection, setSelection] = useState({ memberId: activeMemberId, chatId: "" });
   const selectedId = selection.memberId === activeMemberId ? selection.chatId : "";
   const [draftState, setDraftState] = useState({ memberId: activeMemberId, value: "" });
+  const [historyOpen, setHistoryOpen] = useState(false);
   const draft = draftState.memberId === activeMemberId ? draftState.value : "";
   const pendingSend = useRef(new Map<string, { content: string; key: string }>());
   const status = useQuery({ queryKey: chatStatusKey, queryFn: () => api<ChatStatus>("/ai/chat/status"), refetchInterval: 10_000 });
@@ -101,9 +102,7 @@ export function ChatPage() {
     <main className="chat-page">
       <header className="chat-heading">
         <div>
-          <span className="chat-eyebrow">{t("eyebrow")}</span>
           <h1>{t("title")}</h1>
-          <p>{t("description")}</p>
         </div>
         <Button variant="secondary" onClick={() => createChat.mutate(activeMemberId)} disabled={!available || !activeMemberId} busy={createChat.isPending && createChat.variables === activeMemberId}>
           <Plus size={16} aria-hidden="true" />{t("newChat")}
@@ -115,19 +114,23 @@ export function ChatPage() {
         <div><strong>{t("unavailableTitle")}</strong><p>{status.data?.message ?? t(status.error ? "statusFailed" : "waiting")}</p></div>
       </section>}
 
-      <div className="chat-layout">
+      <div className={`chat-layout${historyOpen ? " history-open" : ""}`}>
         <aside className="chat-list" aria-label={t("conversationList")}>
+          <div className="chat-list-heading">
           <h2>{t("conversations")}</h2>
+          <button className="chat-history-close" aria-label={t("closeHistory")} onClick={() => setHistoryOpen(false)}><X size={18} /></button>
+          </div>
           {chats.isLoading ? <p className="chat-muted" role="status">{t("loading")}</p> : null}
           {chats.data?.length ? chats.data.map((chat) => <button
             key={chat.id}
             className={`chat-list-item${selected?.id === chat.id ? " is-selected" : ""}`}
-            onClick={() => setSelection({ memberId: activeMemberId, chatId: chat.id })}
+            onClick={() => { setSelection({ memberId: activeMemberId, chatId: chat.id }); setHistoryOpen(false); }}
             aria-current={selected?.id === chat.id ? "page" : undefined}
           >{chat.title}</button>) : !chats.isLoading ? <p className="chat-muted">{t("empty")}</p> : null}
         </aside>
 
         <section className="chat-conversation" aria-label={t("conversation")}>
+          <button className="chat-history-toggle" onClick={() => setHistoryOpen(true)} aria-label={t("openHistory")}><History size={16} />{t("conversations")}</button>
           {selected ? <>
             <div className="chat-transcript" role="log" aria-live="polite" aria-relevant="additions text">
               {messages.data?.map((message) => <article className={`chat-message chat-message--${message.role}`} key={message.id}>

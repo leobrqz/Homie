@@ -7,6 +7,8 @@
   "statusFailed": "Não foi possível conferir o Codex neste computador. Tente novamente em instantes.",
   "waiting": "O host Windows precisa validar o ambiente Codex antes de liberar conversas.",
   "conversationList": "Lista de conversas",
+  "openHistory": "Abrir histórico",
+  "closeHistory": "Fechar histórico",
   "conversations": "Conversas",
   "loading": "Carregando conversas…",
   "empty": "Suas conversas aparecem aqui.",

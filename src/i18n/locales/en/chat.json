@@ -7,6 +7,8 @@
   "statusFailed": "Could not check Codex on this computer. Try again shortly.",
   "waiting": "The Windows host must validate the Codex environment before enabling chats.",
   "conversationList": "Conversation list",
+  "openHistory": "Open history",
+  "closeHistory": "Close history",
   "conversations": "Conversations",
   "loading": "Loading conversations…",
   "empty": "Your conversations will appear here.",
