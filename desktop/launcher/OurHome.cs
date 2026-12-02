@@ -182,6 +182,7 @@ internal static class OurHomeLauncher
                     Environment.SetEnvironmentVariable("Path", processUpdated, EnvironmentVariableTarget.Process);
             }
             catch (Exception ex) { WriteLog("Falha ao atualizar Path do processo: " + ex.Message); }
+            if (!String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OURHOME_TEST_INSTANCE_SUFFIX"))) return;
             try
             {
                 bool changed;

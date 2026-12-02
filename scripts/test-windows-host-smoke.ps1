@@ -67,6 +67,19 @@ function Invoke-OurHomePersistenceHelper {
     return $json[0] | ConvertFrom-Json
 }
 
+function Assert-SmokeUserPathUnchanged {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    try {
+        $path = if ($key) { [string]$key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { $null }
+        if ($path -cne $script:userPathBefore) { throw 'Windows host smoke changed the user Path registry value.' }
+        $current = [IO.Path]::GetFullPath((Join-Path $script:installRoot 'current')).TrimEnd('\')
+        if (@($path -split ';' | Where-Object { $_.Trim().TrimEnd('\') -ieq $current }).Count -gt 0) {
+            throw 'The disposable smoke current directory was added to the user Path.'
+        }
+    }
+    finally { if ($key) { $key.Dispose() } }
+}
+
 function Start-SmokeHost {
     $script:launcherProcess = Start-Process -FilePath $script:launcherPath -WorkingDirectory $script:installRoot -PassThru -WindowStyle Hidden
     $deadline = [DateTime]::UtcNow.AddSeconds(45)
@@ -81,7 +94,10 @@ function Start-SmokeHost {
                 $context = Invoke-OurHomeSmokeApi -Method GET -Path '/api/local-context'
                 if ($context -and $context.PSObject.Properties.Name -contains 'setupRequired') {
                     $page = Invoke-WebRequest -Uri "http://127.0.0.1:$script:apiPort/" -UseBasicParsing -TimeoutSec 5
-                    if ($page.StatusCode -eq 200 -and $page.Content.Contains('<div id="root"></div>')) { return }
+                    if ($page.StatusCode -eq 200 -and $page.Content.Contains('<div id="root"></div>')) {
+                        Assert-SmokeUserPathUnchanged
+                        return
+                    }
                 }
             }
             catch { $lastError = $_.Exception.Message }
@@ -219,6 +235,9 @@ try {
     $env:OURHOME_TEST_INSTANCE_SUFFIX = $script:instanceSuffix
     $env:OURHOME_NO_BROWSER = '1'
     $env:OURHOME_NO_TRAY_ICON = '1'
+    $userEnvironmentKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    try { $script:userPathBefore = if ($userEnvironmentKey) { [string]$userEnvironmentKey.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } else { $null } }
+    finally { if ($userEnvironmentKey) { $userEnvironmentKey.Dispose() } }
 
     Start-SmokeHost
     $initial = Invoke-OurHomeSmokeApi -Method GET -Path '/api/local-context'
