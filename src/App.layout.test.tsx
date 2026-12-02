@@ -80,16 +80,13 @@ describe("LocalAppLayout navigation rail", () => {
     await user.click(screen.getByRole("button", { name: "Recolher menu lateral" }));
     expect(sidebar?.classList.contains("sidebar-collapsed")).toBe(true);
     expect(screen.getByRole("button", { name: "Expandir menu lateral" }).getAttribute("aria-expanded")).toBe("false");
-    const languageTrigger = screen.getByRole("button", { name: "Idioma" });
-    await user.click(languageTrigger);
-    expect(sidebar?.classList.contains("sidebar-collapsed")).toBe(false);
-    expect(screen.getByRole("button", { name: "Idioma" }).getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("button", { name: "Português (Brasil)" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Recolher menu lateral" }));
-    expect(sidebar?.classList.contains("sidebar-collapsed")).toBe(true);
-    expect(screen.getByRole("button", { name: "Idioma" }).getAttribute("aria-expanded")).toBe("false");
-
     const overviewLink = screen.getByRole("link", { name: "Visão geral" });
+    const assistantLink = screen.getByRole("link", { name: "Assistente" });
+    const navigationLinks = Array.from(document.querySelectorAll("#primary-navigation a"));
+    expect(navigationLinks.indexOf(assistantLink)).toBe(navigationLinks.indexOf(overviewLink) + 1);
+    expect(screen.getByRole("link", { name: "Configurações" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Idioma" })).toBeNull();
+    expect(sidebar?.classList.contains("sidebar-collapsed")).toBe(true);
     expect(overviewLink).toBeTruthy();
     expect(screen.getByRole("group", { name: "Casa: Casa teste" })).toBeTruthy();
     expect(document.querySelector(".house-switch")?.getAttribute("title")).toBe("Casa teste");
