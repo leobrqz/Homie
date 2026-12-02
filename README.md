@@ -105,8 +105,13 @@ homie auth
 To keep it available, add the full path to `current` (for example `C:\Apps\OurHome\current`) to the user `Path` in Windows Environment Variables. Paths with spaces are supported. `homie --help` and `homie help compras` work while OurHome is closed; `homie status --json` reports connection state. Choose an active resident with `homie auth --member-id <id>`. Writes require the same `--idempotency-key` when retrying an uncertain result:
 
 ```powershell
-homie compras shopping.create --data '{"description":"Leite (2 caixas)","quantity":"2"}' --idempotency-key leite-2026-12-02 --json
-homie faltas create --data '{"description":"Tomate","occurredOn":"2026-12-02"}' --idempotency-key tomate-2026-12-02
+$leite = '{"description":"Leite (2 caixas)","quantity":"2"}'
+$leiteBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($leite))
+homie compras shopping.create --data-base64 $leiteBase64 --idempotency-key leite-2026-12-02 --json
+
+$tomate = '{"description":"Tomate","occurredOn":"2026-12-02"}'
+$tomateBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($tomate))
+homie faltas create --data-base64 $tomateBase64 --idempotency-key tomate-2026-12-02
 ```
 
 CLI exit codes are `0` for success/help, `2` for usage/schema errors, `3` for an offline host, `4` for resident/authorization errors, `5` for domain conflicts and `6` for host failures. Use idempotency keys of 8–100 characters. The CLI stores only the selected resident ID; it reuses the local OurHome process and does not store a password or token.
