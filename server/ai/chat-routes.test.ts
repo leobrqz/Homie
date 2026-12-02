@@ -42,12 +42,34 @@ describe("OurHome Codex chat routes", () => {
     expect(history.json()).toHaveLength(2);
   });
 
-  it("hides another member's chat and fails clearly when runtime is unavailable", async () => {
+  it("scopes chat lists, histories, and writes to the active member and reports runtime availability", async () => {
     const headers = { "x-ourhome-member-id": memberId };
     const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const chatId = created.json().id as string;
+    const firstMessage = await app.inject({
+      method: "POST",
+      url: `/api/ai/chats/${chatId}/messages`,
+      headers,
+      payload: { content: "Minha conversa", idempotencyKey: "owner-message-1" },
+    });
+    expect(firstMessage.statusCode).toBe(201);
     const other = await app.inject({ method: "POST", url: "/api/members", headers, payload: { name: "Bia" } });
-    const hidden = await app.inject({ method: "GET", url: `/api/ai/chats/${created.json().id}/messages`, headers: { "x-ourhome-member-id": other.json().id } });
+    const otherHeaders = { "x-ourhome-member-id": other.json().id as string };
+    const otherChats = await app.inject({ method: "GET", url: "/api/ai/chats", headers: otherHeaders });
+    const hidden = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/messages`, headers: otherHeaders });
+    const forbiddenWrite = await app.inject({
+      method: "POST",
+      url: `/api/ai/chats/${chatId}/messages`,
+      headers: otherHeaders,
+      payload: { content: "Não sou a dona", idempotencyKey: "other-member-1" },
+    });
+    expect(otherChats.statusCode).toBe(200);
+    expect(otherChats.json()).toEqual([]);
     expect(hidden.statusCode).toBe(404);
+    expect(hidden.json().error.code).toBe("chat_not_found");
+    expect(forbiddenWrite.statusCode).toBe(404);
+    expect(forbiddenWrite.json().error.code).toBe("chat_not_found");
+    expect(runtime.sendTurn).toHaveBeenCalledTimes(1);
 
     const unavailable = buildApp({ databasePath: ":memory:" });
     await unavailable.ready();

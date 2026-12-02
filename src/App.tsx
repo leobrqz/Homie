@@ -599,7 +599,7 @@ export function LocalAppLayout({
           <Brand />
         </header>
         <main className="page">
-          <Outlet />
+          <Outlet context={{ activeMemberId }} />
         </main>
       </div>
     </div>

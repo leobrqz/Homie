@@ -168,6 +168,9 @@ $originalEnvironment = @{
     OURHOME_TEST_INSTANCE_SUFFIX = $env:OURHOME_TEST_INSTANCE_SUFFIX
     OURHOME_NO_BROWSER = $env:OURHOME_NO_BROWSER
     OURHOME_NO_TRAY_ICON = $env:OURHOME_NO_TRAY_ICON
+    OURHOME_API_URL = $env:OURHOME_API_URL
+    LOCALAPPDATA = $env:LOCALAPPDATA
+    PATH = $env:PATH
 }
 
 try {
@@ -233,18 +236,50 @@ try {
     Start-SmokeHost
     $persisted = Invoke-OurHomeSmokeApi -Method GET -Path '/api/local-context'
     if ($persisted.context.householdName -cne 'Synthetic native host smoke') { throw 'The packaged host did not preserve its isolated SQLite data after restart.' }
+    $script:memberId = $persisted.context.memberId
     $devices = @(Invoke-OurHomeSmokeApi -Method GET -Path '/api/mobile/devices')
     $matchingDevices = @($devices | Where-Object { $_.id -ceq $persistedBeforeRestart.deviceId -and $_.label -ceq 'Synthetic smoke phone' })
     if ($matchingDevices.Count -ne 1) {
         $foundDevices = @($devices | ForEach-Object { "$($_.id):$($_.label)" }) -join ', '
         throw "The packaged host did not preserve its synthetic paired mobile device (expected $($persistedBeforeRestart.deviceId); found $foundDevices)."
     }
+
+    $currentRoot = Join-Path $script:installRoot 'current'
+    $env:PATH = $currentRoot + ';' + $env:PATH
+    $env:LOCALAPPDATA = $script:dataRoot
+    $env:OURHOME_API_URL = ''
+    $cliStatus = & cmd.exe /d /c 'homie status --json' 2>&1
+    $cliStatusExit = $LASTEXITCODE
+    if ($cliStatusExit -ne 0) { throw "Packaged homie did not discover the running host (exit $cliStatusExit): $($cliStatus -join ' ')" }
+    $cliStatusValue = ($cliStatus -join [Environment]::NewLine) | ConvertFrom-Json
+    if (-not $cliStatusValue.connected -or $cliStatusValue.url -cne "http://127.0.0.1:$script:apiPort") { throw 'Packaged homie discovered an unexpected host or reported disconnected.' }
+
+    $cliAuth = & cmd.exe /d /c "homie auth --member-id $script:memberId --json" 2>&1
+    $cliAuthExit = $LASTEXITCODE
+    if ($cliAuthExit -ne 0 -or (($cliAuth -join ' ') -notmatch 'authenticated.*true')) { throw "Packaged homie could not select the active resident (exit $cliAuthExit): $($cliAuth -join ' ')" }
+
+    $cliDescription = 'CLI package smoke (2 caixas)'
+    $cliPayload = @{ description = $cliDescription; quantity = '2' } | ConvertTo-Json -Compress
+    $cliPayloadBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($cliPayload))
+    $cliWriteCommand = "homie compras shopping.create --data-base64 $cliPayloadBase64 --idempotency-key homie-package-smoke-001 --json"
+    $cliFirst = & cmd.exe /d /c $cliWriteCommand 2>&1
+    $cliFirstExit = $LASTEXITCODE
+    $cliReplay = & cmd.exe /d /c $cliWriteCommand 2>&1
+    $cliReplayExit = $LASTEXITCODE
+    if ($cliFirstExit -ne 0 -or $cliReplayExit -ne 0) { throw "Packaged homie write/replay failed (exits $cliFirstExit/$cliReplayExit): $($cliFirst -join ' ') $($cliReplay -join ' ')" }
+    $cliFirstValue = ($cliFirst -join [Environment]::NewLine) | ConvertFrom-Json
+    $cliReplayValue = ($cliReplay -join [Environment]::NewLine) | ConvertFrom-Json
+    $cliPantry = Invoke-RestMethod -Uri "http://127.0.0.1:$script:apiPort/api/pantry" -Headers @{ 'X-OurHome-Member-Id' = $script:memberId }
+    $cliRows = @($cliPantry.shopping | Where-Object { $_.description -ceq $cliDescription })
+    if ($cliFirstValue.replayed -or -not $cliReplayValue.replayed -or $cliRows.Count -ne 1 -or $cliRows[0].quantity -cne '2') {
+        throw 'Packaged homie did not persist one authenticated purchase row or replay the same record.'
+    }
     Stop-SmokeHost
     $persistedAfterRestart = Invoke-OurHomePersistenceHelper -Mode 'verify'
     if ($persistedAfterRestart.fingerprint -cne $persistedBeforeRestart.fingerprint -or -not $persistedAfterRestart.deviceExists -or -not $persistedAfterRestart.tokenAuthorized) {
         throw 'Synthetic mobile pairing or TLS identity did not persist across a packaged host restart.'
     }
-    Write-Output "Packaged Windows host smoke passed on loopback port $script:apiPort; synthetic SQLite data survived a graceful restart."
+    Write-Output "Packaged Windows host and homie CLI smoke passed on loopback port $script:apiPort; auth, Base64 write/replay and SQLite persistence were verified."
 }
 catch {
     $script:smokeFailure = $_

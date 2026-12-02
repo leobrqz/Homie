@@ -69,7 +69,7 @@ function groupActions(group: string) {
 }
 function printHelp(group?: string): void {
   if (group && GROUP_ALIASES[group]) {
-    process.stdout.write(`homie ${group} <operação> --data '<JSON>' [--member-id ID] [--idempotency-key CHAVE] [--json]\n\n`);
+    process.stdout.write(`homie ${group} <operação> (--data '<JSON>' | --data-base64 BASE64_UTF8) [--member-id ID] [--idempotency-key CHAVE] [--json]\n\n`);
     for (const entry of groupActions(group)) {
       const operation = actionOperation(group, entry.name);
       process.stdout.write(`  ${operation}\n    ${entry.description}\n`);
@@ -78,13 +78,14 @@ function printHelp(group?: string): void {
     return;
   }
   process.stdout.write("OurHome homie — CLI local da casa\n\n");
-  process.stdout.write("Uso: homie <grupo> <operação> --data '<JSON>' [opções]\n");
+  process.stdout.write("Uso: homie <grupo> <operação> (--data '<JSON>' | --data-base64 BASE64_UTF8) [opções]\n");
   process.stdout.write("     homie status [--json] | homie auth [--member-id ID] | homie help [grupo]\n\n");
   process.stdout.write(`Grupos: ${GROUPS.join(", ")}\n`);
   process.stdout.write("Exemplos:\n");
   process.stdout.write("  homie status\n  homie auth --member-id ID_DO_MORADOR\n");
-  process.stdout.write("  homie compras shopping.create --data '{\"description\":\"Leite\",\"quantity\":\"2\"}'\n");
-  process.stdout.write("  homie faltas create --data '{\"description\":\"Tomate\",\"occurredOn\":\"2026-12-02\"}' --idempotency-key tomate-2026-12-02\n\n");
+  process.stdout.write("  homie compras shopping.create --data-base64 BASE64_UTF8_JSON --idempotency-key leite-2026-12-02\n");
+  process.stdout.write("  homie faltas create --data-base64 BASE64_UTF8_JSON --idempotency-key tomate-2026-12-02\n\n");
+  process.stdout.write("PowerShell: $json = '{\"description\":\"Leite (2 caixas)\",\"quantity\":\"2\"}'; $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)); homie compras shopping.create --data-base64 $b64 --idempotency-key leite-2026-12-02\n");
   process.stdout.write("Ajuda por grupo: homie help compras. Exit codes: 0 sucesso, 2 uso/argumentos, 3 host offline, 4 morador/autorização, 5 regra de domínio, 6 erro do host.\n");
 }
 function parseOptions(args: string[]): { data?: unknown; memberId?: string; idempotencyKey?: string; json: boolean } {
@@ -92,11 +93,20 @@ function parseOptions(args: string[]): { data?: unknown; memberId?: string; idem
   for (let index = 0; index < args.length; index += 1) {
     const flag = args[index];
     if (flag === "--json") { result.json = true; continue; }
-    if (flag === "--data") {
+    if (flag === "--data" || flag === "--data-base64") {
       const raw = args[++index];
-      if (!raw) throw new Error("--data exige um objeto JSON.");
-      try { result.data = JSON.parse(raw) as unknown; }
-      catch { throw new Error("O valor de --data não é JSON válido."); }
+      if (!raw) throw new Error(`${flag} exige um objeto JSON${flag === "--data-base64" ? " UTF-8 em Base64" : ""}.`);
+      try {
+        if (flag === "--data-base64") {
+          const bytes = Buffer.from(raw, "base64");
+          if (!raw || bytes.toString("base64") !== raw) throw new Error("invalid base64");
+          result.data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown;
+        } else {
+          result.data = JSON.parse(raw) as unknown;
+        }
+      } catch {
+        throw new Error(flag === "--data-base64" ? "O valor de --data-base64 não é Base64 UTF-8 com JSON válido." : "O valor de --data não é JSON válido.");
+      }
       continue;
     }
     if (flag === "--member-id") { result.memberId = args[++index]; if (!result.memberId) throw new Error("--member-id exige um ID."); continue; }

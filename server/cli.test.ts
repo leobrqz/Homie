@@ -60,6 +60,13 @@ describe("homie CLI", () => {
     const offline = await runCli(["status", "--json"], { OURHOME_API_URL: "http://127.0.0.1:1" });
     expect(offline.code).toBe(3);
     expect(JSON.parse(offline.stdout)).toMatchObject({ connected: false, state: "offline" });
+
+    const payload = Buffer.from(JSON.stringify({ description: "Leite (2 caixas)", quantity: "2" }), "utf8").toString("base64");
+    const base64Offline = await runCli(["compras", "shopping.create", "--data-base64", payload, "--idempotency-key", "cli-offline-b64-001", "--json"], { OURHOME_API_URL: "http://127.0.0.1:1" });
+    expect(base64Offline.code).toBe(3);
+    const invalidBase64 = await runCli(["compras", "shopping.create", "--data-base64", "%%%", "--idempotency-key", "cli-invalid-b64-001", "--json"]);
+    expect(invalidBase64.code).toBe(2);
+    expect(invalidBase64.stderr).toContain("--data-base64");
   });
 
   it("discovers the host, selects a resident, writes through backend rules and replays safely", async () => {
@@ -79,5 +86,16 @@ describe("homie CLI", () => {
     expect(JSON.parse(replay.stdout).replayed).toBe(true);
     const pantry = await app.inject({ method: "GET", url: "/api/pantry", headers: { "x-ourhome-member-id": memberId } });
     expect(pantry.json().shopping.filter((entry: { description: string }) => entry.description === "Leite (2 caixas)")).toHaveLength(1);
+
+    const base64Payload = Buffer.from(JSON.stringify({ description: "Leite (1 caixa)", quantity: "1" }), "utf8").toString("base64");
+    const base64Args = ["compras", "shopping.create", "--data-base64", base64Payload, "--idempotency-key", "cli-milk-b64-001", "--json"];
+    const base64First = await runCli(base64Args);
+    const base64Replay = await runCli(base64Args);
+    expect(base64First.code).toBe(0);
+    expect(base64Replay.code).toBe(0);
+    expect(JSON.parse(base64First.stdout).replayed).toBe(false);
+    expect(JSON.parse(base64Replay.stdout).replayed).toBe(true);
+    const afterBase64 = await app.inject({ method: "GET", url: "/api/pantry", headers: { "x-ourhome-member-id": memberId } });
+    expect(afterBase64.json().shopping.filter((entry: { description: string }) => entry.description === "Leite (1 caixa)")).toHaveLength(1);
   });
 });

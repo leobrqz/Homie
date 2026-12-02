@@ -58,7 +58,15 @@ try {
         throw "PATH shim offline status failed (exit $offlineExitCode): $($offline -join ' ')"
     }
 
-    Write-Output 'Portable homie CLI smoke passed: PATH resolution across spaces, offline --help, and JSON offline exit code 3.'
+    $payload = '{"description":"Leite (2 caixas)","quantity":"2"}'
+    $payloadBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload))
+    $base64Offline = & cmd.exe /d /c "homie compras shopping.create --data-base64 $payloadBase64 --idempotency-key homie-offline-b64-001 --json" 2>&1
+    $base64OfflineExitCode = $LASTEXITCODE
+    if ($base64OfflineExitCode -ne 3) {
+        throw "PATH shim did not parse UTF-8 Base64 JSON before detecting the offline host (exit $base64OfflineExitCode): $($base64Offline -join ' ')"
+    }
+
+    Write-Output 'Portable homie CLI smoke passed: PATH resolution across spaces, offline --help, JSON/Base64 argument parsing, and offline exit code 3.'
 }
 finally {
     $env:PATH = $originalPath

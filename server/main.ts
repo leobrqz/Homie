@@ -8,6 +8,7 @@ import { MobileAccess } from "./mobile/mobile-access.js";
 import { LanServerController } from "./mobile/lan-server.js";
 import { createDesktopUpdateController, type DesktopUpdateController } from "./desktop-updates.js";
 import { ensureAiChatRoot } from "./ai/workspace.js";
+import { createCodexChatRuntime } from "./ai/codex-runtime.js";
 import {
   coordinateDesktopApply,
   DesktopControlDecoder,
@@ -51,14 +52,23 @@ function removeDiscoveryState(statePath: string | undefined): void {
 
 /** Starts the loopback API and UI. All filesystem paths are explicit or module-relative. */
 export async function startServer(options: ServerOptions = {}): Promise<RunningServer> {
+  let aiChatRoot: string | undefined;
   if (process.env.OURHOME_DESKTOP_LAUNCHER === "1") {
     const installRoot = process.env.OURHOME_VELOPACK_ROOT;
     if (!installRoot) throw new Error("O launcher não informou a pasta portátil do OurHome para preparar o assistente.");
-    await ensureAiChatRoot(installRoot);
+    aiChatRoot = (await ensureAiChatRoot(installRoot)).root;
   }
   const databasePath = options.databasePath ?? process.env.OURHOME_DB ?? "ourhome.sqlite";
   const host = options.host ?? process.env.HOST ?? "127.0.0.1";
   const port = options.port ?? Number(process.env.PORT ?? 3031);
+  const aiChat = aiChatRoot && process.env.OURHOME_DESKTOP_LAUNCHER === "1"
+    ? createCodexChatRuntime({
+        aiChatRoot,
+        sqliteHome: join(aiChatRoot, "codex-home", "sqlite"),
+        apiUrl: `http://127.0.0.1:${port}`,
+        nodeExecutable: process.execPath,
+      })
+    : undefined;
   const db = openDatabase(databasePath);
   const mobileAccess = new MobileAccess(db);
   const lanController = new LanServerController(mobileAccess, ({ address, key, cert }) => {
@@ -68,6 +78,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       networkAccess: true,
       https: { key, cert },
       mobileAccess,
+      ...(aiChat ? { aiChat } : {}),
     });
     return {
       listen: async ({ host, port }) => lanApp.listen({ host, port }),
@@ -81,11 +92,13 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       lanController,
       mobileAccess,
       host,
+      ...(aiChat ? { aiChat } : {}),
       ...(options.desktopUpdates && !process.env.OURHOME_NETWORK_ACCESS
         ? { desktopUpdates: options.desktopUpdates, desktopUpdateHost: `${host}:${port}` }
         : {}),
     });
   } catch (error) {
+    await aiChat?.close();
     db.close();
     throw error;
   }
@@ -93,6 +106,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   const publicRoot = options.publicRoot ?? resolve(moduleDirectory, "../public");
 
   app.addHook("onClose", async () => {
+    await aiChat?.close();
     await lanController.stop();
     db.close();
   });

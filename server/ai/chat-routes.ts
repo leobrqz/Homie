@@ -16,7 +16,7 @@ const messageInput = z.object({ content: z.string().trim().min(1).max(8000), ide
 const now = () => new Date().toISOString();
 
 async function runtimeStatus(runtime?: AiChatRuntime) {
-  if (!runtime) return { available: false, code: "portable_host_required", message: "O chat requer o host Windows portátil e o runtime Codex contido.", model: "gpt-6-luna", effort: "max" };
+  if (!runtime) return { available: false, code: "portable_host_required", message: "O chat requer o host Windows portátil e o App Server oficial do Codex.", model: "gpt-6-luna", effort: "max" };
   const status = await runtime.status();
   if (status.available && (status.model !== "gpt-6-luna" || status.effort !== "max"))
     return { ...status, available: false, code: "codex_configuration_mismatch", message: "O chat está indisponível porque o Codex não confirmou GPT-6 Luna com esforço max." };
@@ -44,7 +44,7 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
     const actor = context.requireActor(request);
     const input = newChatInput.safeParse(request.body ?? {});
     if (!input.success) throw new ApiError(400, "invalid_chat", "Informe um título de conversa válido.");
-    if (!runtime) throw new ApiError(503, "portable_host_required", "O chat requer o host Windows portátil e o runtime Codex contido.");
+    if (!runtime) throw new ApiError(503, "portable_host_required", "O chat requer o host Windows portátil e o App Server oficial do Codex.");
     const status = await runtimeStatus(runtime);
     if (!status.available) throw new ApiError(503, status.code ?? "codex_unavailable", status.message ?? "O Codex não está disponível.");
     const id = randomUUID();
@@ -70,7 +70,7 @@ export function registerAiChatRoutes(app: FastifyInstance, context: RouteContext
     const chat = getChat(context.db, actor, chatId);
     const input = messageInput.safeParse(request.body);
     if (!input.success) throw new ApiError(400, "invalid_chat_message", "A mensagem precisa ter texto e uma chave de repetição.");
-    if (!runtime) throw new ApiError(503, "portable_host_required", "O chat requer o host Windows portátil e o runtime Codex contido.");
+    if (!runtime) throw new ApiError(503, "portable_host_required", "O chat requer o host Windows portátil e o App Server oficial do Codex.");
     const existing = context.db.prepare("SELECT id,content,status,created_at createdAt FROM ai_chat_messages WHERE chat_id=? AND role='user' AND idempotency_key=?")
       .get(chatId, input.data.idempotencyKey) as { id: string; content: string; status: string; createdAt: string } | undefined;
     if (existing) {

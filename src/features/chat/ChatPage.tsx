@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, Plus, Send } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useOutletContext } from "react-router";
 import { Button } from "../../components/ui/Button";
 import { Textarea } from "../../components/ui/Field";
-import { api } from "../../lib/api";
+import { api, getActiveMemberId } from "../../lib/api";
 import "./chat.css";
 
 type ChatStatus = { available: boolean; code?: string; message?: string; model: string; effort: string };
@@ -12,61 +13,89 @@ type ChatSummary = { id: string; title: string; createdAt: string; updatedAt: st
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status: "processing" | "completed" | "failed"; createdAt: string };
 
 const chatStatusKey = ["aiChat", "status"] as const;
-const chatListKey = ["aiChat", "list"] as const;
-const messageKey = (id: string) => ["aiChat", id, "messages"] as const;
+const chatListKey = (memberId: string) => ["aiChat", memberId, "list"] as const;
+const messageKey = (memberId: string, id: string) => ["aiChat", memberId, id, "messages"] as const;
 
 export function ChatPage() {
   const { t } = useTranslation("chat");
+  const { activeMemberId } = useOutletContext<{ activeMemberId: string }>();
   const client = useQueryClient();
-  const [selectedId, setSelectedId] = useState("");
-  const [draft, setDraft] = useState("");
+  const activeMemberRef = useRef(activeMemberId);
+  activeMemberRef.current = activeMemberId;
+  const [selection, setSelection] = useState({ memberId: activeMemberId, chatId: "" });
+  const selectedId = selection.memberId === activeMemberId ? selection.chatId : "";
+  const [draftState, setDraftState] = useState({ memberId: activeMemberId, value: "" });
+  const draft = draftState.memberId === activeMemberId ? draftState.value : "";
   const pendingSend = useRef(new Map<string, { content: string; key: string }>());
   const status = useQuery({ queryKey: chatStatusKey, queryFn: () => api<ChatStatus>("/ai/chat/status"), refetchInterval: 10_000 });
-  const chats = useQuery({ queryKey: chatListKey, queryFn: () => api<ChatSummary[]>("/ai/chats") });
+  const chats = useQuery({ queryKey: chatListKey(activeMemberId), queryFn: () => api<ChatSummary[]>("/ai/chats"), enabled: Boolean(activeMemberId) });
   const selected = chats.data?.find((chat) => chat.id === selectedId) ?? chats.data?.[0];
-  const messages = useQuery({ queryKey: messageKey(selected?.id ?? ""), queryFn: () => api<ChatMessage[]>(`/ai/chats/${encodeURIComponent(selected!.id)}/messages`), enabled: !!selected?.id });
+  const messages = useQuery({
+    queryKey: messageKey(activeMemberId, selected?.id ?? ""),
+    queryFn: () => api<ChatMessage[]>(`/ai/chats/${encodeURIComponent(selected!.id)}/messages`),
+    enabled: Boolean(activeMemberId && selected?.id),
+  });
 
   useEffect(() => {
-    if (selected?.id && selectedId !== selected.id) setSelectedId(selected.id);
-  }, [selected?.id, selectedId]);
+    setSelection({ memberId: activeMemberId, chatId: "" });
+    setDraftState({ memberId: activeMemberId, value: "" });
+  }, [activeMemberId]);
+
+  useEffect(() => {
+    if (selected?.id && selectedId !== selected.id)
+      setSelection({ memberId: activeMemberId, chatId: selected.id });
+  }, [activeMemberId, selected?.id, selectedId]);
 
   const createChat = useMutation({
-    mutationFn: () => api<ChatSummary>("/ai/chats", { method: "POST", body: {} }),
-    onSuccess: async (chat) => {
-      setSelectedId(chat.id);
-      await client.invalidateQueries({ queryKey: chatListKey });
-      client.setQueryData(messageKey(chat.id), [] as ChatMessage[]);
+    mutationFn: (memberId: string) => {
+      if (getActiveMemberId() !== memberId)
+        throw new Error("O morador ativo mudou. Tente criar a conversa novamente.");
+      return api<ChatSummary>("/ai/chats", { method: "POST", body: {} });
+    },
+    onSuccess: async (chat, memberId) => {
+      if (activeMemberRef.current === memberId)
+        setSelection({ memberId, chatId: chat.id });
+      await client.invalidateQueries({ queryKey: chatListKey(memberId) });
+      client.setQueryData(messageKey(memberId, chat.id), [] as ChatMessage[]);
     },
   });
 
   const sendMessage = useMutation({
-    mutationFn: ({ chatId, content, key }: { chatId: string; content: string; key: string }) => api<{ assistantMessage: ChatMessage }>(`/ai/chats/${encodeURIComponent(chatId)}/messages`, {
-      method: "POST",
-      body: { content, idempotencyKey: key },
-    }),
+    mutationFn: ({ memberId, chatId, content, key }: { memberId: string; chatId: string; content: string; key: string }) => {
+      if (getActiveMemberId() !== memberId)
+        throw new Error("O morador ativo mudou. Confira o histórico antes de reenviar.");
+      return api<{ assistantMessage: ChatMessage }>(`/ai/chats/${encodeURIComponent(chatId)}/messages`, {
+        method: "POST",
+        body: { content, idempotencyKey: key },
+      });
+    },
     onSuccess: async (_result, input) => {
       pendingSend.current.delete(input.chatId);
-      setDraft("");
+      if (activeMemberRef.current === input.memberId)
+        setDraftState({ memberId: input.memberId, value: "" });
       await Promise.all([
-        client.invalidateQueries({ queryKey: messageKey(input.chatId) }),
-        client.invalidateQueries({ queryKey: chatListKey }),
+        client.invalidateQueries({ queryKey: messageKey(input.memberId, input.chatId) }),
+        client.invalidateQueries({ queryKey: chatListKey(input.memberId) }),
       ]);
     },
-    onError: (_error, input) => { void client.invalidateQueries({ queryKey: messageKey(input.chatId) }); },
+    onError: (_error, input) => { void client.invalidateQueries({ queryKey: messageKey(input.memberId, input.chatId) }); },
   });
 
+  const sendingForActiveMember = sendMessage.isPending && sendMessage.variables?.memberId === activeMemberId;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || !selected || !status.data?.available || sendMessage.isPending) return;
+    if (!content || !selected || !status.data?.available || sendingForActiveMember) return;
     const previous = pendingSend.current.get(selected.id);
     const key = previous?.content === content ? previous.key : crypto.randomUUID();
     pendingSend.current.set(selected.id, { content, key });
-    sendMessage.mutate({ chatId: selected.id, content, key });
+    sendMessage.mutate({ memberId: activeMemberId, chatId: selected.id, content, key });
   };
 
   const available = status.data?.available === true;
-  const error = status.error ?? chats.error ?? createChat.error ?? sendMessage.error;
+  const error = status.error ?? chats.error
+    ?? (createChat.variables === activeMemberId ? createChat.error : null)
+    ?? (sendMessage.variables?.memberId === activeMemberId ? sendMessage.error : null);
 
   return (
     <main className="chat-page">
@@ -76,7 +105,7 @@ export function ChatPage() {
           <h1>{t("title")}</h1>
           <p>{t("description")}</p>
         </div>
-        <Button variant="secondary" onClick={() => createChat.mutate()} disabled={!available} busy={createChat.isPending}>
+        <Button variant="secondary" onClick={() => createChat.mutate(activeMemberId)} disabled={!available || !activeMemberId} busy={createChat.isPending && createChat.variables === activeMemberId}>
           <Plus size={16} aria-hidden="true" />{t("newChat")}
         </Button>
       </header>
@@ -93,7 +122,7 @@ export function ChatPage() {
           {chats.data?.length ? chats.data.map((chat) => <button
             key={chat.id}
             className={`chat-list-item${selected?.id === chat.id ? " is-selected" : ""}`}
-            onClick={() => setSelectedId(chat.id)}
+            onClick={() => setSelection({ memberId: activeMemberId, chatId: chat.id })}
             aria-current={selected?.id === chat.id ? "page" : undefined}
           >{chat.title}</button>) : !chats.isLoading ? <p className="chat-muted">{t("empty")}</p> : null}
         </aside>
@@ -111,13 +140,13 @@ export function ChatPage() {
             </div>
             <form className="chat-composer" onSubmit={submit}>
               <label className="sr-only" htmlFor="chat-message">{t("messageLabel")}</label>
-              <Textarea id="chat-message" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t("placeholder")} rows={3} maxLength={8000} disabled={!available || sendMessage.isPending} />
+              <Textarea id="chat-message" value={draft} onChange={(event) => setDraftState({ memberId: activeMemberId, value: event.target.value })} placeholder={t("placeholder")} rows={3} maxLength={8000} disabled={!available || sendingForActiveMember} />
               <div className="chat-composer-footer">
                 <span>{t("model", { model: status.data?.model ?? "gpt-6-luna", effort: status.data?.effort ?? "max" })}</span>
-                <Button type="submit" disabled={!available || !draft.trim() || !selected} busy={sendMessage.isPending}><Send size={15} aria-hidden="true" />{t("send")}</Button>
+                <Button type="submit" disabled={!available || !draft.trim() || !selected} busy={sendingForActiveMember}><Send size={15} aria-hidden="true" />{t("send")}</Button>
               </div>
             </form>
-          </> : <div className="chat-empty"><MessageCircle size={28} aria-hidden="true" /><p>{t(available ? "startChat" : "waiting")}</p>{available && <Button onClick={() => createChat.mutate()} busy={createChat.isPending}><Plus size={16} />{t("newChat")}</Button>}</div>}
+          </> : <div className="chat-empty"><MessageCircle size={28} aria-hidden="true" /><p>{t(available ? "startChat" : "waiting")}</p>{available && <Button onClick={() => createChat.mutate(activeMemberId)} busy={createChat.isPending && createChat.variables === activeMemberId}><Plus size={16} />{t("newChat")}</Button>}</div>}
         </section>
       </div>
       {error && <p className="chat-error" role="alert">{error instanceof Error ? error.message : t("genericError")}</p>}

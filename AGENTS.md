@@ -27,6 +27,8 @@
 - Execute builds e testes no checkout compartilhado atual; não crie worktrees ou clones para essas tarefas sem pedido explícito. Preserve os processos `npm run dev` do usuário: não os inicie, pare ou reinicie em nome dele.
 - Mantenha a interface profissional, limpa e acessível, com a clareza do Linear como referência e identidade visual própria. Inclua textos e estados que apoiem a navegação, a decisão ou a execução de uma tarefa. Elimine ornamentos gratuitos, textos genéricos e mensagens de infraestrutura como `Servidor ligado`.
 
+- O chat Codex usa o App Server oficial autenticado existente, iniciado com cwd em ai-chat, GPT-6 Luna Max, approval_policy=never, sandbox_mode=danger-full-access e environments:[] por thread/turn. Passe somente MCP dinâmico tipado do OurHome; não grave trust nem configuração no perfil pessoal. Separe lista, cache e autorização das conversas pelo morador ativo. O produto não exige isolamento do processo Windows.
+
 ## Integridade do ambiente local
 
 - Preserve a configuração de rede do computador durante desenvolvimento, revisão e validação: não altere, reinicie, desative ou inspecione Tailscale, adaptadores, rotas, firewall ou serviços de rede. O código trata endereços Tailscale somente como dados fornecidos pela API do sistema e mantém o listener limitado ao endereço explicitamente escolhido.

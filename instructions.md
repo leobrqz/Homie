@@ -33,7 +33,17 @@ Quando já configurado, leia `GET /api/local-context` e use `context.memberId` c
 
 O catálogo é compartilhado com o MCP stdio `ourhome` e o CLI `homie`; grupos de terminal: `estoque`, `faltas`, `compras`, `tarefas`, `agenda`, `contas`, `despesas`, `cadastros` e `consultas`. O host portátil grava `server.json` em `%LOCALAPPDATA%\OurHomeData` para indicar endereço/porta loopback; o MCP e o CLI só aceitam endereços loopback. `homie --help` não precisa do host. `homie auth` lista moradores ativos e guarda somente o ID selecionado em `homie.json`, sem senha/token. As gravações exigem `--idempotency-key`; em erro incerto, repita a mesma chave/corpo.
 
-Exit codes do CLI: `0` sucesso/ajuda, `2` uso ou schema inválido, `3` host offline, `4` morador/autorização, `5` regra/estado do domínio e `6` falha inesperada do host. Use `--json` para saída automatizável. O status do runtime é fonte de verdade; não contorne falha de inicialização nem habilite chat sem contenção verificada.
+No ZIP portátil, `homie.cmd` fica em `<pasta do OurHome>\current`. Para ativar no terminal atual, entre na pasta extraída e rode `$env:PATH = "$PWD\current;$env:PATH"`; depois use `homie --help`, `homie status --json` e `homie help compras`. Para ativação permanente, adicione o caminho absoluto `<pasta do OurHome>\current` ao `PATH` do usuário. O shim usa o Node incluído no pacote, funciona com caminhos que contêm espaços e mantém `--help` disponível quando o host está desligado.
+
+No PowerShell ou CMD, passe argumentos JSON como Base64 UTF-8 para que as aspas sobrevivam ao shim `.cmd`. `--data '<JSON>'` continua disponível para shells que preservam aspas no encaminhamento de argumentos. Exemplo PowerShell:
+
+```powershell
+$json = '{"description":"Leite (2 caixas)","quantity":"2"}'
+$dados = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
+homie compras shopping.create --data-base64 $dados --idempotency-key leite-2026-12-02
+```
+
+O status do runtime é fonte de verdade. O App Server recebe por flags de processo gpt-6-luna/max, approval_policy=never, sandbox_mode=danger-full-access, project_root_markers=[] e integrações herdadas desativadas; environments:[] deve ser confirmado em cada thread/turn. O cliente injeta os documentos de ai-chat sem registrar trust nem gravar o config pessoal. Use o chat somente quando initialize, conta autenticada, modelo/esforço, configurações efetivas e broker OurHome estiverem confirmados.
 
 ## Requisições e verificação
 
@@ -222,7 +232,7 @@ Valores monetários são inteiros em centavos, não números decimais em reais. 
 - As rotas administrativas de atualizacao existem somente no servidor desktop iniciado pelo launcher: `POST /api/desktop/update/state`, `/check`, `/download` e `/apply`. `state`, `check` e `download` retornam `WindowsUpdateSnapshot` (`status`, `currentVersion`, `availableVersion`, `progress`, `error`); `apply` exige estado baixado e retorna `status: applying`. A UI usa POST same-origin e atualiza progresso por polling enquanto assinada.
 - Toda chamada a essas rotas exige conexao loopback, `Host` e `Origin` exatamente iguais a `127.0.0.1:<porta>`, `X-OurHome-Desktop-Action: 1` e ausencia de qualquer cabecalho `Forwarded`/`X-Forwarded-*`. `Origin` ausente e recusado. A instancia HTTPS/LAN do Android nao registra nenhuma rota de atualizacao.
 
-## ConvenÃ§Ãµes e seguranÃ§a dos dados
+## Convenções e segurança dos dados
 
 - Datas de ocorrência, prazos e vencimentos são datas civis `YYYY-MM-DD`, sem horário; competência financeira é `YYYY-MM`. Respeite o fuso configurado na casa para interpretar “hoje”.
 - Valores em dinheiro são inteiros em centavos. Quantidades são strings decimais, com ponto como separador e até seis casas em estoque/compra.

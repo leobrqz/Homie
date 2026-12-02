@@ -6,9 +6,10 @@ const AGENTS = `# Orientação do agente OurHome
 
 Antes de usar ferramentas, leia [INSTRUCTIONS.md](./INSTRUCTIONS.md). O arquivo detalha entidades, campos, unidades, ambiguidades, permissões e como conferir cada resultado.
 
-- Para consultar ou alterar dados domésticos, use exclusivamente as ferramentas MCP do OurHome.
-- Faça mudanças em arquivos somente dentro da pasta workspace reservada desta conversa.
-- Não use comandos, terminal, rede, edição externa ou outras ferramentas MCP. A configuração do processo desativa a ferramenta de shell e registra somente o servidor MCP do OurHome.
+- Para consultar ou alterar dados domésticos, use exclusivamente as ferramentas dinâmicas tipadas do MCP do OurHome.
+- O host injeta estas instruções no App Server e exige \`environments: []\` em \`thread/start\` e em todos os \`turn/start\`; a confirmação efetiva deve continuar vazia em \`thread/settings/updated\`.
+- A configuração efetiva desativa shell, busca web, apps, plugins, hooks, subagentes, visualização de arquivos e MCPs herdados. O broker aceita somente \`item/tool/call\` para nomes do catálogo OurHome; qualquer outro pedido do App Server falha.
+- Não use ferramentas locais nem outras integrações. A sessão não recebe ambiente de execução e não expõe ferramentas genéricas de comando ou edição; as ações domésticas passam pelas autorizações e validações do OurHome.
 - Não crie, arquive, ajuste, cancele ou conclua registros sem solicitação clara do morador.
 - Antes de executar uma alteração, resolva nomes e unidades consultando os cadastros e o estado atual. Pergunte quando houver mais de uma correspondência plausível ou quando faltar uma quantidade necessária.
 - Após cada alteração, consulte novamente a entidade afetada e confirme o efeito persistido antes de responder.
@@ -23,7 +24,7 @@ function instructions(): string {
 
 ## Escopo e autorização
 
-Esta conversa usa o Codex App Server instalado e autenticado pelo usuário, com o modelo gpt-6-luna, esforço max, aprovações internas never e sandbox interno danger-full-access. O host só inicia a sessão depois de confirmar a contenção do processo pelo sistema operacional, o limite de arquivos ao workspace desta conversa, a ferramenta de shell desativada e o registro somente do MCP do OurHome. Se qualquer condição falhar, o chat permanece indisponível.
+Esta conversa usa o Codex App Server instalado e autenticado pelo usuário, com o modelo gpt-6-luna, esforço max, aprovações internas never e sandbox interno danger-full-access. O host inicializa com \`experimentalApi: true\`, exige \`environments: []\` em \`thread/start\` e \`turn/start\`, e confere o valor efetivo em \`thread/settings/updated\`. O host inicia o Codex oficial com cwd em ai-chat e passa os valores efetivos por flags de processo; project_root_markers fica vazio para evitar escrita de trust no perfil pessoal. O cliente lê AGENTS.md e INSTRUCTIONS.md e injeta seu conteúdo nas instruções do thread. Sem ambientes, a sessão não pode chamar ferramentas de execução ou edição; apps, plugins, hooks, subagentes, visualização de arquivos, busca web e MCPs herdados também precisam estar desativados. O broker aceita somente chamadas tipadas do catálogo MCP do OurHome e qualquer divergência deixa o chat indisponível.
 
 O backend verifica o morador ativo, a casa, as referências, as regras de domínio e a chave de repetição em cada operação. Não solicite nem invente IDs: consulte o catálogo ou a entidade apropriada. As ferramentas não removem dados de negócio; alterações usam arquivamento, cancelamento, invalidação, dispensa ou reconciliação conforme a rota.
 
@@ -80,14 +81,25 @@ export async function ensureAiChatRoot(installRoot: string): Promise<{ root: str
     'model_reasoning_effort = "max"',
     'approval_policy = "never"',
     'sandbox_mode = "danger-full-access"',
+    'web_search = "disabled"',
     "",
     "[features]",
     "shell_tool = false",
+    "apps = false",
+    "plugins = false",
+    "hooks = false",
+    "multi_agent = false",
+    "multi_agent_v2 = false",
+    "view_image = false",
     "",
+    "[agents]",
+    "enabled = false",
+    "",
+    "# Registered for the OurHome broker; App Server calls arrive through dynamicTools.",
     "[mcp_servers.ourhome]",
     `command = ${JSON.stringify(nodePath)}`,
     `args = [${JSON.stringify(mcpPath)}]`,
-    "enabled = true",
+    "enabled = false",
     "",
   ].join("\n"));
   return { root, workspaceBase, codexHomeBase };
