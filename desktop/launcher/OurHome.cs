@@ -181,7 +181,7 @@ internal static class OurHomeLauncher
                 if (!String.Equals(processPath, processUpdated, StringComparison.Ordinal))
                     Environment.SetEnvironmentVariable("Path", processUpdated, EnvironmentVariableTarget.Process);
             }
-            catch (Exception ex) { Log("Falha ao atualizar Path do processo: " + ex.Message); }
+            catch (Exception ex) { WriteLog("Falha ao atualizar Path do processo: " + ex.Message); }
             try
             {
                 bool changed;
@@ -190,9 +190,14 @@ internal static class OurHomeLauncher
                     if (key == null) throw new InvalidOperationException("HKCU\\Environment não está disponível para gravação.");
                     changed = PersistHomiePath(key, _currentRoot);
                 }
-                if (changed) { UIntPtr result; SendMessageTimeout(HwndBroadcast, 0x001A, UIntPtr.Zero, "Environment", 2, 5000, out result); }
+                if (changed)
+                {
+                    UIntPtr result;
+                    if (SendMessageTimeout(HwndBroadcast, 0x001A, UIntPtr.Zero, "Environment", 2, 5000, out result) == IntPtr.Zero)
+                        WriteLog("Não foi possível notificar o Windows sobre a alteração do Path (Win32 " + Marshal.GetLastWin32Error() + ").");
+                }
             }
-            catch (Exception ex) { Log("Não foi possível registrar homie no Path do usuário: " + ex.Message); }
+            catch (Exception ex) { WriteLog("Não foi possível registrar homie no Path do usuário: " + ex.Message); }
         }
 
         private static bool PersistHomiePath(RegistryKey key, string currentRoot)
