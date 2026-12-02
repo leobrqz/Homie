@@ -32,6 +32,7 @@
 ## Integridade do ambiente local
 
 - Preserve a configuração de rede do computador durante desenvolvimento, revisão e validação: não altere, reinicie, desative ou inspecione Tailscale, adaptadores, rotas, firewall ou serviços de rede. O código trata endereços Tailscale somente como dados fornecidos pela API do sistema e mantém o listener limitado ao endereço explicitamente escolhido.
+- Não use emulador Android para validar descoberta, pareamento, conexão ou fluxos que dependam do servidor self-host. Teste o APK em um aparelho Android físico conectado à rede privada selecionada no host. Quando o aparelho estiver indisponível, execute os testes automatizados do aplicativo e da API e registre a validação no aparelho como pendente.
 
 ## Versionamento e releases
 
