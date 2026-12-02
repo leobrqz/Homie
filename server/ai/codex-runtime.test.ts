@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { classifyCodexTurnFailure } from "./codex-runtime.js";
+import { buildCodexUserInput, classifyCodexTurnFailure } from "./codex-runtime.js";
 
 describe("Codex turn error classification", () => {
+  it("mounts native image and audio URL inputs with optional text in one turn", () => {
+    expect(buildCodexUserInput("", [
+      { mimeType: "image/png", dataUrl: "data:image/png;base64,AA==" },
+      { mimeType: "audio/webm", dataUrl: "data:audio/webm;base64,AA==" },
+    ])).toEqual([
+      { type: "image", url: "data:image/png;base64,AA==" },
+      { type: "audio", url: "data:audio/webm;base64,AA==" },
+    ]);
+    expect(buildCodexUserInput("Pergunta", [{ mimeType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AA==" }])).toEqual([
+      { type: "text", text: "Pergunta", text_elements: [] },
+      { type: "image", url: "data:image/jpeg;base64,AA==" },
+    ]);
+  });
   it("uses local provider error codes before text and recognizes quota variants", () => {
     expect(classifyCodexTurnFailure({ codexErrorInfo: "rateLimitExceeded", message: "different diagnostic" }).code).toBe("codex_usage_limit");
     expect(classifyCodexTurnFailure({ codexErrorInfo: "sessionBudgetExceeded", message: "" }).code).toBe("codex_usage_limit");

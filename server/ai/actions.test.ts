@@ -30,6 +30,10 @@ describe("OurHome action catalog", () => {
     expect(tools.length).toBeGreaterThan(35);
     expect(tools.find((tool) => tool.name === "pantry.movements.create")?.inputSchema).toMatchObject({ type: "object" });
     expect(tools.find((tool) => tool.name === "finance.payments.create")?.inputSchema).toMatchObject({ type: "object" });
+    const searchTool = tools.find((tool) => tool.name === "records.search");
+    expect(searchTool?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(searchTool?.outputSchema).toMatchObject({ type: "object", properties: { result: { type: "object" } }, required: ["result"] });
+    expect(tools.find((tool) => tool.name === "pantry.items.history")?.annotations).toMatchObject({ readOnlyHint: true });
     expect(tools.some((tool) => tool.name === "history.export")).toBe(true);
     expect(JSON.stringify(tools.find((tool) => tool.name === "pantry.purchases.create")?.inputSchema)).not.toContain("idempotencyKey");
     expect(withActionIdempotency("pantry.purchases.create", { occurredOn: "2026-12-02" }, "call-123")).toMatchObject({ idempotencyKey: "call-123" });

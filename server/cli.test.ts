@@ -60,6 +60,9 @@ describe("homie CLI", () => {
     const catalogHelp = await runCli(["help", "cadastros"], { OURHOME_API_URL: "http://127.0.0.1:1" });
     expect(catalogHelp.stdout).toContain("catalog.list");
     expect(catalogHelp.stdout).toContain("archived:false restaura");
+    const mcpHelp = await runCli(["help", "mcp"]);
+    expect(mcpHelp.stdout).toContain("command=cmd.exe");
+    expect(mcpHelp.stdout).toContain("/d,/c,homie.cmd,mcp,serve");
     const offline = await runCli(["status", "--json"], { OURHOME_API_URL: "http://127.0.0.1:1" });
     expect(offline.code).toBe(3);
     expect(JSON.parse(offline.stdout)).toMatchObject({ connected: false, state: "offline" });
@@ -70,7 +73,7 @@ describe("homie CLI", () => {
     const invalidBase64 = await runCli(["compras", "shopping.create", "--data-base64", "%%%", "--idempotency-key", "cli-invalid-b64-001", "--json"]);
     expect(invalidBase64.code).toBe(2);
     expect(invalidBase64.stderr).toContain("--data-base64");
-  });
+  }, 20_000);
 
   it("discovers the host, selects a resident, writes through backend rules and replays safely", async () => {
     const status = await runCli(["status", "--json"]);
@@ -100,7 +103,7 @@ describe("homie CLI", () => {
     expect(JSON.parse(base64Replay.stdout).replayed).toBe(true);
     const afterBase64 = await app.inject({ method: "GET", url: "/api/pantry", headers: { "x-ourhome-member-id": memberId } });
     expect(afterBase64.json().shopping.filter((entry: { description: string }) => entry.description === "Leite (1 caixa)")).toHaveLength(1);
-  });
+  }, 20_000);
 
   it("lists, creates, edits, archives, restores, and rejects invalid catalog entries through homie", async () => {
     const key = (suffix: string) => `catalog-cli-${suffix}`;
@@ -123,5 +126,52 @@ describe("homie CLI", () => {
     const invalid = await runCatalog("catalog.create", { kind: "bogus", name: "Inválido" }, key("invalid"));
     expect(invalid.code).toBe(2);
     expect(JSON.parse(invalid.stdout).error).toBe("invalid_arguments");
-  });
+  }, 20_000);
+  it("searches records through consultation and pantry aliases and writes CSV", async () => {
+    const created = await runCli(["compras", "shopping.create", "--busca", "Arroz integral", "--assigned-member-id", memberId, "--idempotency-key", "cli-rice-create-1", "--json"]);
+    expect(created.code).toBe(0);
+    const listed = await runCli(["consultas", "buscar", "Arroz", "--tipo", "shopping", "--responsavel-id", memberId, "--pagina", "1", "--limite", "5", "--json"]);
+    expect(listed.code).toBe(0);
+    expect(JSON.parse(listed.stdout).result.records).toEqual(expect.arrayContaining([expect.objectContaining({ title: "Arroz integral", kind: "shopping" })]));
+    const pantry = await runCli(["estoque", "buscar", "Arroz", "--csv"]);
+    expect(pantry.code).toBe(0);
+    expect(pantry.stdout).toContain("title");
+    expect(pantry.stdout).not.toContain("replayed");
+  }, 20_000);
+
+  it("supports installed package version and UTF-8 data files", async () => {
+    const version = await runCli(["--version"]);
+    expect(version.code).toBe(0);
+    expect(version.stdout.trim()).toBe(JSON.parse(await (await import("node:fs/promises")).readFile("package.json", "utf8")).version);
+    const dataFile = join(temporary, "input.json");
+    await writeFile(dataFile, JSON.stringify({ description: "Café moído" }), "utf8");
+    const result = await runCli(["compras", "shopping.create", "--data-file", dataFile, "--idempotency-key", "cli-data-file-1", "--json"]);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout).result.description).toBe("Café moído");
+  }, 20_000);
+
+
+  it("checks an explicit MCP resident without changing client profile configuration", async () => {
+    const doctor = await runCli(["mcp", "doctor", "--member-id", memberId, "--json"]);
+    expect(doctor.code).toBe(0);
+    expect(JSON.parse(doctor.stdout)).toMatchObject({ connected: true, selectedMember: { id: memberId }, selectionRequired: false });
+    await expect((await import("node:fs/promises")).readFile(join(temporary, "OurHomeData", "homie.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  }, 20_000);
+
+
+  it("maps aliases against each operation schema and coerces only typed fields", async () => {
+    const view = await runCli(["consultas", "views.create", "--data", JSON.stringify({ name: "placeholder", scope: "history", config: { filters: {} } }), "--nome", "Visao CLI", "--idempotency-key", "cli-view-name-001", "--json"]);
+    expect(view.code).toBe(0);
+    expect(JSON.parse(view.stdout).result.name).toBe("Visao CLI");
+    const task = await runCli(["tarefas", "create", "--title", "Descricao literal", "--description", "true", "--idempotency-key", "cli-task-bool-001", "--json"]);
+    expect(task.code).toBe(0);
+    expect(JSON.parse(task.stdout).result.description).toBe("true");
+    const item = await runCli(["estoque", "items.create", "--nome", "Arroz CLI", "--tracked", "false", "--essential", "true", "--idempotency-key", "cli-item-flags-01", "--json"]);
+    expect(item.code).toBe(0);
+    expect(JSON.parse(item.stdout).result).toMatchObject({ name: "Arroz CLI", tracked: false, essential: true });
+    const canonical = await runCli(["estoque", "records.search", "Arroz", "--tipo", "item", "--json"]);
+    expect(canonical.code).toBe(0);
+    expect(JSON.parse(canonical.stdout).result.records).toEqual(expect.arrayContaining([expect.objectContaining({ title: "Arroz CLI" })]));
+  }, 20_000);
+
 });

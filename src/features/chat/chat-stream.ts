@@ -2,19 +2,19 @@ import { api, getActiveMemberId } from "../../lib/api";
 
 export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status: "processing" | "completed" | "failed"; createdAt: string };
 type TurnSnapshot = { status: "pending" | "processing" | "completed" | "failed"; text: string };
-export type SendResult = { userMessageId: string; assistantMessage: ChatMessage | null };
+export type SendResult = { userMessageId: string; userAttachments?: Array<{ id: string; fileName: string; mimeType: string; sizeBytes: number }>; assistantMessage: ChatMessage | null };
 
 const pause = (signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
   if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
   const timer: { id?: ReturnType<typeof setTimeout> } = {};
   const onAbort = () => { if (timer.id) clearTimeout(timer.id); reject(new DOMException("Aborted", "AbortError")); };
-  timer.id = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, 120);
+  timer.id = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, 325);
   signal?.addEventListener("abort", onAbort, { once: true });
 });
 
 export async function sendChatMessageStream(
   chatId: string,
-  body: { content: string; idempotencyKey: string },
+  body: { content: string; idempotencyKey: string; files?: File[] },
   options: { memberId: string; onDelta: (delta: string) => void; signal?: AbortSignal },
 ): Promise<SendResult> {
   const assertActor = () => {
@@ -24,7 +24,15 @@ export async function sendChatMessageStream(
   const path = `/ai/chats/${encodeURIComponent(chatId)}`;
   assertActor();
   let postFinished = false;
-  const post = api<SendResult>(`${path}/messages`, { method: "POST", body }).finally(() => { postFinished = true; });
+  let payload: unknown = body;
+  if (body.files?.length) {
+    const form = new FormData();
+    form.append("content", body.content);
+    form.append("idempotencyKey", body.idempotencyKey);
+    body.files.forEach(file => form.append("files", file, file.name));
+    payload = form;
+  }
+  const post = api<SendResult>(`${path}/messages`, { method: "POST", body: payload }).finally(() => { postFinished = true; });
   // Attach a rejection observer before the first poll so a failed POST cannot
   // become an unhandled rejection while a pending turn is being checked.
   void post.catch(() => undefined);

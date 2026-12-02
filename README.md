@@ -102,7 +102,17 @@ homie status
 homie auth
 ```
 
-Paths with spaces are supported. `homie --help`, `homie help compras` and `homie help cadastros` work while OurHome is closed; `homie status --json` reports connection state. Choose an active resident with `homie auth --member-id <id>`. Writes require the same `--idempotency-key` when retrying an uncertain result:
+Paths with spaces are supported. `homie --version` and per-command help work while OurHome is closed. Use `homie status --json` to check the connection and `homie auth --member-id <id>` to select a resident.
+
+```powershell
+homie help consultas buscar
+homie estoque buscar "macarrão" --json
+homie consultas buscar "mercado" --tipo purchase --de 2026-12-01 --limite 50 --output compras.csv
+homie consultas obter --tipo item --id $itemId --json
+homie compras shopping.create --description "Leite" --quantity 2 --idempotency-key leite-flags-2026-12-02
+```
+
+Use `--csv` to write CSV to stdout, or `--output <file>` to save it. For nested inputs, use `--data-file <file>`, `--data-file -` for UTF-8 JSON on stdin, or Base64 JSON. Reuse the same `--idempotency-key` and payload when retrying a write with an uncertain result.
 
 ```powershell
 $leite = '{"description":"Leite (2 caixas)","quantity":"2"}'
@@ -115,6 +125,23 @@ homie faltas create --data-base64 $tomateBase64 --idempotency-key tomate-2026-12
 ```
 
 CLI exit codes are `0` for success/help, `2` for usage/schema errors, `3` for an offline host, `4` for resident/authorization errors, `5` for domain conflicts and `6` for host failures. Use idempotency keys of 8–100 characters. The CLI stores only the selected resident ID; it reuses the local OurHome process and does not store a password or token.
+
+### MCP
+
+`homie mcp doctor` checks the running host and selected resident. The OurHome chat connects to its MCP automatically. For an external MCP client on Windows, add the stdio configuration below. Replace `RESIDENT_ID` with the resident's ID, or omit the last two arguments to use the resident selected by `homie auth`.
+
+```json
+{
+  "command": "cmd.exe",
+  "args": ["/d", "/c", "homie.cmd", "mcp", "serve", "--member-id", "RESIDENT_ID"]
+}
+```
+
+Use `records.search` to find records and `records.get` to fetch a result by type and ID.
+
+### Chat attachments
+
+In the assistant, attach or paste JPEG, PNG or WebP images and attach or record audio. Each message accepts up to five files totaling 20 MiB. Images go to the existing Codex session. When Luna does not advertise native audio, set `OURHOME_AUDIO_OPENAI_API_KEY` in the Windows host's environment and restart OurHome to enable speech transcription. The host sends the audio file to `gpt-transcribe` through the OpenAI API and passes the resulting text to Luna. [OpenAI file transcription documentation](https://developers.openai.com/api/docs/guides/speech-to-text)
 
 ## Build and develop
 

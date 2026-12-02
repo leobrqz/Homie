@@ -286,7 +286,10 @@ export async function apiBinary(path: string): Promise<Blob> {
   }
   let response: Response;
   try {
-    response = await fetch(apiPath, { credentials: "same-origin" });
+    const headers = new Headers();
+    const memberId = getActiveMemberId();
+    if (memberId) headers.set("X-OurHome-Member-Id", memberId);
+    response = await fetch(apiPath, { credentials: "same-origin", headers });
   } catch {
     throw new LocalizedApiError("request_failed");
   }

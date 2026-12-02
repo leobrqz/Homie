@@ -25,6 +25,7 @@ import { registerFinanceRoutes } from "./finance/routes.js";
 import { registerFieldRoutes } from "./fields/routes.js";
 import { registerReceiptRoutes } from "./receipts/routes.js";
 import { registerInsightRoutes } from "./insights/routes.js";
+import { registerRecordRoutes } from "./records/routes.js";
 import type { MobileAccess } from "./mobile/mobile-access.js";
 import type { LanServerController } from "./mobile/lan-server.js";
 import { MobileRateLimiter } from "./mobile/rate-limiter.js";
@@ -482,6 +483,7 @@ export function buildApp(options: AppOptions = {}) {
   registerFieldRoutes(app, context);
   registerReceiptRoutes(app, context);
   registerInsightRoutes(app, context);
+  registerRecordRoutes(app, context);
   registerAiActionRoutes(app, context);
   registerAiChatRoutes(app, context, options.aiChat);
   if (!options.database) app.addHook("onClose", async () => db.close());

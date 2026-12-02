@@ -3,6 +3,17 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../app.js";
 import type { AiChatRuntime } from "./chat-routes.js";
 
+const multipartBoundary = "chat-attach-boundary";
+const tinyPng = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),Buffer.alloc(4),Buffer.from("IHDR"),Buffer.alloc(12),Buffer.from("IDATx"),Buffer.from([0,0,0,0]),Buffer.from("IEND"),Buffer.alloc(4)]);
+function chatMultipart(content: string, idempotencyKey: string, bytes = tinyPng, mime = "image/png", fileName = "foto.png") {
+  return Buffer.concat([
+    Buffer.from(`--${multipartBoundary}\r\nContent-Disposition: form-data; name="content"\r\n\r\n${content}\r\n`),
+    Buffer.from(`--${multipartBoundary}\r\nContent-Disposition: form-data; name="idempotencyKey"\r\n\r\n${idempotencyKey}\r\n`),
+    Buffer.from(`--${multipartBoundary}\r\nContent-Disposition: form-data; name="files"; filename="${fileName}"\r\nContent-Type: ${mime}\r\n\r\n`), bytes,
+    Buffer.from(`\r\n--${multipartBoundary}--\r\n`),
+  ]);
+}
+
 describe("OurHome Codex chat routes", () => {
   let app: FastifyInstance;
   let memberId = "";
@@ -24,7 +35,7 @@ describe("OurHome Codex chat routes", () => {
     memberId = setup.json().context.memberId as string;
     vi.mocked(runtime.sendTurn).mockClear();
   });
-  afterEach(async () => { await app.close(); });
+  afterEach(async () => { await app.close(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
   it("keeps one chat thread per conversation and replays a sent message", async () => {
     const headers = { "x-ourhome-member-id": memberId };
@@ -131,5 +142,76 @@ describe("OurHome Codex chat routes", () => {
       const status = await unavailable.inject({ method: "GET", url: "/api/ai/chat/status" });
       expect(status.json()).toMatchObject({ available: false, code: "portable_host_required", model: "gpt-6-luna", effort: "max" });
     } finally { await unavailable.close(); }
+  });
+
+  it("persists validated media, sends it in the turn, replays identical bytes, and scopes reads to the chat owner", async () => {
+    const headers = { "x-ourhome-member-id": memberId };
+    const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const chatId = created.json().id as string;
+    const options = { method: "POST" as const, url: `/api/ai/chats/${chatId}/messages`, headers: { ...headers, "content-type": `multipart/form-data; boundary=${multipartBoundary}` }, payload: chatMultipart("O que é isso?", "image-msg-001") };
+    const first = await app.inject(options);
+    expect(first.statusCode).toBe(201);
+    expect(runtime.sendTurn).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: "O que é isso?", attachments: [expect.objectContaining({ mimeType: "image/png", dataUrl: expect.stringMatching(/^data:image\/png;base64,/) })] }));
+    const replay = await app.inject(options);
+    expect(replay.json().replayed).toBe(true);
+    expect(runtime.sendTurn).toHaveBeenCalledTimes(1);
+    const changed = Buffer.from(tinyPng); changed[28] ^= 1;
+    const conflict = await app.inject({ ...options, payload: chatMultipart("O que é isso?", "image-msg-001", changed) });
+    expect(conflict.statusCode).toBe(409);
+    const invalid = await app.inject({ ...options, payload: chatMultipart("", "invalid-img-01", Buffer.from("not an image")) });
+    expect(invalid.statusCode).toBe(400);
+    const mismatch = await app.inject({ ...options, payload: chatMultipart("", "mismatch-img-01", tinyPng, "image/jpeg") });
+    expect(mismatch.statusCode).toBe(400);
+    const octet = await app.inject({ ...options, payload: chatMultipart("", "octet-img-001", tinyPng, "application/octet-stream") });
+    expect(octet.statusCode).toBe(201);
+    const history = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/messages`, headers });
+    const attachment = history.json().find((message: { role: string }) => message.role === "user").attachments[0];
+    expect(attachment).toMatchObject({ fileName: "foto.png", mimeType: "image/png", sizeBytes: tinyPng.length });
+    expect(attachment.content).toBeUndefined();
+    const read = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/attachments/${attachment.id}`, headers });
+    expect(read.statusCode).toBe(200);
+    expect(read.headers["content-type"]).toBe("image/png");
+    expect(Buffer.from(read.rawPayload).equals(tinyPng)).toBe(true);
+  });
+
+  it("transcribes audio without sending prompt text, caches successful transcription, and replays without another provider call", async () => {
+    vi.stubEnv("OURHOME_AUDIO_OPENAI_API_KEY", "test-secret");
+    const providerFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const form = init?.body as FormData;
+      expect([...form.keys()].sort()).toEqual(["file", "model", "response_format"]);
+      expect(form.get("model")).toBe("gpt-transcribe");
+      expect(form.get("file")).toBeInstanceOf(File);
+      return new Response(JSON.stringify({ text: "transcript words" }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", providerFetch);
+    const headers = { "x-ourhome-member-id": memberId };
+    const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const chatId = created.json().id as string;
+    const audio = Buffer.from([0x1a,0x45,0xdf,0xa3,0x00,0x01]);
+    const options = { method: "POST" as const, url: `/api/ai/chats/${chatId}/messages`, headers: { ...headers, "content-type": `multipart/form-data; boundary=${multipartBoundary}` }, payload: chatMultipart("extra user context", "audio-msg-001", audio, "audio/webm", "voice.webm") };
+    const first = await app.inject(options);
+    expect(first.statusCode).toBe(201);
+    expect(runtime.sendTurn).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: "extra user context\n\nÁudio anexado 1:\ntranscript words", attachments: [] }));
+    expect(providerFetch).toHaveBeenCalledOnce();
+    const replay = await app.inject(options);
+    expect(replay.json().replayed).toBe(true);
+    expect(providerFetch).toHaveBeenCalledOnce();
+  });
+
+  it("exposes unavailable audio status and never starts Codex when transcription is not configured", async () => {
+    vi.stubEnv("OURHOME_AUDIO_OPENAI_API_KEY", "");
+    const headers = { "x-ourhome-member-id": memberId };
+    const status = await app.inject({ method: "GET", url: "/api/ai/chat/status" });
+    expect(status.json().audioAvailable).toBe(false);
+    const created = await app.inject({ method: "POST", url: "/api/ai/chats", headers, payload: {} });
+    const chatId = created.json().id as string;
+    const audio = Buffer.from([0x1a,0x45,0xdf,0xa3,0x00,0x01]);
+    const failed = await app.inject({ method: "POST", url: `/api/ai/chats/${chatId}/messages`, headers: { ...headers, "content-type": `multipart/form-data; boundary=${multipartBoundary}` }, payload: chatMultipart("", "audio-no-key-01", audio, "audio/webm", "voice.webm") });
+    expect(failed.statusCode).toBe(503);
+    expect(failed.json().error.code).toBe("chat_audio_unavailable");
+    expect(runtime.sendTurn).not.toHaveBeenCalled();
+    const history = await app.inject({ method: "GET", url: `/api/ai/chats/${chatId}/messages`, headers });
+    expect(history.json().filter((message: { role: string }) => message.role === "user")).toHaveLength(1);
+    expect(history.json().find((message: { role: string }) => message.role === "user").status).toBe("failed");
   });
 });

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { readInstalledPackageVersion } from "../package-version.js";
 import { findHomeAction, listHomeTools, withActionIdempotency } from "./actions.js";
 
 type RpcMessage = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
@@ -26,6 +27,9 @@ function isLoopback(host: string): boolean {
   return value === "localhost" || value === "::1" || /^127(?:\.\d{1,3}){3}$/.test(value);
 }
 const apiUrl = getApiUrl();
+const packageVersion = readInstalledPackageVersion(import.meta.url);
+const supportedProtocols = ["2025-06-18", "2024-11-05"];
+let negotiatedProtocol = "2024-11-05";
 const memberId = process.env.OURHOME_MEMBER_ID ?? "";
 const chatId = process.env.OURHOME_CHAT_ID ?? randomUUID();
 const instanceId = process.env.OURHOME_MCP_INSTANCE_ID ?? randomUUID();
@@ -38,10 +42,12 @@ async function handle(message: RpcMessage): Promise<void> {
   const params = message.params ?? {};
   if (message.method === "notifications/initialized" || message.method.startsWith("notifications/")) return;
   if (message.method === "initialize") {
+    const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
+    negotiatedProtocol = supportedProtocols.includes(requested) ? requested : supportedProtocols[0];
     send({ jsonrpc: "2.0", id: id ?? null, result: {
-      protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : "2024-11-05",
+      protocolVersion: negotiatedProtocol,
       capabilities: { tools: { listChanged: false } },
-      serverInfo: { name: "ourhome", version: "0.1.7" },
+      serverInfo: { name: "ourhome", version: packageVersion },
     } });
     return;
   }
@@ -50,7 +56,10 @@ async function handle(message: RpcMessage): Promise<void> {
     return;
   }
   if (message.method === "tools/list") {
-    send({ jsonrpc: "2.0", id: id ?? null, result: { tools: listHomeTools() } });
+    const tools = listHomeTools();
+    send({ jsonrpc: "2.0", id: id ?? null, result: { tools: negotiatedProtocol === "2024-11-05"
+      ? tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))
+      : tools } });
     return;
   }
   if (message.method !== "tools/call") {
@@ -84,12 +93,15 @@ async function handle(message: RpcMessage): Promise<void> {
       body: JSON.stringify({ name, input: parsed.data, idempotencyKey }),
       signal: AbortSignal.timeout(60_000),
     });
-    const result: unknown = await response.json().catch(() => ({ error: { code: "invalid_response", message: "Resposta inválida do OurHome." } }));
-    const payload = result && typeof result === "object" && "result" in result ? (result as { result: unknown }).result : result;
+    const body: unknown = await response.json().catch(() => undefined);
+    const validEnvelope = body !== null && typeof body === "object" && !Array.isArray(body) && Object.hasOwn(body, "result");
+    const payload = validEnvelope ? (body as { result: unknown }).result : body;
+    const isError = !response.ok || !validEnvelope;
+    const textPayload = payload === undefined ? body ?? { error: { code: "invalid_response", message: "Resposta inválida do OurHome." } } : payload;
     send({ jsonrpc: "2.0", id, result: {
-      isError: !response.ok,
-      content: [{ type: "text", text: JSON.stringify(payload) }],
-      structuredContent: payload,
+      isError,
+      content: [{ type: "text", text: JSON.stringify(textPayload) }],
+      ...(negotiatedProtocol === "2025-06-18" && !isError ? { structuredContent: { result: payload } } : {}),
     } });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "falha desconhecida";

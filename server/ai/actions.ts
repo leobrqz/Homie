@@ -10,6 +10,7 @@ import { activityInputSchema, routineInputSchema, taskInputSchema } from "../../
 import { chargeInput, chargePatchInput, chargeSeriesInput, invoiceLineInput, paymentInput } from "../../shared/finance.js";
 import { fieldDefinitionInput, fieldPatchInput, fieldScopeSchema, fieldValueSchema } from "../../shared/fields.js";
 import { historyQuerySchema, reportQuerySchema, viewInputSchema } from "../../shared/insights.js";
+import { recordDetailResultSchema, recordGetParamsSchema, recordsSearchQuerySchema, recordsSearchResultSchema } from "../../shared/records.js";
 
 export type ActionRequest = {
   method: "GET" | "POST" | "PATCH" | "DELETE";
@@ -24,6 +25,8 @@ export type HomeAction = {
   description: string;
   writes: boolean;
   input: z.ZodType;
+  outputSchema: unknown;
+  annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean };
   request(value: Record<string, unknown>): ActionRequest[];
 };
 
@@ -44,9 +47,11 @@ const jsonQuery = (value: Record<string, unknown>) => {
 };
 const urlId = (value: Record<string, unknown>, key = "id") => encodeURIComponent(String(value[key]));
 const omit = (value: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
-const action = (name: string, group: string, description: string, input: z.ZodType, request: HomeAction["request"], writes = true): HomeAction => ({ name, group, description, input, request, writes });
+const genericOutputSchema = { type: "object", properties: { result: {} }, required: ["result"], additionalProperties: false };
+const output = (schema?: z.ZodType) => schema ? { type: "object", properties: { result: z.toJSONSchema(schema, { target: "draft-7" }) }, required: ["result"], additionalProperties: false } : genericOutputSchema;
+const action = (name: string, group: string, description: string, input: z.ZodType, request: HomeAction["request"], writes = true, resultSchema?: z.ZodType): HomeAction => ({ name, group, description, input, request, writes, outputSchema: output(resultSchema), annotations: { readOnlyHint: !writes, destructiveHint: false, idempotentHint: !writes, openWorldHint: false } });
 const fixed = (name: string, group: string, description: string, method: ActionRequest["method"], url: string, input: z.ZodType = empty, body = true) => action(name, group, description, input, value => [{ method, url, ...(body ? { body: value } : {}) }], method !== "GET");
-const query = (name: string, group: string, description: string, url: string, input: z.ZodType = empty) => action(name, group, description, input, value => [{ method: "GET", url: url + jsonQuery(value) }], false);
+const query = (name: string, group: string, description: string, url: string, input: z.ZodType = empty, resultSchema?: z.ZodType) => action(name, group, description, input, value => [{ method: "GET", url: url + jsonQuery(value) }], false, resultSchema);
 const byId = (name: string, group: string, description: string, method: ActionRequest["method"], base: string, input: z.ZodType, body: (value: Record<string, unknown>) => unknown = value => omit(value, "id")) => action(name, group, description, input, value => [{ method, url: `${base}/${urlId(value)}`, body: body(value) }], method !== "GET");
 
 const movementCorrection = movementCorrectionInput;
@@ -101,7 +106,10 @@ const actions: HomeAction[] = [
   fixed("pantry.purchases.create", "compras", "Registra compra em transação, atualiza estoque e lista conforme vínculos; idempotencyKey impede duplicação.", "POST", "/api/pantry/purchases", purchaseInput),
   action("pantry.purchases.cancel", "compras", "Cancela compra com motivo e reconciliação de saldo/lista.", z.object({ id, ...purchaseCancellationInput.shape }), value => [{ method: "POST", url: `/api/pantry/purchases/${urlId(value)}/cancel`, body: omit(value, "id") }]),
   action("pantry.purchases.replace", "compras", "Substitui compra mantendo trilha e reconciliação; a nova compra requer chave idempotente.", z.object({ id, ...purchaseCorrection.shape }), value => [{ method: "POST", url: `/api/pantry/purchases/${urlId(value)}/replace`, body: omit(value, "id") }]),
-  action("pantry.items.history", "consultas", "Lê compras e preços do item no período e filtros escolhidos.", itemHistoryInput, value => [{ method: "GET", url: `/api/pantry/items/${urlId(value, "itemId")}/history${jsonQuery(Object.fromEntries(Object.entries(value).filter(([key]) => key !== "itemId")))}` }]),
+  action("pantry.items.history", "consultas", "Lê compras e preços do item no período e filtros escolhidos.", itemHistoryInput, value => [{ method: "GET", url: `/api/pantry/items/${urlId(value, "itemId")}/history${jsonQuery(Object.fromEntries(Object.entries(value).filter(([key]) => key !== "itemId")))}` }], false),
+
+  query("records.search", "consultas", "Busca registros da casa por texto, tipo, etiqueta, pessoa, estado e período.", "/api/records/search", recordsSearchQuerySchema, recordsSearchResultSchema),
+  action("records.get", "consultas", "Lê o detalhe de um registro específico da casa; compras incluem suas linhas.", recordGetParamsSchema, value => [{ method: "GET", url: `/api/records/${urlId(value, "kind")}/${urlId(value)}` }], false, recordDetailResultSchema),
 
   query("tasks.read", "tarefas", "Lê tarefas, rotinas e atividades; a API pode materializar ocorrências do dia.", "/api/tasks"),
   fixed("tasks.create", "tarefas", "Cria tarefa com prazo, responsável, prioridade e categoria.", "POST", "/api/tasks", taskInputSchema),
@@ -158,6 +166,8 @@ export function listHomeTools() {
     name: entry.name,
     description: entry.description,
     inputSchema: hideGeneratedIdempotency(z.toJSONSchema(entry.input, { target: "draft-7" })),
+    outputSchema: entry.outputSchema,
+    annotations: entry.annotations,
   }));
 }
 

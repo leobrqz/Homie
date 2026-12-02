@@ -42,11 +42,38 @@ export type CodexChatRuntimeOptions = {
   mcpServerPath?: string;
 };
 
-type RuntimeStatus = { available: boolean; code?: string; message?: string; model: string; effort: string };
+type RuntimeStatus = { available: boolean; code?: string; message?: string; model: string; effort: string; nativeAudio?: boolean };
 type ToolDefinition = { name: string; description?: string | null; inputSchema: unknown };
+export type ChatMediaInput = { mimeType: string; dataUrl: string };
+export function buildCodexUserInput(prompt: string, attachments: ChatMediaInput[] = []) {
+  return [
+    ...(prompt ? [{ type: "text" as const, text: prompt, text_elements: [] }] : []),
+    ...attachments.map(file => file.mimeType.startsWith("image/") ? { type: "image" as const, url: file.dataUrl } : { type: "audio" as const, url: file.dataUrl }),
+  ];
+}
 
 function appDataDirectory(): string {
   return process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
+}
+
+export function codexChildEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...source };
+  delete env.OURHOME_AUDIO_OPENAI_API_KEY;
+  return env;
+}
+
+export function supportsNativeAudio(inputModalities: unknown): boolean {
+  return Array.isArray(inputModalities) && inputModalities.includes("audio");
+}
+
+export function serializeOurHomeToolResult(result: RpcRecord): string {
+  const structured = result.structuredContent && typeof result.structuredContent === "object" ? result.structuredContent as RpcRecord : undefined;
+  const hasStructuredResult = !result.isError && structured && Object.prototype.hasOwnProperty.call(structured, "result");
+  const contentText = Array.isArray(result.content)
+    ? result.content.map(item => item && typeof item === "object" && typeof (item as RpcRecord).text === "string" ? (item as RpcRecord).text as string : JSON.stringify(item)).join("\n")
+    : undefined;
+  const value = hasStructuredResult ? structured!.result : contentText ?? result ?? null;
+  return typeof value === "string" ? value : JSON.stringify(value);
 }
 
 function codexExecutablePath(override?: string): string {
@@ -279,7 +306,7 @@ class OurHomeMcpProcess {
 
   static async start(options: { nodeExecutable: string; mcpServerPath: string; cwd: string; apiUrl: string; memberId: string; chatId: string }): Promise<OurHomeMcpProcess> {
     const env = {
-      ...process.env,
+      ...codexChildEnvironment(),
       OURHOME_API_URL: loopbackApiUrl(options.apiUrl),
       OURHOME_MEMBER_ID: options.memberId,
       OURHOME_CHAT_ID: options.chatId,
@@ -290,7 +317,8 @@ class OurHomeMcpProcess {
       : [options.mcpServerPath];
     const rpc = new JsonRpcProcess(options.nodeExecutable, mcpArgs, options.cwd, env, "MCP OurHome stdio", undefined, true);
     try {
-      await rpc.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "ourhome-codex-broker", version: "0.1.8" } });
+      const initialized = await rpc.request<{ protocolVersion?: string }>("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "ourhome-codex-broker", version: "0.1.8" } });
+      if (initialized.protocolVersion !== "2025-06-18") throw new Error("O servidor MCP OurHome não negociou a versão de protocolo exigida pelo Codex.");
       rpc.notify("notifications/initialized", {});
       const result = await rpc.request<{ tools?: ToolDefinition[] }>("tools/list", {});
       const tools = result.tools ?? [];
@@ -384,7 +412,7 @@ class CodexChatSession {
     if (!workspaceInfo?.isDirectory()) throw new Error("O workspace exclusivo da conversa não foi preparado.");
     const mcp = await OurHomeMcpProcess.start({ nodeExecutable: options.nodeExecutable, mcpServerPath: options.mcpServerPath, cwd: workspacePath, apiUrl: options.apiUrl, memberId: options.memberId, chatId: options.chatId });
     const args = ["app-server", "--listen", "stdio://", ...buildConfigArguments(options.sqliteHome, join(options.aiChatRoot, "codex-home", "logs"), options.mcpServerNames)];
-    const rpc = new JsonRpcProcess(options.executable, args, options.aiChatRoot, { ...process.env, CODEX_HOME: options.codexHome }, "Codex App Server");
+    const rpc = new JsonRpcProcess(options.executable, args, options.aiChatRoot, { ...codexChildEnvironment(), CODEX_HOME: options.codexHome }, "Codex App Server");
     const session = new CodexChatSession(options, rpc, mcp);
     try {
       await session.initialize(existingThreadId, agents, instructions);
@@ -395,7 +423,7 @@ class CodexChatSession {
     }
   }
 
-  async sendTurn(prompt: string, onDelta?: (delta: string) => void, onWriteStart?: () => void): Promise<{ text: string; threadId: string; model: string; effort: string }> {
+  async sendTurn(prompt: string, attachments: Array<{ mimeType: string; dataUrl: string }> = [], onDelta?: (delta: string) => void, onWriteStart?: () => void): Promise<{ text: string; threadId: string; model: string; effort: string }> {
     if (this.busy) throw new Error("Esta conversa já está processando outra mensagem.");
     this.busy = true;
     this.dynamicToolCalls.clear();
@@ -414,7 +442,7 @@ class CodexChatSession {
         approvalPolicy: APPROVAL_POLICY,
         sandboxPolicy: { type: "dangerFullAccess" },
         environments: [],
-        input: [{ type: "text", text: prompt }],
+        input: buildCodexUserInput(prompt, attachments),
       }, RPC_TIMEOUT_MS);
       const turnStart = (started.turn as RpcRecord | undefined)?.id;
       this.activeTurnId = typeof turnStart === "string" ? turnStart : undefined;
@@ -546,9 +574,7 @@ class CodexChatSession {
     }
     if (HOME_ACTIONS.find(entry => entry.name === action)?.writes) this.activeWriteHandler?.();
     const result = await this.mcp.call(action, params.arguments, String(id)) as RpcRecord;
-    const text = typeof result?.structuredContent === "undefined"
-      ? JSON.stringify(result?.content ?? result ?? null)
-      : JSON.stringify(result.structuredContent);
+    const text = serializeOurHomeToolResult(result);
     return { contentItems: [{ type: "inputText", text }], success: !result?.isError };
   }
 }
@@ -638,11 +664,12 @@ async function validateEffectiveConfig(rpc: JsonRpcProcess, cwd: string): Promis
   return { config, model: MODEL };
 }
 
-async function verifyModel(rpc: JsonRpcProcess): Promise<void> {
-  const list = await rpc.request<{ data?: Array<{ id?: string; model?: string; supportedReasoningEfforts?: Array<{ reasoningEffort?: string }> }> }>("model/list", { limit: 200, includeHidden: true });
+async function verifyModel(rpc: JsonRpcProcess): Promise<{ nativeAudio: boolean }> {
+  const list = await rpc.request<{ data?: Array<{ id?: string; model?: string; supportedReasoningEfforts?: Array<{ reasoningEffort?: string }>; inputModalities?: string[] }> }>("model/list", { limit: 200, includeHidden: true });
   const model = (list.data ?? []).find(entry => (entry.model ?? entry.id) === MODEL);
   if (!model || !model.supportedReasoningEfforts?.some(entry => entry.reasoningEffort === EFFORT))
     throw new Error("codex_model_unavailable: O App Server não oferece gpt-6-luna com esforço max.");
+  return { nativeAudio: supportsNativeAudio(model.inputModalities) };
 }
 
 async function verifyNoExternalMcp(rpc: JsonRpcProcess, threadId?: string): Promise<void> {
@@ -719,7 +746,7 @@ export function createCodexChatRuntime(options: CodexChatRuntimeOptions): AiChat
       await verifyChatWorkspaceFiles(aiChatRoot);
       const mcpServerNames = await getMcpServerNames();
       const rpcArgs = ["app-server", "--listen", "stdio://", ...buildConfigArguments(sqliteHome, join(aiChatRoot, "codex-home", "logs"), mcpServerNames)];
-      rpc = new JsonRpcProcess(executable, rpcArgs, aiChatRoot, { ...process.env, CODEX_HOME: codexHome }, "Codex App Server");
+      rpc = new JsonRpcProcess(executable, rpcArgs, aiChatRoot, { ...codexChildEnvironment(), CODEX_HOME: codexHome }, "Codex App Server");
       const initialized = await rpc.request<RpcRecord>("initialize", {
         clientInfo: { name: "ourhome_codex_status", title: "OurHome", version: "0.1.8" },
         capabilities: { experimentalApi: true },
@@ -729,10 +756,10 @@ export function createCodexChatRuntime(options: CodexChatRuntimeOptions): AiChat
       const account = await rpc.request<RpcRecord>("account/read", {});
       if (!account.account) throw new Error("codex_account_missing: O App Server não confirmou a conta oficial autenticada.");
       await validateEffectiveConfig(rpc, join(aiChatRoot, "workspace"));
-      await verifyModel(rpc);
+      const modelCapabilities = await verifyModel(rpc);
       await verifyAppsNotCallable(rpc);
       await verifyNoExternalMcp(rpc);
-      return { available: true, model: MODEL, effort: EFFORT };
+      return { available: true, model: MODEL, effort: EFFORT, ...modelCapabilities };
     } catch (error) {
       if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[OurHome Codex status probe] ${error instanceof Error ? error.message : "Falha desconhecida"}`);
       return errorStatus(error);
@@ -803,7 +830,7 @@ export function createCodexChatRuntime(options: CodexChatRuntimeOptions): AiChat
       const session = await getSession(input);
       if (closed) throw new Error("O runtime de chat está encerrado.");
       if (session.memberId !== input.memberId) throw new Error("A conversa não pertence ao morador autenticado desta solicitação.");
-      return session.sendTurn(input.prompt, input.onDelta, input.onWriteStart);
+      return session.sendTurn(input.prompt, input.attachments ?? [], input.onDelta, input.onWriteStart);
     },
     async close() {
       closed = true;

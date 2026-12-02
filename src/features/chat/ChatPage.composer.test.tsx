@@ -1,18 +1,21 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { ChatPage } from "./ChatPage";
-import { api } from "../../lib/api";
+import { api, apiBinary } from "../../lib/api";
 import { sendChatMessageStream } from "./chat-stream";
 
 vi.mock("../../lib/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../lib/api")>(),
   api: vi.fn(),
+  apiBinary: vi.fn(),
 }));
 vi.mock("./chat-stream", () => ({ sendChatMessageStream: vi.fn() }));
 const apiMock = vi.mocked(api);
+const apiBinaryMock = vi.mocked(apiBinary);
 const streamMock = vi.mocked(sendChatMessageStream);
 
 function Shell() { return <Outlet context={{ activeMemberId: "member-a" }} />; }
@@ -29,7 +32,7 @@ describe("ChatPage composer", () => {
     Object.defineProperty(globalThis.crypto, "randomUUID", { configurable: true, value: () => `stable-test-uuid-${++uuidCounter}` });
     localStorage.setItem("ourhome.activeMemberId", "member-a");
     apiMock.mockImplementation(async (path) => {
-      if (path === "/ai/chat/status") return { available: true, model: "gpt-6-luna", effort: "max" } as never;
+      if (path === "/ai/chat/status") return { available: true, audioAvailable: true, model: "gpt-6-luna", effort: "max" } as never;
       if (path === "/ai/chats") return [{ id: "chat-a", title: "Conversa", createdAt: "", updatedAt: "", lastMessageAt: null }] as never;
       if (path.endsWith("/messages")) return [] as never;
       throw new Error(`Unexpected API path: ${path}`);
@@ -37,6 +40,80 @@ describe("ChatPage composer", () => {
     streamMock.mockResolvedValue({ userMessageId: "u1", assistantMessage: { id: "a1", role: "assistant", content: "ok", status: "completed", createdAt: "" } });
   });
   afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); });
+
+  it("loads historical media only after the user opens it", async () => {
+    apiMock.mockImplementation(async (path) => {
+      if (path === "/ai/chat/status") return { available: true, audioAvailable: true, model: "gpt-6-luna", effort: "max" } as never;
+      if (path === "/ai/chats") return [{ id: "chat-a", title: "Conversa", createdAt: "", updatedAt: "", lastMessageAt: null }] as never;
+      if (path.endsWith("/messages")) return [{ id: "u1", role: "user", content: "", status: "completed", createdAt: "", attachments: [{ id: "img-1", fileName: "foto.png", mimeType: "image/png", sizeBytes: 8 }] }] as never;
+      throw new Error(`Unexpected API path: ${path}`);
+    });
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:chat-image");
+    apiBinaryMock.mockResolvedValue(new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
+    renderChat();
+    expect(await screen.findByText("foto.png")).toBeTruthy();
+    expect(apiBinaryMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ver imagem" }));
+    expect(await screen.findByAltText("foto.png")).toBeTruthy();
+    expect(apiBinaryMock).toHaveBeenCalledWith("/ai/chats/chat-a/attachments/img-1");
+    createUrl.mockRestore();
+  });
+
+  it("records using the supported MP4 MIME and attaches the recording to its original composer", async () => {
+    const mediaDescriptor = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    const recorderDescriptor = Object.getOwnPropertyDescriptor(globalThis, "MediaRecorder");
+    const stopTrack = vi.fn();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }) } });
+    class FakeRecorder {
+      static isTypeSupported = (type: string) => type === "audio/mp4";
+      state: RecordingState = "inactive";
+      mimeType: string;
+      ondataavailable: ((event: BlobEvent) => void) | null = null;
+      onstop: ((event: Event) => void) | null = null;
+      onerror: ((event: Event) => void) | null = null;
+      constructor(_stream: MediaStream, options?: MediaRecorderOptions) { this.mimeType = `${options?.mimeType ?? "audio/mp4"};codecs=mp4a.40.2`; }
+      start() { this.state = "recording"; }
+      stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob([new Uint8Array([1,2,3])]) } as BlobEvent); this.onstop?.(new Event("stop")); }
+    }
+    Object.defineProperty(globalThis, "MediaRecorder", { configurable: true, value: FakeRecorder as unknown as typeof MediaRecorder });
+    try {
+      renderChat();
+      fireEvent.click(await screen.findByRole("button", { name: "Gravar áudio" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Parar gravação" }));
+      await screen.findByText(/audio-.*\.m4a/);
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+      await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(1));
+      expect(streamMock.mock.calls[0][1].files?.[0].type).toBe("audio/mp4");
+      expect(stopTrack).toHaveBeenCalledOnce();
+    } finally {
+      if (mediaDescriptor) Object.defineProperty(navigator, "mediaDevices", mediaDescriptor); else Reflect.deleteProperty(navigator, "mediaDevices");
+      if (recorderDescriptor) Object.defineProperty(globalThis, "MediaRecorder", recorderDescriptor); else Reflect.deleteProperty(globalThis, "MediaRecorder");
+    }
+  });
+
+  it("stops a permission stream that resolves after switching active residents", async () => {
+    let resolvePermission!: (stream: MediaStream) => void;
+    const permission = new Promise<MediaStream>(resolve => { resolvePermission = resolve; });
+    const mediaDescriptor = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    const recorderDescriptor = Object.getOwnPropertyDescriptor(globalThis, "MediaRecorder");
+    const stopTrack = vi.fn();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn(() => permission) } });
+    Object.defineProperty(globalThis, "MediaRecorder", { configurable: true, value: class { static isTypeSupported = () => true; } });
+    function SwitchShell() { const [member, setMember] = useState("member-a"); return <><button onClick={() => setMember("member-b")}>Trocar morador</button><Outlet context={{ activeMemberId: member }} /></>; }
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+      render(<QueryClientProvider client={client}><MemoryRouter><Routes><Route element={<SwitchShell />}><Route path="/" element={<ChatPage />} /></Route></Routes></MemoryRouter></QueryClientProvider>);
+      fireEvent.click(await screen.findByRole("button", { name: "Gravar áudio" }));
+      fireEvent.click(screen.getByRole("button", { name: "Trocar morador" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Gravar áudio" })).toBeTruthy());
+      resolvePermission({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream);
+      await waitFor(() => expect(stopTrack).toHaveBeenCalledOnce());
+      expect(screen.queryByText(/audio-.*\.(m4a|webm|ogg|wav)/)).toBeNull();
+    } finally {
+      if (mediaDescriptor) Object.defineProperty(navigator, "mediaDevices", mediaDescriptor); else Reflect.deleteProperty(navigator, "mediaDevices");
+      if (recorderDescriptor) Object.defineProperty(globalThis, "MediaRecorder", recorderDescriptor); else Reflect.deleteProperty(globalThis, "MediaRecorder");
+    }
+  });
 
   it("sends with Enter, keeps Shift+Enter as a newline, and ignores IME confirmation", async () => {
     renderChat();
@@ -47,6 +124,19 @@ describe("ChatPage composer", () => {
     expect(streamMock).not.toHaveBeenCalled();
     fireEvent.keyDown(textarea, { key: "Enter", code: "Enter" });
     await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps a selected attachment with text in the same optimistic send", async () => {
+    renderChat();
+    const textarea = await screen.findByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "o que aparece aqui?" } });
+    const file = new File([new Uint8Array([137,80,78,71,13,10,26,10])], "foto.png", { type: "image/png" });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(1));
+    expect(streamMock.mock.calls[0][1]).toMatchObject({ content: "o que aparece aqui?", files: [file] });
+    expect(textarea.value).toBe("");
   });
 
   it("retains the draft and idempotency key after failure for retry", async () => {
@@ -67,7 +157,7 @@ describe("ChatPage composer", () => {
     let resolveSend!: (result: { userMessageId: string; assistantMessage: { id: string; role: "assistant"; content: string; status: "completed"; createdAt: string } }) => void;
     const history: Array<{ id: string; role: "user" | "assistant"; content: string; status: "processing" | "completed" | "failed"; createdAt: string; idempotencyKey?: string | null }> = [];
     apiMock.mockImplementation(async (path) => {
-      if (path === "/ai/chat/status") return { available: true, model: "gpt-6-luna", effort: "max" } as never;
+      if (path === "/ai/chat/status") return { available: true, audioAvailable: true, model: "gpt-6-luna", effort: "max" } as never;
       if (path === "/ai/chats") return [{ id: "chat-a", title: "Conversa", createdAt: "", updatedAt: "", lastMessageAt: null }] as never;
       if (path.endsWith("/messages")) return history as never;
       throw new Error(`Unexpected API path: ${path}`);

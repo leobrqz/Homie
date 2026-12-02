@@ -75,11 +75,15 @@ describe("OurHome MCP stdio transport", () => {
     const listed = (tools.result as { tools: Array<{ name: string; inputSchema: unknown }> }).tools;
     expect(listed.map((tool) => tool.name).sort()).toEqual(HOME_ACTIONS.map((action) => action.name).sort());
     expect(listed).toHaveLength(HOME_ACTIONS.length);
+    expect(listed[0]).not.toHaveProperty("outputSchema");
+    expect(listed[0]).not.toHaveProperty("annotations");
 
     const params = { name: "pantry.shopping.create", arguments: { description: "Leite (2 caixas)", quantity: "2" } };
     const first = await rpc(3, "tools/call", params);
     const repeated = await rpc(3, "tools/call", params);
     expect((first.result as { isError: boolean }).isError).toBe(false);
+    expect(first.result).not.toHaveProperty("structuredContent");
+    expect(JSON.parse((first.result as { content: Array<{ text: string }> }).content[0].text)).toHaveProperty("id");
     expect((repeated.result as { isError: boolean }).isError).toBe(false);
     const pantry = await app.inject({ method: "GET", url: "/api/pantry", headers: { "x-ourhome-member-id": memberId } });
     expect(pantry.json().shopping.filter((entry: { description: string }) => entry.description === "Leite (2 caixas)")).toHaveLength(1);
@@ -100,5 +104,50 @@ describe("OurHome MCP stdio transport", () => {
     expect((restored.result as { isError: boolean }).isError).toBe(false);
     const invalid = await catalogCall(9, "catalog.create", { kind: "invalid", name: "Falha" });
     expect((invalid.result as { isError: boolean }).isError).toBe(true);
+
+
+  });
+
+  it("falls back to the preferred modern protocol and returns structured content only for valid success envelopes", async () => {
+    child = spawn(process.execPath, ["--import", "tsx", resolve("server/ai/mcp-stdio.ts")], {
+      cwd: process.cwd(),
+      env: { ...process.env, OURHOME_API_URL: apiUrl, OURHOME_MEMBER_ID: memberId },
+      stdio: "pipe",
+      windowsHide: true,
+    });
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      pending += chunk;
+      while (true) {
+        const newline = pending.indexOf("\n"); if (newline < 0) break;
+        const line = pending.slice(0, newline).trim(); pending = pending.slice(newline + 1);
+        if (!line) continue;
+        const response = JSON.parse(line) as Record<string, unknown>;
+        const waiter = waiters.get(String(response.id));
+        if (waiter) { waiters.delete(String(response.id)); waiter.resolve(response); }
+      }
+    });
+    child.stderr.setEncoding("utf8");
+    let stderr = ""; child.stderr.on("data", (chunk: string) => stderr += chunk);
+    const rpc = (id: number, method: string, params?: Record<string, unknown>) => new Promise<Record<string, unknown>>((resolveResponse, reject) => {
+      const key = String(id); const timer = setTimeout(() => { waiters.delete(key); reject(new Error(`MCP timeout: ${stderr}`)); }, 10_000);
+      waiters.set(key, { resolve(value) { clearTimeout(timer); resolveResponse(value); }, reject });
+      child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) })}\n`);
+    });
+
+    const initialized = await rpc(1, "initialize", { protocolVersion: "2099-01-01", capabilities: {}, clientInfo: { name: "future-client", version: "1" } });
+    expect(initialized.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "ourhome" } });
+    const tools = await rpc(2, "tools/list");
+    const searchTool = ((tools.result as { tools: Array<Record<string, unknown>> }).tools).find(tool => tool.name === "records.search");
+    expect(searchTool).toHaveProperty("outputSchema");
+    expect(searchTool).toHaveProperty("annotations");
+    const search = await rpc(3, "tools/call", { name: "records.search", arguments: { query: "arroz", kind: "item" } });
+    expect((search.result as { isError: boolean }).isError).toBe(false);
+    expect(search.result).toHaveProperty("structuredContent.result.records");
+    expect(JSON.parse((search.result as { content: Array<{ text: string }> }).content[0].text)).toHaveProperty("records");
+    const missing = await rpc(4, "tools/call", { name: "records.get", arguments: { kind: "item", id: "missing-record" } });
+    expect((missing.result as { isError: boolean }).isError).toBe(true);
+    expect(missing.result).not.toHaveProperty("structuredContent");
+    expect((missing.result as { content: Array<{ text: string }> }).content[0].text).toBeTruthy();
   });
 });

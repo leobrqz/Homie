@@ -182,7 +182,9 @@ public class OurHomeApiPlugin extends Plugin {
                 RequestBody body = requestBytes == null ? null : RequestBody.create(requestBytes, mediaType);
                 if (method.equals("GET") || method.equals("HEAD")) builder.method(method, null);
                 else builder.method(method, body == null ? RequestBody.create(new byte[0], mediaType) : body);
-                try (okhttp3.Response response = secureClient(fingerprint).newCall(builder.build()).execute()) {
+                boolean longChatTurn = method.equals("POST") && path.matches("/api/ai/chats/[^/]+/messages");
+                OkHttpClient client = longChatTurn ? secureClient(fingerprint, 300, 60) : secureClient(fingerprint);
+                try (okhttp3.Response response = client.newCall(builder.build()).execute()) {
                     byte[] bytes = response.body() == null ? new byte[0] : response.body().bytes();
                     JSObject result = new JSObject();
                     result.put("status", response.code());
@@ -247,6 +249,14 @@ public class OurHomeApiPlugin extends Plugin {
     }
 
     private OkHttpClient secureClient(String fingerprint) throws Exception {
+        return secureClient(fingerprint, 30);
+    }
+
+    private OkHttpClient secureClient(String fingerprint, long readTimeoutSeconds) throws Exception {
+        return secureClient(fingerprint, readTimeoutSeconds, 30);
+    }
+
+    private OkHttpClient secureClient(String fingerprint, long readTimeoutSeconds, long writeTimeoutSeconds) throws Exception {
         byte[] expected = ByteString.decodeHex(fingerprint).toByteArray();
         X509TrustManager trustManager = new X509TrustManager() {
             @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
@@ -272,8 +282,8 @@ public class OurHomeApiPlugin extends Plugin {
         return new OkHttpClient.Builder()
                 .sslSocketFactory(sslContext.getSocketFactory(), trustManager)
                 .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(readTimeoutSeconds, TimeUnit.SECONDS)
+                .writeTimeout(writeTimeoutSeconds, TimeUnit.SECONDS)
                 .build();
     }
 
