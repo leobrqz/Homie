@@ -174,28 +174,35 @@ internal static class OurHomeLauncher
         private void RegisterHomiePath()
         {
             if (!File.Exists(Path.Combine(_currentRoot, "homie.cmd"))) return;
-            var processPath = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Process) ?? "";
-            var processUpdated = AppendPath(processPath, _currentRoot);
-            Environment.SetEnvironmentVariable("Path", processUpdated, EnvironmentVariableTarget.Process);
             try
             {
-                bool changed = false;
+                var processPath = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Process) ?? "";
+                var processUpdated = AppendPath(processPath, _currentRoot);
+                if (!String.Equals(processPath, processUpdated, StringComparison.Ordinal))
+                    Environment.SetEnvironmentVariable("Path", processUpdated, EnvironmentVariableTarget.Process);
+            }
+            catch (Exception ex) { Log("Falha ao atualizar Path do processo: " + ex.Message); }
+            try
+            {
+                bool changed;
                 using (var key = Registry.CurrentUser.CreateSubKey("Environment"))
                 {
                     if (key == null) throw new InvalidOperationException("HKCU\\Environment não está disponível para gravação.");
-                    var raw = key.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames);
-                    var existing = Convert.ToString(raw) ?? "";
-                    var updated = AppendPath(existing, _currentRoot);
-                    if (!String.Equals(updated, existing, StringComparison.Ordinal))
-                    {
-                        var kind = key.GetValueKind("Path");
-                        key.SetValue("Path", updated, kind);
-                        changed = true;
-                    }
+                    changed = PersistHomiePath(key, _currentRoot);
                 }
                 if (changed) { UIntPtr result; SendMessageTimeout(HwndBroadcast, 0x001A, UIntPtr.Zero, "Environment", 2, 5000, out result); }
             }
             catch (Exception ex) { Log("Não foi possível registrar homie no Path do usuário: " + ex.Message); }
+        }
+
+        private static bool PersistHomiePath(RegistryKey key, string currentRoot)
+        {
+            var raw = key.GetValue("Path", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            var existing = Convert.ToString(raw) ?? "";
+            var updated = AppendPath(existing, currentRoot);
+            if (String.Equals(updated, existing, StringComparison.Ordinal)) return false;
+            key.SetValue("Path", updated, raw == null ? RegistryValueKind.ExpandString : key.GetValueKind("Path"));
+            return true;
         }
 
         private static string AppendPath(string value, string entry)
