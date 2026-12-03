@@ -53,7 +53,7 @@ public class AndroidUpdatePolicyTest {
                 release, cappedSdk, installed, 35, set("arm64-v8a")));
         AndroidUpdatePolicy.Release wrongUrl = new AndroidUpdatePolicy.Release("v0.1.1", false, false,
                 release.manifestAsset, new AndroidUpdatePolicy.Asset(AndroidUpdatePolicy.APK_NAME,
-                "https://github.com/attacker/OurHome/releases/download/v0.1.1/ourhome-universal.apk", manifest.assetSize));
+                "https://github.com/attacker/OurHome/releases/download/v0.1.1/homie-universal.apk", manifest.assetSize));
         assertThrows(IllegalArgumentException.class, () -> AndroidUpdatePolicy.validateRelease(
                 wrongUrl, manifest, installed, 35, set("arm64-v8a")));
     }
@@ -67,42 +67,47 @@ public class AndroidUpdatePolicyTest {
         assertThrows(IllegalArgumentException.class, () -> AndroidUpdatePolicy.validateRedirect(
                 release, "https://evil.example/file"));
         assertThrows(IllegalArgumentException.class, () -> AndroidUpdatePolicy.validateRedirect(
-                release, "https://github.com/other/repo/releases/download/v0.1.1/ourhome-universal.apk"));
+                release, "https://github.com/other/repo/releases/download/v0.1.1/homie-universal.apk"));
     }
 
-    @Test public void releaseAssetMetadataSupportsLegacy013AndCanonicalHomieWithStrictRejection() {
-        assertEquals("https://github.com/leobrqz/Homie/releases/download/v0.1.13/ourhome-universal.apk",
-                AndroidUpdatePolicy.canonicalAssetUrl("v0.1.13", AndroidUpdatePolicy.APK_NAME));
-        assertEquals("https://github.com/leobrqz/Homie/releases/download/v0.1.14/ourhome-universal.apk",
-                AndroidUpdatePolicy.canonicalAssetUrl("v0.1.14", AndroidUpdatePolicy.APK_NAME));
+    @Test public void releaseAssetMetadataSupportsLegacy015AndCanonicalHomieWithStrictRejection() {
+        assertEquals("https://github.com/leobrqz/Homie/releases/download/v0.1.15/homie-universal.apk",
+                AndroidUpdatePolicy.canonicalAssetUrl("v0.1.15", AndroidUpdatePolicy.APK_NAME));
+        assertEquals("https://github.com/leobrqz/Homie/releases/download/v0.1.16/homie-universal.apk",
+                AndroidUpdatePolicy.canonicalAssetUrl("v0.1.16", AndroidUpdatePolicy.APK_NAME));
         assertEquals("leobrqz/OurHome", AndroidUpdatePolicy.validateInitialAssetUrl(
-                "https://github.com/leobrqz/OurHome/releases/download/v0.1.13/android-update.json",
-                "v0.1.13", AndroidUpdatePolicy.MANIFEST_NAME).getPath().substring(1, 16));
-        assertEquals("https://github.com/leobrqz/OurHome/releases/download/v0.1.14/ourhome-universal.apk",
+                "https://github.com/leobrqz/OurHome/releases/download/v0.1.15/android-update.json",
+                "v0.1.15", AndroidUpdatePolicy.MANIFEST_NAME).getPath().substring(1, 16));
+        assertEquals("https://github.com/leobrqz/OurHome/releases/download/v0.1.16/homie-universal.apk",
                 AndroidUpdatePolicy.validateInitialAssetUrl(
-                        "https://github.com/leobrqz/OurHome/releases/download/v0.1.14/ourhome-universal.apk",
-                        "v0.1.14", AndroidUpdatePolicy.APK_NAME).toString());
-        assertEquals("https://github.com/leobrqz/Homie/releases/download/v0.1.13/ourhome-universal.apk",
+                        "https://github.com/leobrqz/OurHome/releases/download/v0.1.16/homie-universal.apk",
+                        "v0.1.16", AndroidUpdatePolicy.APK_NAME).toString());
+        assertEquals("https://github.com/leobrqz/Homie/releases/download/v0.1.15/homie-universal.apk",
                 AndroidUpdatePolicy.validateInitialAssetUrl(
-                        "https://github.com/leobrqz/Homie/releases/download/v0.1.13/ourhome-universal.apk",
-                        "v0.1.13", AndroidUpdatePolicy.APK_NAME).toString());
+                        "https://github.com/leobrqz/Homie/releases/download/v0.1.15/homie-universal.apk",
+                        "v0.1.15", AndroidUpdatePolicy.APK_NAME).toString());
         assertThrows(IllegalArgumentException.class, () -> AndroidUpdatePolicy.validateInitialAssetUrl(
-                "https://github.com/leobrqz/OurHome/releases/download/v0.1.13/other.apk",
-                "v0.1.13", AndroidUpdatePolicy.APK_NAME));
+                "https://github.com/leobrqz/OurHome/releases/download/v0.1.15/other.apk",
+                "v0.1.15", AndroidUpdatePolicy.APK_NAME));
         assertThrows(IllegalArgumentException.class, () -> AndroidUpdatePolicy.validateInitialAssetUrl(
-                "https://github.com/leobrqz/OurHome/releases/download/v0.1.14/ourhome-universal.apk?download=1",
-                "v0.1.14", AndroidUpdatePolicy.APK_NAME));
+                "https://github.com/leobrqz/OurHome/releases/download/v0.1.16/homie-universal.apk?download=1",
+                "v0.1.16", AndroidUpdatePolicy.APK_NAME));
     }
 
+    @Test public void previousApkFilenameIsRejectedForTheNewReleaseContract() {
+        assertThrows(IllegalArgumentException.class, () -> AndroidUpdatePolicy.validateInitialAssetUrl(
+                "https://github.com/leobrqz/OurHome/releases/download/v0.1.15/ourhome-universal.apk",
+                "v0.1.15", AndroidUpdatePolicy.APK_NAME));
+    }
     @Test public void githubRedirectMustStayOnSameReleaseAndOneOfTheTwoProjectRepos() throws Exception {
-        URI legacy = URI.create("https://github.com/leobrqz/OurHome/releases/download/v0.1.13/ourhome-universal.apk");
-        assertEquals("/leobrqz/Homie/releases/download/v0.1.13/ourhome-universal.apk",
+        URI legacy = URI.create("https://github.com/leobrqz/OurHome/releases/download/v0.1.15/homie-universal.apk");
+        assertEquals("/leobrqz/Homie/releases/download/v0.1.15/homie-universal.apk",
                 AndroidUpdatePolicy.validateRedirect(legacy,
-                        "https://github.com/leobrqz/Homie/releases/download/v0.1.13/ourhome-universal.apk").getPath());
+                        "https://github.com/leobrqz/Homie/releases/download/v0.1.15/homie-universal.apk").getPath());
         assertThrows(IllegalArgumentException.class, () -> AndroidUpdatePolicy.validateRedirect(legacy,
-                "https://github.com/leobrqz/Homie/releases/download/v0.1.14/ourhome-universal.apk"));
+                "https://github.com/leobrqz/Homie/releases/download/v0.1.16/homie-universal.apk"));
         assertThrows(IllegalArgumentException.class, () -> AndroidUpdatePolicy.validateRedirect(legacy,
-                "https://github.com/leobrqz/Homie/releases/download/v0.1.13/extra/ourhome-universal.apk"));
+                "https://github.com/leobrqz/Homie/releases/download/v0.1.15/extra/homie-universal.apk"));
     }
 
     @Test public void fakeHttpFollowsBoundedGitHubRedirectWithoutNetwork() throws Exception {

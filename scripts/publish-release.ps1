@@ -37,7 +37,7 @@ $metadata = Assert-OurHomeReleaseApk -Context $context -AndroidTools $tools
 Assert-OurHomeUpdateManifest -ManifestPath $context.ManifestPath -ApkPath $context.ApkPath -Context $context -AndroidTools $tools | Out-Null
 Assert-OurHomeVelopackAssets -Context $context
 $checksums = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -Context $context
-$apkHash = $checksums.Hashes['ourhome-universal.apk']
+$apkHash = $checksums.Hashes[$context.ApkName]
 $manifestHash = $checksums.Hashes['android-update.json']
 $title = "Homie $($context.Tag)"
 
@@ -85,8 +85,9 @@ if ($priorReleases.Count -gt 0) {
     $verificationRoot = Join-Path $tempRoot ("ourhome-release-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $verificationRoot | Out-Null
     try {
-        Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('release', 'download', $previousTag, '--pattern', 'ourhome-universal.apk', '--dir', $verificationRoot) -FailureMessage 'Unable to download the previous signed APK'
-        $previousApk = Join-Path $verificationRoot 'ourhome-universal.apk'
+        $previousAssetName = Get-OurHomeApkAssetNameForVersion $previousVersion.Version
+        Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('release', 'download', $previousTag, '--pattern', $previousAssetName, '--dir', $verificationRoot) -FailureMessage 'Unable to download the previous signed APK'
+        $previousApk = Join-Path $verificationRoot $previousAssetName
         $previousMetadata = Get-OurHomeApkMetadata -ApkPath $previousApk -AndroidTools $tools
         if ($previousMetadata.PackageName -ne 'com.ourhome.household' -or $previousMetadata.VersionName -ne $previousVersion.Version) {
             throw "Latest release APK metadata does not match tag $previousTag."
@@ -193,7 +194,7 @@ try {
     foreach ($name in $expectedAssetNames) { $downloadArguments += @('--pattern', $name) }
     $downloadArguments += @('--dir', $verificationRoot)
     Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList $downloadArguments -FailureMessage 'Unable to download draft assets for verification'
-    $remoteApk = Join-Path $verificationRoot 'ourhome-universal.apk'
+    $remoteApk = Join-Path $verificationRoot $context.ApkName
     $remoteManifest = Join-Path $verificationRoot 'android-update.json'
     $remoteWindowsZip = Join-Path $verificationRoot 'Homie-Windows-x64.zip'
     $remoteWindowsPackage = Join-Path $verificationRoot (Split-Path -Leaf $context.WindowsPackagePath)
@@ -202,6 +203,7 @@ try {
     $remoteContext = [pscustomobject]@{
         Version = $context.Version
         VersionCode = $context.VersionCode
+        ApkName = $context.ApkName
         WindowsPackageId = $context.WindowsPackageId
         WindowsChannel = $context.WindowsChannel
         ApkPath = $remoteApk

@@ -61,7 +61,7 @@ try {
     $json = $manifest | ConvertTo-Json -Depth 10
     $roundTrip = $json | ConvertFrom-Json
     Assert-Equal $roundTrip.schemaVersion 1 'Manifest schema version'
-    Assert-Equal $roundTrip.asset.name 'ourhome-universal.apk' 'Manifest artifact name'
+    Assert-Equal $roundTrip.asset.name $context.ApkName 'Manifest artifact name'
     Assert-Equal $roundTrip.asset.size 5 'Manifest artifact size'
     Assert-Equal $roundTrip.asset.sha256 (Get-FileHash -LiteralPath $tempApk -Algorithm SHA256).Hash.ToLowerInvariant() 'Manifest artifact digest'
     Assert-Equal ($roundTrip.signerSha256 -join ',') $signerB 'Manifest contains APK content signer only'

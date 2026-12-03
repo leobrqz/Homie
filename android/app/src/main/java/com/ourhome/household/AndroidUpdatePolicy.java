@@ -20,7 +20,7 @@ final class AndroidUpdatePolicy {
     static final String LEGACY_REPOSITORY = "leobrqz/OurHome";
     static final String REPOSITORY = "leobrqz/Homie";
     static final String MANIFEST_NAME = "android-update.json";
-    static final String APK_NAME = "ourhome-universal.apk";
+    static final String APK_NAME = "homie-universal.apk";
     static final long MAX_MANIFEST_BYTES = 64L * 1024L;
     static final long MAX_APK_BYTES = 150L * 1024L * 1024L;
     static final int MAX_REDIRECTS = 5;

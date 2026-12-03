@@ -81,7 +81,7 @@ Do not overwrite an existing `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite` with a 
 
 ## Android
 
-Download the latest [Homie Android APK from GitHub Releases](https://github.com/leobrqz/Homie/releases/latest) and install it on the phone. It installs as an update to the existing OurHome app: the Android package ID, signing key, app data, paired devices and TLS identity stay the same. If the phone still runs `0.1.13`, install the same new APK over it once before using the in-app updater. Install `0.1.14` or later over `0.1.13`; that transition supports the legacy release asset URLs and the canonical Homie repository. Keep the asset filenames `ourhome-universal.apk` and `android-update.json` for updater compatibility.
+Download the latest [Homie Android APK from GitHub Releases](https://github.com/leobrqz/Homie/releases/latest) and install it on the phone. It installs as an update to the existing OurHome app: the Android package ID, signing key, app data, paired devices and TLS identity stay the same. Install `0.1.15` manually over `0.1.14` or any earlier release once; after that, use the in-app updater for `0.1.15` and later releases. Releases through `0.1.14` use `ourhome-universal.apk`; `0.1.15` onward uses `homie-universal.apk` alongside the unchanged `android-update.json` catalog.
 
 Pair your phone with the household from the web app.
 
@@ -160,7 +160,7 @@ Install Java and the Android SDK before building a debug APK.
 npm run android:apk
 ```
 
-The APK is written to `dist/ourhome-universal.apk`. See [`docs/releasing.md`](docs/releasing.md) for integrated Android and Windows release builds and verification.
+The APK is written to `dist/homie-universal.apk` for the current release line. See [`docs/releasing.md`](docs/releasing.md) for integrated Android and Windows release builds and verification.
 
 ## Repository
 

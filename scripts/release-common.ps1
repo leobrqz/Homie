@@ -109,7 +109,8 @@ function Get-OurHomeReleaseContext {
         Version = $version.Version
         VersionCode = $version.VersionCode
         Tag = "v$($version.Version)"
-        ApkPath = Join-Path $root 'dist\ourhome-universal.apk'
+        ApkName = Get-OurHomeApkAssetNameForVersion $version.Version
+        ApkPath = Join-Path $root ("dist\" + (Get-OurHomeApkAssetNameForVersion $version.Version))
         ManifestPath = Join-Path $root 'dist\android-update.json'
         WindowsPackageId = 'ourhome'
         WindowsChannel = 'win-x64'
@@ -118,6 +119,17 @@ function Get-OurHomeReleaseContext {
         WindowsFeedPath = Join-Path $root 'dist\releases.win-x64.json'
         ChecksumPath = Join-Path $root 'dist\SHA256SUMS.txt'
     }
+}
+
+function Get-OurHomeApkAssetNameForVersion {
+    param([Parameter(Mandatory = $true)][string]$Version)
+
+    $parsed = ConvertFrom-OurHomeSemVer $Version
+    $legacyCutover = ConvertFrom-OurHomeSemVer '0.1.15'
+    if ((Compare-OurHomeSemVer $parsed.Version $legacyCutover.Version) -lt 0) {
+        return 'ourhome-universal.apk'
+    }
+    return 'homie-universal.apk'
 }
 
 function Assert-OurHomeReleaseSourceState {
@@ -291,7 +303,7 @@ function Get-OurHomeReleasePayloadAssets {
     param([Parameter(Mandatory = $true)]$Context)
 
     return @(
-        [pscustomobject]@{ Name = 'ourhome-universal.apk'; Path = $Context.ApkPath },
+        [pscustomobject]@{ Name = $Context.ApkName; Path = $Context.ApkPath },
         [pscustomobject]@{ Name = 'android-update.json'; Path = $Context.ManifestPath },
         [pscustomobject]@{ Name = 'Homie-Windows-x64.zip'; Path = $Context.WindowsZipPath },
         [pscustomobject]@{ Name = (Split-Path -Leaf $Context.WindowsPackagePath); Path = $Context.WindowsPackagePath },
@@ -570,7 +582,7 @@ function New-OurHomeUpdateManifestData {
         abis = @($Metadata.Abis)
         signerSha256 = @($Metadata.SignerSha256Digests)
         asset = [ordered]@{
-            name = 'ourhome-universal.apk'
+            name = Get-OurHomeApkAssetNameForVersion $Metadata.VersionName
             size = [int64](Get-Item -LiteralPath $ApkPath).Length
             sha256 = (Get-FileHash -LiteralPath $ApkPath -Algorithm SHA256).Hash.ToLowerInvariant()
         }
@@ -610,7 +622,7 @@ function Assert-OurHomeUpdateManifestData {
     if ($Manifest.schemaVersion -ne 1 -or $Manifest.packageName -ne $Metadata.PackageName -or
         $Manifest.versionName -ne $Metadata.VersionName -or $Manifest.versionCode -ne $Metadata.VersionCode -or
         $Manifest.minSdk -ne $Metadata.MinSdk -or $Manifest.targetSdk -ne $Metadata.TargetSdk -or
-        $Manifest.maxSdk -ne $Metadata.MaxSdk -or $Manifest.asset.name -ne 'ourhome-universal.apk' -or
+        $Manifest.maxSdk -ne $Metadata.MaxSdk -or $Manifest.asset.name -ne $Context.ApkName -or
         $Manifest.asset.size -ne $apkSize -or $Manifest.asset.sha256 -cne $apkHash) {
         throw 'Update catalog metadata does not match the APK.'
     }

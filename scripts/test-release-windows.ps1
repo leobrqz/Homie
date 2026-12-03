@@ -230,7 +230,8 @@ try {
         Version = $version
         WindowsPackageId = $packageId
         WindowsChannel = $channel
-        ApkPath = Join-Path $resolvedTestRoot 'ourhome-universal.apk'
+        ApkName = 'homie-universal.apk'
+        ApkPath = Join-Path $resolvedTestRoot 'homie-universal.apk'
         ManifestPath = Join-Path $resolvedTestRoot 'android-update.json'
         WindowsZipPath = $zipPath
         WindowsPackagePath = $packagePath

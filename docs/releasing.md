@@ -32,14 +32,16 @@ O fluxo valida manifesto, APK, pacote Windows, feed, identidades e checksums e e
 
 Os ativos da release são:
 
-- `ourhome-universal.apk`
+- `homie-universal.apk`
 - `android-update.json`
 - `Homie-Windows-x64.zip`
 - `ourhome-<versão>-win-x64-full.nupkg`
 - `releases.win-x64.json`
 - `SHA256SUMS.txt`
 
-O contrato do manifesto Android exige `maxSdk: null`. O ZIP `Homie-Windows-x64.zip` deve conter o stub Velopack `Homie.exe` de raiz, `Update.exe`, o host x64 em `current/OurHome.exe`, runtime Node em `current/resources/runtime/node.exe`, UI, API, migrations e somente o grafo de dependencias de servidor. O PackageId `ourhome`, canal `win-x64`, APK `ourhome-universal.apk` e catalogo `android-update.json` permanecem fixos para continuidade de atualizacao das instalacoes anteriores.
+O contrato do manifesto Android exige `maxSdk: null`. O ZIP `Homie-Windows-x64.zip` deve conter o stub Velopack `Homie.exe` de raiz, `Update.exe`, o host x64 em `current/OurHome.exe`, runtime Node em `current/resources/runtime/node.exe`, UI, API, migrations e somente o grafo de dependencias de servidor. O PackageId `ourhome`, canal `win-x64` e catálogo `android-update.json` permanecem fixos. A release `0.1.14` e anteriores usam `ourhome-universal.apk`; a partir de `0.1.15`, o publicador gera e valida `homie-universal.apk` no manifesto, inventário de checksums e upload. O publicador seleciona o APK da release estável anterior pelo contrato exato de versão e verifica package, versão, versionCode e fingerprint do signer antes de publicar.
+
+Para atualizar manualmente de `0.1.14` ou anterior para `0.1.15`, baixe o APK da release e instale por cima uma vez. A identidade Android permanece igual. A partir de `0.1.15`, o updater interno seleciona `homie-universal.apk` pelo manifesto e pode instalar as próximas versões.
 
 Na primeira inicialização que não encontrar uma identidade TLS no diretório novo, o host migra por endereço a identidade válida de `%LOCALAPPDATA%\OurHome\tls` para `%LOCALAPPDATA%\OurHomeData\tls`, preservando o fingerprint usado pelo Android. A migração confere a chave privada, o certificado, o SAN/IP e a validade temporal (`notBefore`/`notAfter`), grava o destino por substituição atômica e mantém a cópia legada. Uma identidade legada inválida ou expirada segue o fluxo normal de geração de certificado; uma nova identidade altera o fingerprint e exige parear novamente os aparelhos Android. AppData, banco SQLite, certificados, mutexes, sinais e protocolo do host seguem os nomes legados para atualizar instalações existentes.
 

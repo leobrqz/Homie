@@ -44,7 +44,7 @@ $previousBlockEnd = $publishReleaseScript.IndexOf('$remoteTagOutput = & git', $p
 if ($previousBlockStart -lt 0 -or $previousBlockEnd -le $previousBlockStart) { throw 'Previous-release Android baseline block was not found.' }
 $previousReleaseBlock = $publishReleaseScript.Substring($previousBlockStart, $previousBlockEnd - $previousBlockStart)
 $previousApkDownloadCount = [regex]::Matches($previousReleaseBlock, "'release', 'download'").Count
-$downloadsOnlyPreviousApk = $previousReleaseBlock.Contains('$previousTag, ''--pattern'', ''ourhome-universal.apk''')
+$downloadsOnlyPreviousApk = $previousReleaseBlock.Contains('$previousTag, ''--pattern'', $previousAssetName') -and $previousReleaseBlock.Contains('Get-OurHomeApkAssetNameForVersion $previousVersion.Version')
 $previousWindowsAccess = [regex]::IsMatch($previousReleaseBlock, 'Windows|release view|--json assets|android-update\.json|SHA256SUMS|Assert-OurHomeVelopackAssets|Assert-OurHomeHistoricalVelopackAssets')
 Assert-Equal ($previousApkDownloadCount -eq 1 -and $downloadsOnlyPreviousApk -and -not $previousWindowsAccess -and ([regex]::Matches($publishReleaseScript, 'Assert-OurHomeVelopackAssets\s+-Context')).Count -eq 2) $true 'Publisher checks only the previous APK baseline; local candidate and downloaded draft retain strict Windows validation'
 $releaseCommonText = $releaseCommonScript
@@ -62,7 +62,7 @@ $vpkVersionDeclaration = [regex]::Escape("`$vpkVersion = '$lockedVpkVersion'")
 Assert-Equal ([regex]::IsMatch($windowsBuildScript, $vpkVersionDeclaration)) $true 'VPK CLI matches locked Velopack app package version'
 $releasePayloadAssetCount = ([regex]::Matches($releaseCommonText, '\[pscustomobject\]@\{ Name =')).Count
 Assert-Equal $releasePayloadAssetCount 5 'Checksum inventory covers exactly five non-checksum assets'
-$expectedReleaseNames = @('ourhome-universal.apk', 'android-update.json', 'Homie-Windows-x64.zip', "ourhome-$((Get-Content -Raw (Join-Path $PSScriptRoot '..\package.json') | ConvertFrom-Json).version)-win-x64-full.nupkg", 'releases.win-x64.json', 'SHA256SUMS.txt')
+$expectedReleaseNames = @('homie-universal.apk', 'android-update.json', 'Homie-Windows-x64.zip', "ourhome-$((Get-Content -Raw (Join-Path $PSScriptRoot '..\package.json') | ConvertFrom-Json).version)-win-x64-full.nupkg", 'releases.win-x64.json', 'SHA256SUMS.txt')
 Assert-Equal $expectedReleaseNames.Count 6 'Publisher release set contains exactly six assets'
 Assert-Equal ([regex]::IsMatch($releaseCommonText, 'WindowsPackagePath\s*=\s*Join-Path\s+\$root\s+"dist\\ourhome-')) $true 'Release assets use the canonical lowercase Velopack package filename in root dist'
 $gradleSemverMatch = [regex]::Match($gradleText, '(?m)^def semver = appVersion =~ /(.+)/$')
@@ -97,5 +97,8 @@ $releaseEntries = @(
 )
 Assert-Equal (Select-OurHomeReleaseListEntry -Entries $releaseEntries -Tag 'v0.1.1').tagName 'v0.1.1' 'Existing release is selected by exact tag'
 Assert-Equal (Select-OurHomeReleaseListEntry -Entries $releaseEntries -Tag 'v0.1.2').Count 0 'Absent release is represented by an empty selection'
+Assert-Equal (Get-OurHomeApkAssetNameForVersion '0.1.14') 'ourhome-universal.apk' 'Previous stable release selects the legacy APK asset exactly'
+Assert-Equal (Get-OurHomeApkAssetNameForVersion '0.1.15') 'homie-universal.apk' 'Current stable release selects the Homie APK asset exactly'
+Assert-Equal (Get-OurHomeApkAssetNameForVersion '0.2.0') 'homie-universal.apk' 'Future stable releases keep the Homie APK asset name'
 
 Write-Output "Release version tests passed: $checks checks."

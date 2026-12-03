@@ -25,7 +25,7 @@ run(gradleCommand, [`app:assemble${variant[0].toUpperCase()}${variant.slice(1)}`
 
 const apkName = variant === "debug" ? "app-debug.apk" : "app-release.apk";
 const apk = join(root, "android", "app", "build", "outputs", "apk", variant, apkName);
-const destination = join(root, "dist", "ourhome-universal.apk");
+const destination = join(root, "dist", "homie-universal.apk");
 await mkdir(join(root, "dist"), { recursive: true });
 await copyFile(apk, destination);
 console.log(`APK universal salvo em ${destination}`);
