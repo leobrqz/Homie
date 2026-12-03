@@ -55,7 +55,7 @@
   "updates.update.download.progress": "Progresso do download da atualização",
   "updates.cancel.download": "Cancelar download",
   "updates.download.canceled.no.partial.files.will.be.installed": "Download cancelado. Nenhum arquivo parcial será instalado.",
-  "updates.allow.Homie.to.install.apps.in.the.android.settings.then.go.back.and": "Permita que o Homie instale aplicativos nas configurações do Android. Depois, volte e toque em Instalar atualização.",
+  "updates.allow.ourhome.to.install.apps.in.the.android.settings.then.go.back.and": "Permita que o Homie instale aplicativos nas configurações do Android. Depois, volte e toque em Instalar atualização.",
   "updates.the.android.installer.has.been.opened.review.the.version.and.confirm.t": "O instalador do Android foi aberto. Revise a versão e confirme a instalação na tela do sistema.",
   "updates.install.update": "Instalar atualização",
   "updates.download.version": "Baixar versão",
