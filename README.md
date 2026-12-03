@@ -1,11 +1,11 @@
-<h1 align="center">OurHome</h1>
+<h1 align="center">Homie</h1>
 
 <p align="center">A local-first household app for tracking supplies, shopping, tasks, bills and shared expenses.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&amp;logoColor=white" alt="Node.js 24 or later">
   <img src="https://img.shields.io/badge/Web-local%20app-2f6f5e" alt="Local web app">
-  <a href="https://github.com/leobrqz/OurHome/releases/latest"><img src="https://img.shields.io/badge/Android-universal%20APK-3ddc84?logo=android&amp;logoColor=white" alt="Android universal APK"></a>
+  <a href="https://github.com/leobrqz/Homie/releases/latest"><img src="https://img.shields.io/badge/Android-universal%20APK-3ddc84?logo=android&amp;logoColor=white" alt="Homie Android universal APK"></a>
 </p>
 
 <p align="center">
@@ -34,11 +34,11 @@
 
 ### Run from source
 
-Install [Node.js 24 or later](https://nodejs.org/) to run OurHome from source.
+Install [Node.js 24 or later](https://nodejs.org/) to run Homie from source.
 
 ```sh
-git clone https://github.com/leobrqz/OurHome.git
-cd OurHome
+git clone https://github.com/leobrqz/Homie.git
+cd Homie
 npm ci
 npm run dev
 ```
@@ -53,39 +53,39 @@ Start from **Visão geral** to review the household's open items. Use the naviga
 
 ## Windows desktop
 
-Download `OurHome-Windows-x64.zip` and `SHA256SUMS.txt` from the same [latest stable release](https://github.com/leobrqz/OurHome/releases/latest). In PowerShell, verify the ZIP against the checksum file before extracting it:
+Download `Homie-Windows-x64.zip` and `SHA256SUMS.txt` from the same [latest stable Homie release](https://github.com/leobrqz/Homie/releases/latest). In PowerShell, verify the ZIP against the checksum file before extracting it:
 
 ```powershell
-$line = Get-Content .\SHA256SUMS.txt | Where-Object { $_ -match '  OurHome-Windows-x64\.zip$' }
+$line = Get-Content .\SHA256SUMS.txt | Where-Object { $_ -match '  Homie-Windows-x64\.zip$' }
 $expected = ($line -split '\s+')[0]
-$actual = (Get-FileHash .\OurHome-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-if (-not $expected -or $actual -ne $expected.ToLowerInvariant()) { throw 'The OurHome ZIP checksum does not match.' }
+$actual = (Get-FileHash .\Homie-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+if (-not $expected -or $actual -ne $expected.ToLowerInvariant()) { throw 'The Homie ZIP checksum does not match.' }
 ```
 
-Extract the complete ZIP, preserving its folders, into a location writable by your Windows user. Start the root `ourhome.exe` Velopack launcher; Windows resolves executable names without case sensitivity, and the archive contains one root launcher. Keep the `.portable` marker, launcher, `Update.exe` and `current/` together. The ZIP does not initially contain `packages/`; Velopack creates and uses that directory as needed to stage downloaded update packages. The tray host includes the local API, UI and Node runtime; it opens the UI in your default browser and does not embed Chromium or require Node.js to be installed separately. The native launcher runs Velopack package hooks with automatic apply disabled; the UI controls explicit checks, downloads and restart.
+Extract the complete ZIP, preserving its folders, into a location writable by your Windows user. For a new installation, start the root `Homie.exe` Velopack launcher. Keep the `.portable` marker, launcher, `Update.exe` and `current/` together. The ZIP does not initially contain `packages/`; Velopack creates and uses that directory as needed to stage downloaded update packages. The tray host includes the local API, UI and Node runtime; it opens the UI in your default browser and does not embed Chromium or require Node.js to be installed separately. The native launcher runs Velopack package hooks with automatic apply disabled; the UI controls explicit checks, downloads and restart.
 
-The app checks for a stable update shortly after launch. In Configuracoes > Atualizacoes, you can check manually, confirm the download, and confirm restart to apply it. The tray host coordinates a graceful Node shutdown before Velopack applies and restarts the portable app. Keep the extracted app folder in place and writable while updating. The updater uses the fixed Velopack PackageId `ourhome` and channel `win-x64`.
+Homie checks for a stable update shortly after launch. In Configuracoes > Atualizacoes, you can check manually, confirm the download, and confirm restart to apply it. The tray host coordinates a graceful Node shutdown before Velopack applies and restarts the portable app. Keep the extracted app folder in place and writable while updating. The updater uses the fixed Velopack PackageId `ourhome` and channel `win-x64`.
 
 Windows desktop data is stored outside the extracted package at `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite`; TLS identity and diagnostic logs are also kept under `%LOCALAPPDATA%\OurHomeData`. Updating or replacing the app ZIP does not replace this database. The desktop launcher honors `OURHOME_DB` as an explicit database file path while keeping TLS and logs in `OurHomeData`. Prefer an absolute path when selecting an existing database.
 
 When the current TLS directory has no identity for a selected address, the server checks the previous location `%LOCALAPPDATA%\OurHome\tls`. It copies a legacy identity only after validating that the private key matches its certificate, the certificate contains the selected IP address, and the current time is within its `notBefore`/`notAfter` validity period. The copy is written atomically to `%LOCALAPPDATA%\OurHomeData\tls`; the legacy file is left in place. If the legacy identity is invalid or expired, a new certificate is generated using the normal repair flow; because that changes the fingerprint, Android devices must be paired again.
 
-To reuse a database from an existing OurHome setup, choose **Sair** from the tray menu and keep a backup of the SQLite file before the new app starts migrations. You can leave the database where it is and launch the portable app with that file selected:
+To reuse data from an earlier OurHome installation, choose **Sair** from the tray menu and keep a backup of the SQLite file before Homie starts migrations. You can leave the database where it is and launch the portable app with that file selected:
 
 ```powershell
 $env:OURHOME_DB = 'D:\OurHome\ourhome.sqlite'
 & 'D:\Apps\OurHome\OurHome.exe'
 ```
 
-Do not overwrite an existing `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite` with a second database. If you want the existing database at the default path instead, back up both files, confirm the app is closed, and copy only when the destination does not already exist. Keep any remaining SQLite `-wal` and `-shm` sidecars with their database during a closed-app copy. Allow the app to apply its versioned migrations, then verify the household before removing the backup. Do not run two OurHome servers against the same database simultaneously.
+Do not overwrite an existing `%LOCALAPPDATA%\OurHomeData\ourhome.sqlite` with a second database. If you want the existing database at the default path instead, back up both files, confirm the app is closed, and copy only when the destination does not already exist. Keep any remaining SQLite `-wal` and `-shm` sidecars with their database during a closed-app copy. Allow the app to apply its versioned migrations, then verify the household before removing the backup. Do not run two Homie servers against the same database simultaneously.
 
 ## Android
 
-Download the latest [OurHome Android APK from GitHub Releases](https://github.com/leobrqz/OurHome/releases/latest) and install it on the phone.
+Download the latest [Homie Android APK from GitHub Releases](https://github.com/leobrqz/Homie/releases/latest) and install it on the phone. It installs as an update to the existing OurHome app: the Android package ID, signing key, app data, paired devices and TLS identity stay the same. If the phone still runs `0.1.13`, install the same new APK over it once before using the in-app updater. Install `0.1.14` or later over `0.1.13`; that transition supports the legacy release asset URLs and the canonical Homie repository. Keep the asset filenames `ourhome-universal.apk` and `android-update.json` for updater compatibility.
 
 Pair your phone with the household from the web app.
 
-1. Keep the computer and its OurHome server running. They must have a private network route through local Wi-Fi/Ethernet or Tailscale.
+1. Keep the computer and its Homie server running. They must have a private network route through local Wi-Fi/Ethernet or Tailscale.
 2. On the computer, open **Configurações > Acesso pelo celular**, select the computer's private address and activate access. On the same RFC1918 local network, the Android app can discover the active listener over UDP broadcast (port `3033`). Discovery only shows the computer hostname and IPv4 address; it does not pair or connect automatically.
 3. Select the computer and scan its pairing QR from the Android app. The QR is single-use and expires after two minutes. Discovery does not cross Tailscale; when connecting across networks, use the Tailscale address in the QR.
 
@@ -93,7 +93,7 @@ The Android app reads and saves household data over a live connection to the com
 
 ## Homie CLI
 
-The Windows portable ZIP includes `current\homie.cmd`. When `ourhome.exe` starts, it registers the package's `current` directory in the user Path automatically, without administrator access. The change preserves existing entries, is idempotent across restarts and updates, and is broadcast to Windows for new processes. If persistence fails, the desktop log under `%LOCALAPPDATA%\OurHomeData\logs\desktop.log` records the diagnostic; the API still starts. For a temporary PowerShell session, from the extracted package root:
+The Windows portable ZIP includes `current\homie.cmd`. When `Homie.exe` starts, it registers the package's `current` directory in the user Path automatically, without administrator access. The change preserves existing entries, is idempotent across restarts and updates, and is broadcast to Windows for new processes. If persistence fails, the desktop log under `%LOCALAPPDATA%\OurHomeData\logs\desktop.log` records the diagnostic; the API still starts. For a temporary PowerShell session, from the extracted package root:
 
 ```powershell
 $env:Path += ";$PWD\current"
@@ -102,7 +102,7 @@ homie status
 homie auth
 ```
 
-Paths with spaces are supported. `homie --version` and per-command help work while OurHome is closed. Use `homie status --json` to check the connection and `homie auth --member-id <id>` to select a resident.
+Paths with spaces are supported. `homie --version` and per-command help work while Homie is closed. Use `homie status --json` to check the connection and `homie auth --member-id <id>` to select a resident.
 
 ```powershell
 homie help consultas buscar
@@ -124,11 +124,11 @@ $tomateBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($tomate
 homie faltas create --data-base64 $tomateBase64 --idempotency-key tomate-2026-12-02
 ```
 
-CLI exit codes are `0` for success/help, `2` for usage/schema errors, `3` for an offline host, `4` for resident/authorization errors, `5` for domain conflicts and `6` for host failures. Use idempotency keys of 8–100 characters. The CLI stores only the selected resident ID; it reuses the local OurHome process and does not store a password or token.
+CLI exit codes are `0` for success/help, `2` for usage/schema errors, `3` for an offline host, `4` for resident/authorization errors, `5` for domain conflicts and `6` for host failures. Use idempotency keys of 8–100 characters. The CLI stores only the selected resident ID; it reuses the local Homie process and does not store a password or token.
 
 ### MCP
 
-`homie mcp doctor` checks the running host and selected resident. The OurHome chat connects to its MCP automatically. For an external MCP client on Windows, add the stdio configuration below. Replace `RESIDENT_ID` with the resident's ID, or omit the last two arguments to use the resident selected by `homie auth`.
+`homie mcp doctor` checks the running host and selected resident. The Homie chat connects to its MCP automatically. For an external MCP client on Windows, add the stdio configuration below. Replace `RESIDENT_ID` with the resident's ID, or omit the last two arguments to use the resident selected by `homie auth`.
 
 ```json
 {
@@ -141,7 +141,7 @@ Use `records.search` to find records and `records.get` to fetch a result by type
 
 ### Chat attachments
 
-In the assistant, attach or paste JPEG, PNG or WebP images and attach or record audio. Each message accepts up to five files totaling 20 MiB. Images go to the existing Codex session. When Luna does not advertise native audio, set `OURHOME_AUDIO_OPENAI_API_KEY` in the Windows host's environment and restart OurHome to enable speech transcription. The host sends the audio file to `gpt-transcribe` through the OpenAI API and passes the resulting text to Luna. [OpenAI file transcription documentation](https://developers.openai.com/api/docs/guides/speech-to-text)
+In the assistant, attach or paste JPEG, PNG or WebP images and attach or record audio. Each message accepts up to five files totaling 20 MiB. Images go to the existing Codex session. When Luna does not advertise native audio, set `OURHOME_AUDIO_OPENAI_API_KEY` in the Windows host's environment and restart Homie to enable speech transcription. The host sends the audio file to `gpt-transcribe` through the OpenAI API and passes the resulting text to Luna. [OpenAI file transcription documentation](https://developers.openai.com/api/docs/guides/speech-to-text)
 
 ## Build and develop
 

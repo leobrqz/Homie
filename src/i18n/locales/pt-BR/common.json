@@ -2,7 +2,7 @@
   "language": "Idioma",
   "language.english": "English",
   "language.portuguese": "Português (Brasil)",
-  "app.name": "OurHome",
+  "app.name": "Homie",
   "loading": "Carregando…",
   "navigation.overview": "Visão geral",
   "navigation.label": "Navegação principal",
@@ -28,11 +28,11 @@
   "member.namedResponsible": "Morador responsável: {{name}}",
   "house.named": "Casa: {{name}}",
   "member.unknown": "Morador não identificado",
-  "page.title": "{{page}} · OurHome",
+  "page.title": "{{page}} · Homie",
   "loadingPage": "Carregando página…",
   "page.notFound": "Página não encontrada",
   "page.notFoundDescription": "O endereço pode não estar disponível.",
   "page.backOverview": "Voltar à visão geral",
-  "common.ourhome": "OurHome",
-  "common.ourhome.402233": "OurHome"
+  "common.ourhome": "Homie",
+  "common.ourhome.402233": "Homie"
 }

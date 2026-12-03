@@ -17,7 +17,8 @@ import java.util.concurrent.CancellationException;
 /** Pure update policy and bounded file operations shared by the Android bridge and JVM tests. */
 final class AndroidUpdatePolicy {
     static final String PACKAGE_NAME = "com.ourhome.household";
-    static final String REPOSITORY = "leobrqz/OurHome";
+    static final String LEGACY_REPOSITORY = "leobrqz/OurHome";
+    static final String REPOSITORY = "leobrqz/Homie";
     static final String MANIFEST_NAME = "android-update.json";
     static final String APK_NAME = "ourhome-universal.apk";
     static final long MAX_MANIFEST_BYTES = 64L * 1024L;
@@ -95,7 +96,7 @@ final class AndroidUpdatePolicy {
     private AndroidUpdatePolicy() {}
 
     static String latestReleaseApiUrl() {
-        return "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
+        return "https://api.github.com/repositories/1466732757/releases/latest";
     }
 
     static String canonicalAssetUrl(String tagName, String assetName) {
@@ -105,9 +106,13 @@ final class AndroidUpdatePolicy {
     }
 
     static URI validateInitialAssetUrl(String value, String tagName, String assetName) {
-        String expected = canonicalAssetUrl(tagName, assetName);
-        if (!expected.equals(value)) throw new IllegalArgumentException("Unexpected GitHub release asset URL.");
-        return URI.create(value);
+        if (!isStableTag(tagName) || !(MANIFEST_NAME.equals(assetName) || APK_NAME.equals(assetName)))
+            throw new IllegalArgumentException("Invalid release asset.");
+        String path = "/releases/download/" + tagName + "/" + assetName;
+        String legacy = "https://github.com/" + LEGACY_REPOSITORY + path;
+        String canonical = "https://github.com/" + REPOSITORY + path;
+        if (legacy.equals(value) || canonical.equals(value)) return URI.create(value);
+        throw new IllegalArgumentException("Unexpected GitHub release asset URL.");
     }
 
     static URI validateRedirect(URI current, String location) {
@@ -117,9 +122,25 @@ final class AndroidUpdatePolicy {
         if (!"https".equalsIgnoreCase(next.getScheme()) || next.getUserInfo() != null || next.getFragment() != null
                 || (next.getPort() != -1 && next.getPort() != 443) || !REDIRECT_HOSTS.contains(host))
             throw new IllegalArgumentException("Untrusted update redirect.");
-        if ("github.com".equals(host) && !next.getPath().startsWith("/" + REPOSITORY + "/releases/download/"))
+        if ("github.com".equals(host) && !isAllowedReleaseRedirect(current.getPath(), next.getPath()))
             throw new IllegalArgumentException("Untrusted GitHub redirect path.");
         return next;
+    }
+
+    private static boolean isAllowedReleaseRedirect(String currentPath, String nextPath) {
+        String legacyPrefix = "/" + LEGACY_REPOSITORY + "/releases/download/";
+        String canonicalPrefix = "/" + REPOSITORY + "/releases/download/";
+        String prefix = currentPath.startsWith(legacyPrefix) ? legacyPrefix
+                : currentPath.startsWith(canonicalPrefix) ? canonicalPrefix : null;
+        if (prefix == null) return false;
+        String[] currentParts = currentPath.substring(prefix.length()).split("/", 2);
+        if (currentParts.length != 2 || !isStableTag(currentParts[0])) return false;
+        String tag = currentParts[0];
+        String assetName = currentParts[1];
+        if (!(MANIFEST_NAME.equals(assetName) || APK_NAME.equals(assetName))) return false;
+        String suffix = "releases/download/" + tag + "/" + assetName;
+        return ("/" + LEGACY_REPOSITORY + "/" + suffix).equals(nextPath)
+                || ("/" + REPOSITORY + "/" + suffix).equals(nextPath);
     }
 
     static Decision validateRelease(Release release, Manifest manifest, InstalledApp installed,

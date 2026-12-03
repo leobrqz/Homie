@@ -39,7 +39,7 @@ internal static class OurHomeLauncher
         catch (Exception ex)
         {
             MessageBox.Show("O mecanismo de atualizacao Velopack nao conseguiu inicializar.\n\n" + ex.Message,
-                "OurHome", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "Homie", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
 
@@ -72,8 +72,8 @@ internal static class OurHomeLauncher
             }
             catch (Exception ex)
             {
-                MessageBox.Show("O OurHome não conseguiu iniciar.\n\n" + ex.Message,
-                    "OurHome", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("O Homie não conseguiu iniciar.\n\n" + ex.Message,
+                    "Homie", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
             finally
@@ -131,11 +131,11 @@ internal static class OurHomeLauncher
             _icon = new NotifyIcon
             {
                 Icon = _appIcon,
-                Text = "OurHome",
+                Text = "Homie",
                 Visible = Environment.GetEnvironmentVariable("OURHOME_NO_TRAY_ICON") != "1",
                 ContextMenuStrip = new ContextMenuStrip()
             };
-            _icon.ContextMenuStrip.Items.Add("Abrir / iniciar OurHome", null, delegate { OpenApp(); });
+            _icon.ContextMenuStrip.Items.Add("Abrir / iniciar Homie", null, delegate { OpenApp(); });
             _icon.ContextMenuStrip.Items.Add("Sair", null, delegate { ExitNormally(); });
             _icon.DoubleClick += delegate { OpenApp(); };
             _timer = new System.Windows.Forms.Timer { Interval = 500 };
@@ -357,7 +357,7 @@ internal static class OurHomeLauncher
                 using (var reader = new StreamReader(response.GetResponseStream()))
                 {
                     var html = reader.ReadToEnd();
-                    return response.StatusCode == HttpStatusCode.OK && html.Contains("<div id=\"root\"></div>") && html.Contains("OurHome");
+                    return response.StatusCode == HttpStatusCode.OK && html.Contains("<div id=\"root\"></div>") && (html.Contains("Homie") || html.Contains("OurHome"));
                 }
             }
             catch (WebException) { return false; }
@@ -380,7 +380,7 @@ internal static class OurHomeLauncher
                 var exitCode = -1;
                 try { _server.Refresh(); if (_server.HasExited) exitCode = _server.ExitCode; } catch (InvalidOperationException) { }
                 WriteLog("Node server exited unexpectedly with code " + exitCode + ".");
-                _icon.ShowBalloonTip(5000, "OurHome", "O servidor local foi encerrado. Consulte o registro de diagnóstico.", ToolTipIcon.Warning);
+                _icon.ShowBalloonTip(5000, "Homie", "O servidor local foi encerrado. Consulte o registro de diagnóstico.", ToolTipIcon.Warning);
             }
         }
 
@@ -425,7 +425,7 @@ internal static class OurHomeLauncher
                         _restarting = false;
                         _ready = ready;
                         if (ready) OpenApp();
-                        else _icon.ShowBalloonTip(6000, "OurHome", error ?? "Não foi possível iniciar o servidor.", ToolTipIcon.Error);
+                        else _icon.ShowBalloonTip(6000, "Homie", error ?? "Não foi possível iniciar o servidor.", ToolTipIcon.Error);
                     }));
                 }
                 catch (InvalidOperationException) { _restarting = false; }
@@ -489,7 +489,7 @@ internal static class OurHomeLauncher
                         _childExitNotified = false;
                         Interlocked.Exchange(ref _applyRecoveryStarted, 0);
                         if (ready) _timer.Start();
-                        _icon.ShowBalloonTip(7000, "OurHome", userMessage, ready ? ToolTipIcon.Warning : ToolTipIcon.Error);
+                        _icon.ShowBalloonTip(7000, "Homie", userMessage, ready ? ToolTipIcon.Warning : ToolTipIcon.Error);
                     }));
                 }
                 catch (InvalidOperationException)
@@ -521,7 +521,7 @@ internal static class OurHomeLauncher
             {
                 _exiting = false;
                 _timer.Start();
-                _icon.ShowBalloonTip(7000, "OurHome", "O servidor não confirmou o encerramento. " + ex.Message, ToolTipIcon.Error);
+                _icon.ShowBalloonTip(7000, "Homie", "O servidor não confirmou o encerramento. " + ex.Message, ToolTipIcon.Error);
                 return;
             }
             ExitThread();

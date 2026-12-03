@@ -19,7 +19,7 @@ vi.mock("@capacitor-mlkit/barcode-scanning", () => ({
   BarcodeScanner: { scan: vi.fn() },
 }));
 vi.mock("../updates/AndroidUpdateCard", () => ({
-  AndroidUpdateCard: () => <section aria-label="Atualizações do aplicativo">Atualizações do OurHome</section>,
+  AndroidUpdateCard: () => <section aria-label="Atualizações do aplicativo">Atualizações do Homie</section>,
 }));
 
 const status = vi.mocked(mobileConnectionStatus);
@@ -213,7 +213,7 @@ describe("MobileConnectionGate", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Configurações do aplicativo/ }));
     expect(screen.getByRole("heading", { name: "Configurações de recuperação" })).toBeTruthy();
-    expect(screen.getByText("Atualizações do OurHome")).toBeTruthy();
+    expect(screen.getByText("Atualizações do Homie")).toBeTruthy();
     expect(screen.queryByText(/Conteúdo privado/)).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Voltar para conexão" }));

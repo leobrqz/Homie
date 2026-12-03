@@ -81,7 +81,7 @@ export function buildApp(options: AppOptions = {}) {
     : null;
   const host = options.host ?? process.env.HOST ?? "127.0.0.1";
   if (!loopbackHost(host) && !options.networkAccess)
-    throw new Error("OurHome deve escutar somente em uma interface local.");
+    throw new Error("Homie deve escutar somente em uma interface local.");
   const db = options.database ?? openDatabase(
     options.databasePath ?? process.env.OURHOME_DB ?? "ourhome.sqlite",
   );
@@ -237,7 +237,7 @@ export function buildApp(options: AppOptions = {}) {
     });
     app.post("/api/mobile/lan/pairing", async (request) => {
       const body = request.body as { deviceLabel?: unknown } | undefined;
-      const label = typeof body?.deviceLabel === "string" ? body.deviceLabel : "OurHome";
+      const label = typeof body?.deviceLabel === "string" ? body.deviceLabel : "Homie";
       return options.lanController!.createPairing(label);
     });
     app.get("/api/mobile/devices", async () => options.mobileAccess!.listDevices());

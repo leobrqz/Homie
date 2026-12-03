@@ -1,7 +1,7 @@
 {
   "eyebrow": "A little help at home",
   "title": "Home assistant",
-  "description": "Talk about pantry stock, shopping, tasks, calendar, and bills. The assistant checks OurHome after making changes.",
+  "description": "Talk about pantry stock, shopping, tasks, calendar, and bills. The assistant checks Homie after making changes.",
   "newChat": "New chat",
   "unavailableTitle": "The assistant is not available yet",
   "statusFailed": "Could not check Codex on this computer. Try again shortly.",

@@ -9,7 +9,7 @@ import './i18n';
 import { getAppLanguage } from './i18n';
 
 document.documentElement.lang = getAppLanguage();
-document.title = 'OurHome';
+document.title = 'Homie';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 20_000, refetchOnWindowFocus: false } } });
 ReactDOM.createRoot(document.getElementById('root')!).render(

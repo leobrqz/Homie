@@ -4,7 +4,7 @@
   "errors.invalidInput": "Algumas informações são inválidas. Revise os campos e tente novamente.",
   "errors.notFound": "Este registro não está mais disponível. Atualize a página e tente novamente.",
   "errors.pairAgain": "Conecte este aparelho novamente usando um novo código de pareamento.",
-  "errors.invalidPairing": "Este código de pareamento é inválido. Leia ou cole um código válido do OurHome.",
+  "errors.invalidPairing": "Este código de pareamento é inválido. Leia ou cole um código válido do Homie.",
   "errors.pairingFailed": "Não foi possível parear. O código pode ter expirado ou já ter sido usado.",
   "errors.pairingUnavailable": "Não foi possível acessar o computador. Confira o endereço e a conexão.",
   "errors.networkUnavailable": "Não foi possível acessar o computador. Confira se ele e o servidor estão disponíveis.",

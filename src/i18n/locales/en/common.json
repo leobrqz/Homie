@@ -2,7 +2,7 @@
   "language": "Language",
   "language.english": "English",
   "language.portuguese": "Português (Brasil)",
-  "app.name": "OurHome",
+  "app.name": "Homie",
   "loading": "Loading…",
   "navigation.overview": "Overview",
   "navigation.label": "Primary navigation",
@@ -28,11 +28,11 @@
   "member.namedResponsible": "Responsible member: {{name}}",
   "house.named": "Home: {{name}}",
   "member.unknown": "Unknown member",
-  "page.title": "{{page}} · OurHome",
+  "page.title": "{{page}} · Homie",
   "loadingPage": "Loading page…",
   "page.notFound": "Page not found",
   "page.notFoundDescription": "This address may not be available.",
   "page.backOverview": "Back to overview",
-  "common.ourhome": "OurHome",
-  "common.ourhome.402233": "OurHome"
+  "common.ourhome": "Homie",
+  "common.ourhome.402233": "Homie"
 }

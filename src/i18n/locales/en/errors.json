@@ -4,7 +4,7 @@
   "errors.invalidInput": "Some information is invalid. Review the fields and try again.",
   "errors.notFound": "This record is no longer available. Refresh and try again.",
   "errors.pairAgain": "Reconnect this device with a new pairing code.",
-  "errors.invalidPairing": "This pairing code is invalid. Scan or paste a valid OurHome code.",
+  "errors.invalidPairing": "This pairing code is invalid. Scan or paste a valid Homie code.",
   "errors.pairingFailed": "Pairing failed. The code may have expired or already been used.",
   "errors.pairingUnavailable": "Could not reach the computer. Check its address and connection.",
   "errors.networkUnavailable": "Could not reach the computer. Check that it and the server are available.",

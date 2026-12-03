@@ -10,7 +10,7 @@ function getApiUrl(): string {
   const raw = process.env.OURHOME_API_URL;
   if (raw) {
     const url = new URL(raw);
-    if (url.protocol !== "http:" || !isLoopback(url.hostname)) throw new Error("O MCP OurHome aceita somente o host local.");
+    if (url.protocol !== "http:" || !isLoopback(url.hostname)) throw new Error("O MCP Homie aceita somente o host local.");
     return url.origin;
   }
   const local = process.env.OURHOME_DATA_DIR ?? join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "OurHomeData");
@@ -70,11 +70,11 @@ async function handle(message: RpcMessage): Promise<void> {
   const name = typeof params.name === "string" ? params.name : "";
   const action = findHomeAction(name);
   if (!action) {
-    send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: "Ferramenta OurHome desconhecida." }] } });
+    send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: "Ferramenta Homie desconhecida." }] } });
     return;
   }
   if (!memberId) {
-    send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: "A sessão OurHome não recebeu um morador autenticado." }] } });
+    send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: "A sessão Homie não recebeu um morador autenticado." }] } });
     return;
   }
   const input = typeof params.arguments === "object" && params.arguments !== null && !Array.isArray(params.arguments)
@@ -97,7 +97,7 @@ async function handle(message: RpcMessage): Promise<void> {
     const validEnvelope = body !== null && typeof body === "object" && !Array.isArray(body) && Object.hasOwn(body, "result");
     const payload = validEnvelope ? (body as { result: unknown }).result : body;
     const isError = !response.ok || !validEnvelope;
-    const textPayload = payload === undefined ? body ?? { error: { code: "invalid_response", message: "Resposta inválida do OurHome." } } : payload;
+    const textPayload = payload === undefined ? body ?? { error: { code: "invalid_response", message: "Resposta inválida do Homie." } } : payload;
     send({ jsonrpc: "2.0", id, result: {
       isError,
       content: [{ type: "text", text: JSON.stringify(textPayload) }],
@@ -105,7 +105,7 @@ async function handle(message: RpcMessage): Promise<void> {
     } });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "falha desconhecida";
-    send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: `OurHome indisponível: ${detail}` }] } });
+    send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: `Homie indisponível: ${detail}` }] } });
   }
 }
 

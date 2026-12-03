@@ -16,7 +16,7 @@ describe("homie CLI", () => {
   async function runCli(args: string[], env: Record<string, string | undefined> = {}) {
     const child = spawn(process.execPath, ["--import", "tsx", resolve("server/cli.ts"), ...args], {
       cwd: process.cwd(),
-      env: { ...process.env, LOCALAPPDATA: temporary, ...env },
+      env: { ...process.env, LOCALAPPDATA: temporary, OURHOME_API_URL: apiUrl, ...env },
       stdio: "pipe",
       windowsHide: true,
     });
@@ -76,7 +76,7 @@ describe("homie CLI", () => {
   }, 20_000);
 
   it("discovers the host, selects a resident, writes through backend rules and replays safely", async () => {
-    const status = await runCli(["status", "--json"]);
+    const status = await runCli(["status", "--json"], { OURHOME_API_URL: undefined });
     expect(status.code).toBe(0);
     expect(JSON.parse(status.stdout)).toMatchObject({ connected: true, state: "connected", url: apiUrl });
     const selection = await runCli(["auth", "--member-id", memberId, "--json"]);

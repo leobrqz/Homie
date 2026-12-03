@@ -1,6 +1,6 @@
 {
-    "name": "ourhome",
-    "version": "0.1.13",
+    "name": "homie",
+    "version": "0.1.14",
     "private": true,
     "type": "module",
     "engines": {

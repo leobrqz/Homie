@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $context.Root 'node_modules') -PathT
 }
 
 if ($ValidateOnly) {
-    Write-Output "Release build prerequisites are valid for OurHome $($context.Version) (versionCode $($context.VersionCode))."
+    Write-Output "Release build prerequisites are valid for Homie $($context.Version) (versionCode $($context.VersionCode))."
     Write-Output "Windows build prerequisites: Node.js $($windowsTools.NodeArchitecture), .NET SDK $($windowsTools.DotnetSdk8)."
     Write-Output "Build output: $($context.ApkPath)"
     return
@@ -40,7 +40,7 @@ Assert-OurHomeVelopackAssets -Context $context
 Write-OurHomeReleaseChecksums -Context $context
 $checksums = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -Context $context
 
-Write-Output "Built and verified OurHome $($metadata.VersionName) (versionCode $($metadata.VersionCode)) in the current checkout."
+Write-Output "Built and verified Homie $($metadata.VersionName) (versionCode $($metadata.VersionCode)) in the current checkout."
 Write-Output "APK signer SHA-256: $($metadata.SignerSha256Digests -join ',')"
 Write-Output "APK: $($context.ApkPath)"
 Write-Output "Update catalog: $($context.ManifestPath)"

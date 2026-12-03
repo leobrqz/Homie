@@ -54,7 +54,7 @@ describe("Windows update settings", () => {
     installBridge(bridge);
     render(<WindowsUpdateCard />);
 
-    expect(screen.getByText("Atualiza o OurHome no Windows. Os dados locais da casa são preservados durante a atualização.")).toBeTruthy();
+    expect(screen.getByText("Atualiza o Homie no Windows. Os dados locais da casa são preservados durante a atualização.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Verificar atualizações" }));
     expect(screen.getByRole("button", { name: "Verificando atualizações…" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Verificando");
@@ -73,7 +73,7 @@ describe("Windows update settings", () => {
     expect(await screen.findByRole("progressbar")).toHaveProperty("value", 26);
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("25%"));
     pendingDownload.resolve(state({ status: "downloaded", availableVersion: "0.1.5", progress: { percent: 100, transferredBytes: null, totalBytes: null } }));
-    expect(await screen.findByText("Download concluído. Reinicie o OurHome para aplicar.")).toBeTruthy();
+    expect(await screen.findByText("Download concluído. Reinicie o Homie para aplicar.")).toBeTruthy();
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Download concluído"));
   });
 

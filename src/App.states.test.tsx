@@ -37,7 +37,7 @@ describe("ConnectedApp language access without navigation", () => {
     hooks.useLocalContext.mockReturnValue({ data: undefined, isLoading: true, error: null });
     renderConnectedApp();
 
-    expect(screen.getByRole("status").textContent).toContain("OurHome");
+    expect(screen.getByRole("status").textContent).toContain("Homie");
     const boot = document.querySelector(".boot");
     expect(boot?.lastElementChild?.classList.contains("language-panel")).toBe(true);
     expect(screen.getByRole("button", { name: "Idioma" })).toBeTruthy();

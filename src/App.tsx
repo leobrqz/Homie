@@ -97,7 +97,7 @@ function App() {
   } as Record<string, string>)[location.pathname];
   useEffect(() => {
     document.documentElement.lang = getAppLanguage();
-    document.title = pageKey ? t("page.title", { page: t(pageKey) }) : "OurHome";
+    document.title = pageKey ? t("page.title", { page: t(pageKey) }) : "Homie";
   }, [i18n.language, pageKey, t]);
   const application = <ConnectedApp />;
   return <>

@@ -1,4 +1,4 @@
-# Operação do OurHome pela API local
+# Operação do Homie pela API local
 
 Este roteiro orienta o uso da API HTTP local para executar ações solicitadas pelo usuário. A API principal do PC continua restrita a `127.0.0.1`/`localhost` e é a interface usada pelo assistente local. Há uma exceção controlada para o aplicativo Android: um segundo listener HTTPS opcional, iniciado pelo painel local do PC e limitado a um endereço IPv4 RFC1918 ou Tailscale (`100.64.0.0/10`) selecionado, atende aparelhos pareados. Não altere `HOST` da API principal nem exponha porta por roteador. Não edite o SQLite diretamente e não declare uma alteração concluída sem confirmar o estado retornado por nova leitura.
 
@@ -37,7 +37,7 @@ A mesma chave com o mesmo texto e anexos devolve a resposta persistida se o envi
 
 Falhas do provedor no envio retornam um código de erro estável do chat. Atingir o limite de uso do Codex retorna `codex_usage_limit`, com `error.retryAt` em ISO 8601 quando houver um horário de nova tentativa disponível. Áudio sem transcrição configurada retorna `chat_audio_unavailable` quando o modelo não o aceita. Uma falha ao transcrever retorna `chat_audio_transcription_failed`. A interface mostra a mensagem localizada e permite recuperar o rascunho para uma nova tentativa.
 
-`GET /api/ai/tools` retorna os schemas JSON do catálogo OurHome. `POST /api/ai/actions` recebe `{ "name": "pantry.shopping.create", "input": { "description": "Leite (2 caixas)" }, "idempotencyKey": "conversa:chamada" }`; a rota verifica o ator, valida os argumentos com os schemas de domínio, chama as rotas existentes e guarda resposta/hash para replay idempotente. Todas as gravações seguem a mesma autoria, transação e regra de validação da interface. Não crie um caminho paralelo no SQLite e releia a entidade depois da ação.
+`GET /api/ai/tools` retorna os schemas JSON do catálogo Homie. `POST /api/ai/actions` recebe `{ "name": "pantry.shopping.create", "input": { "description": "Leite (2 caixas)" }, "idempotencyKey": "conversa:chamada" }`; a rota verifica o ator, valida os argumentos com os schemas de domínio, chama as rotas existentes e guarda resposta/hash para replay idempotente. Todas as gravações seguem a mesma autoria, transação e regra de validação da interface. Não crie um caminho paralelo no SQLite e releia a entidade depois da ação.
 
 O catálogo é compartilhado com o MCP stdio `ourhome` e o CLI `homie`; grupos de terminal: `estoque`, `faltas`, `compras`, `tarefas`, `agenda`, `contas`, `despesas`, `cadastros` e `consultas`. O host portátil grava `server.json` em `%LOCALAPPDATA%\OurHomeData` para indicar endereço/porta loopback; o MCP e o CLI só aceitam endereços loopback. `homie --help` não precisa do host. `homie auth` lista moradores ativos e guarda somente o ID selecionado em `homie.json`, sem senha/token. As gravações exigem `--idempotency-key`; em erro incerto, repita a mesma chave/corpo.
 
@@ -49,7 +49,7 @@ O catálogo é compartilhado com o MCP stdio `ourhome` e o CLI `homie`; grupos d
 
 Consulte `homie help cadastros` para listar, criar, editar, arquivar e restaurar opções. Os comandos `homie cadastros catalog.list`, `homie cadastros catalog.create` e `homie cadastros catalog.update` usam as mesmas ações no MCP. Envie `archived: true` para arquivar e `archived: false` para restaurar.
 
-No ZIP portátil, `homie.cmd` fica em `<pasta do OurHome>\current`. Ao iniciar, o launcher adiciona automaticamente esse diretório ao `Path` do usuário em `HKCU\Environment`, preservando demais entradas e evitando duplicações em reinícios/updates. Atualiza o ambiente do launcher e transmite `WM_SETTINGCHANGE` para novos processos. Falha de persistência é registrada em `desktop.log` e não impede a API. O shim usa o Node incluído no pacote, aceita caminhos com espaços e mantém `--help` disponível quando o host está desligado.
+No ZIP portátil, `homie.cmd` fica em `<pasta do Homie>\current`. Ao iniciar, o launcher adiciona automaticamente esse diretório ao `Path` do usuário em `HKCU\Environment`, preservando demais entradas e evitando duplicações em reinícios/updates. Atualiza o ambiente do launcher e transmite `WM_SETTINGCHANGE` para novos processos. Falha de persistência é registrada em `desktop.log` e não impede a API. O shim usa o Node incluído no pacote, aceita caminhos com espaços e mantém `--help` disponível quando o host está desligado.
 
 No PowerShell ou CMD, passe argumentos JSON como Base64 UTF-8 para que as aspas sobrevivam ao shim `.cmd`. `--data '<JSON>'` continua disponível para shells que preservam aspas no encaminhamento de argumentos. Exemplo PowerShell:
 
@@ -59,7 +59,7 @@ $dados = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
 homie compras shopping.create --data-base64 $dados --idempotency-key leite-2026-12-02
 ```
 
-O status do runtime é fonte de verdade. O App Server recebe por flags de processo gpt-6-luna/max, approval_policy=never, sandbox_mode=danger-full-access, project_root_markers=[] e integrações herdadas desativadas; environments:[] deve ser confirmado em cada thread/turn. O cliente injeta os documentos de ai-chat sem registrar trust nem gravar o config pessoal. Use o chat somente quando initialize, conta autenticada, modelo/esforço, configurações efetivas e broker OurHome estiverem confirmados.
+O status do runtime é fonte de verdade. O App Server recebe por flags de processo gpt-6-luna/max, approval_policy=never, sandbox_mode=danger-full-access, project_root_markers=[] e integrações herdadas desativadas; environments:[] deve ser confirmado em cada thread/turn. O cliente injeta os documentos de ai-chat sem registrar trust nem gravar o config pessoal. Use o chat somente quando initialize, conta autenticada, modelo/esforço, configurações efetivas e broker Homie estiverem confirmados.
 
 ## Requisições e verificação
 
@@ -104,8 +104,9 @@ Erros seguem o formato `{ "error": { "code": "...", "message": "..." } }`. `400`
 #### Atualizador interno do Android
 
 - O campo `maxSdk` é obrigatório no JSON e deve ser exatamente `null` no contrato consumido atualmente. O release atual não declara limite superior, e o updater rejeita um valor inteiro até haver leitura nativa independente desse atributo.
-- Configurações → Atualizações consulta `GET https://api.github.com/repos/leobrqz/OurHome/releases/latest`; a chamada inicial é assíncrona, não bloqueia a UI e não depende da conexão com o PC. A checagem automática fica ativada por padrão, roda na abertura e a cada 12 horas enquanto o app estiver em uso. O usuário pode desligá-la; Verificar agora sempre pede uma nova checagem.
-- Só são aceitas releases publicadas e estáveis (`draft: false`, `prerelease: false`), com tag exata `v<versionName>` e um asset de cada nome exato: `android-update.json` e `ourhome-universal.apk`. O `browser_download_url` do GitHub precisa ser exatamente `https://github.com/leobrqz/OurHome/releases/download/<tag>/<asset>`; redirects são limitados a cinco HTTPS para o mesmo caminho de release em `github.com`, `release-assets.githubusercontent.com` ou `objects.githubusercontent.com`. O manifesto não escolhe host nem URL.
+- Configurações → Atualizações consulta `GET https://api.github.com/repositories/1466732757/releases/latest`; o ID imutável identifica o projeto mesmo após a troca de slug. A chamada inicial é assíncrona, não bloqueia a UI e não depende da conexão com o PC. A checagem automática fica ativada por padrão, roda na abertura e a cada 12 horas enquanto o app estiver em uso. O usuário pode desligá-la; Verificar agora sempre pede uma nova checagem.
+- Só são aceitas releases publicadas e estáveis (`draft: false`, `prerelease: false`), com tag exata `v<versionName>` e um asset de cada nome exato: `android-update.json` e `ourhome-universal.apk`. Para qualquer tag, o `browser_download_url` precisa ser exatamente sob `leobrqz/OurHome` ou `leobrqz/Homie` e conter um dos dois nomes de asset permitidos. Redirects são limitados a cinco HTTPS, ao mesmo tag e aos hosts `github.com`, `release-assets.githubusercontent.com` e `objects.githubusercontent.com`. O manifesto não escolhe host nem URL. O endpoint `https://api.github.com/repositories/1466732757/releases/latest` foi consultado sem autenticação e retornou `v0.1.13`.
+- A instalação Homie atualiza o app OurHome existente: mantenha `applicationId`/namespace `com.ourhome.household`, assinatura, storage/origin WebView, SharedPreferences, keystore, pin TLS, pareamento e contratos Capacitor. Não altere os nomes de asset usados pelo app instalado.
 - O manifesto estável usa `schemaVersion: 1`, `packageName: "com.ourhome.household"`, `versionName` SemVer estável, `versionCode` pela fórmula acima, `minSdk`, `targetSdk`, `maxSdk: null`, `abis` reportadas pelo APK (`[]` quando arquitetura-independente), `signerSha256` como fingerprints SHA-256 DER em hex minúsculo e `asset: { name: "ourhome-universal.apk", size, sha256 }`. O consumidor compara tag, SemVer/código, package, SDK/ABI, tamanho e SHA-256 com os dados de release e do APK.
 - O app compara os certificados assinantes do APK com os certificados da instalação atual antes de oferecer e novamente antes de instalar. Um APK de debug com certificado diferente mostra incompatibilidade e não recebe ação de instalação. O download começa somente por ação explícita, mostra progresso, pode ser cancelado e grava em `filesDir/updates`; arquivo `.part` é removido em falhas ou cancelamento, e o APK final só substitui o anterior depois da validação e troca atômica.
 - Instalar abre o Package Installer do Android para revisão e confirmação. O Android solicita autorização para instalar apps desta fonte quando necessário; nenhuma instalação silenciosa é permitida.
@@ -118,7 +119,7 @@ Erros seguem o formato `{ "error": { "code": "...", "message": "..." } }`. `400`
   $sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
   & (Join-Path $sdkPath 'platform-tools\adb.exe') install -r dist/ourhome-universal.apk
   ```
-  Se o SDK estiver noutro local, defina `ANDROID_HOME` antes do comando. Antes do uso, inicie o servidor OurHome no PC, ative Acesso pelo celular na interface privada correta, gere o QR e pareie o Android.
+  Se o SDK estiver noutro local, defina `ANDROID_HOME` antes do comando. Antes do uso, inicie o servidor Homie no PC, ative Acesso pelo celular na interface privada correta, gere o QR e pareie o Android.
 
 Todas as rotas abaixo, salvo indicação, exigem `X-OurHome-Member-Id` apontando para morador ativo. As rotas `PATCH` atualizam um registro existente; `POST` cria ou executa a ação explicitada. Não há rota genérica de exclusão para cadastros, itens, tarefas ou cobranças: arquive, cancele, dispense ou invalide pelo fluxo específico.
 

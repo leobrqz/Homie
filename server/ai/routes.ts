@@ -20,7 +20,7 @@ export function registerAiActionRoutes(app: FastifyInstance, context: RouteConte
     const parsed = callInput.safeParse(request.body);
     if (!parsed.success) throw new ApiError(400, "invalid_tool_call", "A ferramenta recebeu argumentos ou chave de repetição inválidos.");
     const action = findHomeAction(parsed.data.name);
-    if (!action) throw new ApiError(404, "unknown_tool", "A ferramenta OurHome solicitada não existe.");
+    if (!action) throw new ApiError(404, "unknown_tool", "A ferramenta Homie solicitada não existe.");
     const validated = action.input.safeParse(parsed.data.input);
     if (!validated.success) throw new ApiError(400, "invalid_tool_arguments", "Confira os argumentos tipados da ferramenta.");
 

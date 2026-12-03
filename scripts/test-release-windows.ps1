@@ -74,6 +74,9 @@ function Add-MinimalWindowsPayloadFiles {
 
 Assert-Equal ([regex]::IsMatch($windowsBuildSource, "--noInst")) $true 'Release Velopack build disables installer output'
 Assert-Equal ([regex]::IsMatch($windowsBuildSource, '\$\(\$context\.WindowsPackageId\)-\$\(\$context\.WindowsChannel\)-Portable\.zip')) $true 'Release build expects the channel-specific Portable ZIP name'
+Assert-Equal ([regex]::IsMatch($windowsBuildSource, "'--packTitle', 'Homie'.*'--mainExe', 'OurHome.exe'", [Text.RegularExpressions.RegexOptions]::Singleline)) $true 'Velopack uses Homie title while preserving current executable identity'
+Assert-Equal ([regex]::IsMatch($hostSmokeSource, "'Homie\.exe', 'OurHome\.exe'")) $true 'Packaged host smoke launches new Homie and legacy OurHome portable stubs'
+Assert-Equal ([regex]::IsMatch([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-release.ps1')), 'Homie') -and [regex]::IsMatch($hostBuildSource, 'Homie CLI package is incomplete')) $true 'Build and CLI package diagnostics use current Homie branding'
 Assert-Equal ([regex]::IsMatch($releaseBuildSource, 'Assert-OurHomeReleaseSourceState|git\s+worktree|npm\s+ci|worktree')) $false 'Release orchestrator builds in place without Git gates, worktrees, or dependency reinstall'
 Assert-Equal ([regex]::IsMatch($releaseBuildSource, "npm'.*@\('run', 'lint'\)") -and [regex]::IsMatch($releaseBuildSource, "npm'.*@\('test'\)")) $true 'Release orchestrator runs lint and unit tests'
 Assert-Equal ([regex]::IsMatch($releaseBuildSource, 'android:apk') -and [regex]::IsMatch($releaseBuildSource, 'build-windows\.ps1')) $true 'Release orchestrator builds Android and Windows artifacts'
@@ -119,7 +122,7 @@ try {
     Add-MinimalWindowsPayloadFiles -Root $resolvedTestRoot
     Assert-Equal (Assert-OurHomeWindowsPayload -PayloadDirectory $resolvedTestRoot) $exe 'Root Windows executable validation'
 
-    $zipPath = Join-Path $resolvedTestRoot 'OurHome-Windows-x64.zip'
+    $zipPath = Join-Path $resolvedTestRoot 'Homie-Windows-x64.zip'
     $zip = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Create)
     try {
         Add-TestZipEntry $zip '.portable' ([byte[]]@(1))

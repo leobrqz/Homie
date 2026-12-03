@@ -90,7 +90,7 @@ function loopbackApiUrl(value: string): string {
   const url = new URL(value);
   const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (url.protocol !== "http:" || !LOOPBACK_HOSTS.has(host) && !/^127(?:\.\d{1,3}){3}$/.test(host))
-    throw new Error("O broker do chat só aceita a API loopback do OurHome.");
+    throw new Error("O broker do chat só aceita a API loopback do Homie.");
   return url.origin;
 }
 
@@ -124,7 +124,7 @@ function dynamicToolName(actionName: string): string {
 function errorStatus(error: unknown): RuntimeStatus {
   const detail = error instanceof Error ? error.message : "Falha desconhecida ao iniciar o Codex.";
   if (detail.includes("codex_cli_missing"))
-    return { available: false, code: "codex_cli_unavailable", message: "O Codex CLI oficial não foi encontrado. Instale ou atualize o Codex para usar o chat OurHome.", model: MODEL, effort: EFFORT };
+    return { available: false, code: "codex_cli_unavailable", message: "O Codex CLI oficial não foi encontrado. Instale ou atualize o Codex para usar o chat Homie.", model: MODEL, effort: EFFORT };
   if (detail.includes("codex_auth_missing") || detail.includes("codex_account_missing"))
     return { available: false, code: "codex_login_required", message: "O Codex não confirmou uma conta autenticada. Entre na sua conta pelo aplicativo/CLI oficial do Codex e tente novamente.", model: MODEL, effort: EFFORT };
   if (detail.includes("codex_model_unavailable"))
@@ -155,11 +155,11 @@ class JsonRpcProcess {
     this.requestHandler = requestHandler;
     this.jsonRpcVersion = jsonRpcVersion;
     this.child = spawn(executable, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
-    this.child.once("spawn", () => { if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[OurHome RPC ${this.label}] process started`); });
+    this.child.once("spawn", () => { if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[Homie RPC ${this.label}] process started`); });
     this.child.stdout.setEncoding("utf8").on("data", chunk => this.onData(chunk));
     this.child.stderr.setEncoding("utf8").on("data", chunk => {
       this.stderrBuffer = `${this.stderrBuffer}${String(chunk)}`.slice(-1_000);
-      if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[OurHome RPC ${this.label}] stderr received (${String(chunk).length} chars)`);
+      if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[Homie RPC ${this.label}] stderr received (${String(chunk).length} chars)`);
     });
     this.child.on("error", error => this.failPending(error));
     this.child.on("close", code => {
@@ -193,12 +193,12 @@ class JsonRpcProcess {
     return new Promise<T>((resolveRequest, rejectRequest) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[OurHome RPC ${this.label}] timed out: ${method}, id=${String(id)}`);
+        if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[Homie RPC ${this.label}] timed out: ${method}, id=${String(id)}`);
         rejectRequest(new Error(`${this.label}: ${method} timeout no App Server Codex.`));
       }, timeoutMs);
       this.pending.set(id, { method, resolve: value => resolveRequest(value as T), reject: rejectRequest, timer });
       try {
-        if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[OurHome RPC ${this.label}] sending ${method}, id=${String(id)}`);
+        if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[Homie RPC ${this.label}] sending ${method}, id=${String(id)}`);
         this.write({ method, id, params });
       }
       catch (error) {
@@ -243,7 +243,7 @@ class JsonRpcProcess {
       let message: RpcRecord;
       try { message = JSON.parse(line) as RpcRecord; } catch { continue; }
       const id = message.id as RpcId | undefined;
-      if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[OurHome RPC ${this.label}] received ${typeof id === "undefined" ? "notification" : `id=${String(id)}`} ${String(message.method ?? (message.error ? "error" : "response"))}`);
+      if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[Homie RPC ${this.label}] received ${typeof id === "undefined" ? "notification" : `id=${String(id)}`} ${String(message.method ?? (message.error ? "error" : "response"))}`);
       if (id !== undefined && this.pending.has(id)) {
         const entry = this.pending.get(id)!;
         this.pending.delete(id);
@@ -258,7 +258,7 @@ class JsonRpcProcess {
         const params = (message.params && typeof message.params === "object" ? message.params : {}) as RpcRecord;
         void (async () => {
           try {
-            if (!this.requestHandler) throw new Error("Pedido do App Server não autorizado pelo broker OurHome.");
+            if (!this.requestHandler) throw new Error("Pedido do App Server não autorizado pelo broker Homie.");
             const result = await this.requestHandler(method, params, id);
             this.write({ id, result });
           } catch (error) {
@@ -270,7 +270,7 @@ class JsonRpcProcess {
       if (typeof message.method === "string") {
         const event = { method: message.method, params: (message.params && typeof message.params === "object" ? message.params : {}) as RpcRecord };
       if (process.env.OURHOME_CODEX_DEBUG === "1" && event.method === "configWarning")
-        console.error(`[OurHome Codex config warning] ${String(event.params.summary ?? "warning")}`);
+        console.error(`[Homie Codex config warning] ${String(event.params.summary ?? "warning")}`);
         for (const handler of this.notificationHandlers.get(event.method) ?? []) handler(event.params);
         for (const handler of this.generalHandlers) handler(event);
       }
@@ -301,7 +301,7 @@ class OurHomeMcpProcess {
       return { type: "function" as const, name, description: tool.description ?? tool.name, inputSchema: tool.inputSchema };
     });
     if (new Set(this.dynamicTools.map(tool => tool.name)).size !== this.dynamicTools.length || this.dynamicTools.some(tool => tool.name.length > 64 || !/^ourhome_[A-Za-z0-9_]+$/.test(tool.name)))
-      throw new Error("O catálogo MCP OurHome contém um nome incompatível com dynamicTools.");
+      throw new Error("O catálogo MCP Homie contém um nome incompatível com dynamicTools.");
   }
 
   static async start(options: { nodeExecutable: string; mcpServerPath: string; cwd: string; apiUrl: string; memberId: string; chatId: string }): Promise<OurHomeMcpProcess> {
@@ -315,17 +315,17 @@ class OurHomeMcpProcess {
     const mcpArgs = options.mcpServerPath.endsWith(".ts")
       ? ["--import", "tsx", options.mcpServerPath]
       : [options.mcpServerPath];
-    const rpc = new JsonRpcProcess(options.nodeExecutable, mcpArgs, options.cwd, env, "MCP OurHome stdio", undefined, true);
+    const rpc = new JsonRpcProcess(options.nodeExecutable, mcpArgs, options.cwd, env, "MCP Homie stdio", undefined, true);
     try {
       const initialized = await rpc.request<{ protocolVersion?: string }>("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "ourhome-codex-broker", version: "0.1.8" } });
-      if (initialized.protocolVersion !== "2025-06-18") throw new Error("O servidor MCP OurHome não negociou a versão de protocolo exigida pelo Codex.");
+      if (initialized.protocolVersion !== "2025-06-18") throw new Error("O servidor MCP Homie não negociou a versão de protocolo exigida pelo Codex.");
       rpc.notify("notifications/initialized", {});
       const result = await rpc.request<{ tools?: ToolDefinition[] }>("tools/list", {});
       const tools = result.tools ?? [];
       const expected = listHomeTools();
       const names = new Set(expected.map(entry => entry.name));
       if (tools.length !== expected.length || tools.some(tool => !names.has(tool.name)) || names.size !== tools.length)
-        throw new Error("O servidor MCP OurHome não corresponde ao catálogo de ações do backend.");
+        throw new Error("O servidor MCP Homie não corresponde ao catálogo de ações do backend.");
       return new OurHomeMcpProcess(rpc, tools);
     } catch (error) {
       await rpc.close();
@@ -335,7 +335,7 @@ class OurHomeMcpProcess {
 
   async call(action: string, args: unknown, callId: string): Promise<unknown> {
     if (!this.mcpTools.some(tool => tool.name === action) || !HOME_ACTIONS.some(tool => tool.name === action))
-      throw new Error("O broker bloqueou uma ferramenta fora do catálogo MCP OurHome.");
+      throw new Error("O broker bloqueou uma ferramenta fora do catálogo MCP Homie.");
     return this.rpc.request("tools/call", { name: action, arguments: args }, 60_000, callId);
   }
 
@@ -468,7 +468,7 @@ class CodexChatSession {
         throw failure;
       }
       if (this.unexpectedRequests.length > 0 || [...this.itemTypes].some(type => ["commandExecution", "fileChange", "mcpToolCall", "webSearch", "imageView", "collabToolCall"].includes(type)))
-        throw new Error("O App Server tentou usar uma ferramenta externa ao catálogo MCP OurHome; a resposta foi bloqueada.");
+        throw new Error("O App Server tentou usar uma ferramenta externa ao catálogo MCP Homie; a resposta foi bloqueada.");
       const items = Array.isArray(completion.items) ? completion.items as RpcRecord[] : [];
       const finalMessage = [...items].reverse().find(item => item.type === "agentMessage");
       let text = typeof finalMessage?.text === "string" ? finalMessage.text : "";
@@ -493,7 +493,7 @@ class CodexChatSession {
 
   private async initialize(existingThreadId: string | null, agents: string, instructions: string): Promise<void> {
     const initialized = await this.rpc.request<RpcRecord>("initialize", {
-      clientInfo: { name: "ourhome_codex_chat", title: "OurHome", version: "0.1.8" },
+      clientInfo: { name: "ourhome_codex_chat", title: "Homie", version: "0.1.8" },
       capabilities: { experimentalApi: true },
     }, STARTUP_TIMEOUT_MS);
     if (!initialized) throw new Error("O App Server Codex não aceitou a inicialização experimental requerida.");
@@ -564,13 +564,13 @@ class CodexChatSession {
   private async handleAppServerRequest(method: string, params: RpcRecord, id: RpcId): Promise<unknown> {
     if (method !== "item/tool/call") {
       this.unexpectedRequests.push(method);
-      throw new Error("O broker aceita somente chamadas dinâmicas tipadas do OurHome.");
+      throw new Error("O broker aceita somente chamadas dinâmicas tipadas do Homie.");
     }
     const tool = typeof params.tool === "string" ? params.tool : "";
     const action = this.mcp.actionsByDynamicName.get(tool);
     if (!action || !HOME_ACTIONS.some(entry => entry.name === action)) {
       this.unexpectedRequests.push(`dynamic-tool:${tool}`);
-      throw new Error("Ferramenta fora do catálogo OurHome.");
+      throw new Error("Ferramenta fora do catálogo Homie.");
     }
     if (HOME_ACTIONS.find(entry => entry.name === action)?.writes) this.activeWriteHandler?.();
     const result = await this.mcp.call(action, params.arguments, String(id)) as RpcRecord;
@@ -748,7 +748,7 @@ export function createCodexChatRuntime(options: CodexChatRuntimeOptions): AiChat
       const rpcArgs = ["app-server", "--listen", "stdio://", ...buildConfigArguments(sqliteHome, join(aiChatRoot, "codex-home", "logs"), mcpServerNames)];
       rpc = new JsonRpcProcess(executable, rpcArgs, aiChatRoot, { ...codexChildEnvironment(), CODEX_HOME: codexHome }, "Codex App Server");
       const initialized = await rpc.request<RpcRecord>("initialize", {
-        clientInfo: { name: "ourhome_codex_status", title: "OurHome", version: "0.1.8" },
+        clientInfo: { name: "ourhome_codex_status", title: "Homie", version: "0.1.8" },
         capabilities: { experimentalApi: true },
       }, STARTUP_TIMEOUT_MS);
       if (!initialized) throw new Error("O App Server Codex não aceitou initialize com experimentalApi.");
@@ -761,7 +761,7 @@ export function createCodexChatRuntime(options: CodexChatRuntimeOptions): AiChat
       await verifyNoExternalMcp(rpc);
       return { available: true, model: MODEL, effort: EFFORT, ...modelCapabilities };
     } catch (error) {
-      if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[OurHome Codex status probe] ${error instanceof Error ? error.message : "Falha desconhecida"}`);
+      if (process.env.OURHOME_CODEX_DEBUG === "1") console.error(`[Homie Codex status probe] ${error instanceof Error ? error.message : "Falha desconhecida"}`);
       return errorStatus(error);
     } finally {
       await rpc?.close();
@@ -818,7 +818,7 @@ export function createCodexChatRuntime(options: CodexChatRuntimeOptions): AiChat
     status: getStatus,
     async prepareConversation(chatId) {
       if (closed) throw new Error("O runtime de chat está encerrado.");
-      if (!/^[0-9a-f-]{36}$/i.test(chatId)) throw new Error("O ID da conversa OurHome não é válido para criar o workspace.");
+      if (!/^[0-9a-f-]{36}$/i.test(chatId)) throw new Error("O ID da conversa Homie não é válido para criar o workspace.");
       const workspaceRoot = resolve(aiChatRoot, "workspace");
       const conversationRoot = resolve(workspaceRoot, chatId);
       if (!isInside(workspaceRoot, conversationRoot)) throw new Error("O workspace da conversa escapou de ai-chat/workspace.");

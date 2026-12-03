@@ -88,7 +88,7 @@ try {
     New-Item -ItemType Directory -Path $velopackRoot -Force | Out-Null
     Invoke-OurHomeCommand -FilePath $vpk -ArgumentList @(
         'pack', '--packId', $context.WindowsPackageId, '--packVersion', $context.Version,
-        '--packDir', $appPayload, '--mainExe', 'OurHome.exe', '--runtime', 'win-x64',
+        '--packTitle', 'Homie', '--packDir', $appPayload, '--mainExe', 'OurHome.exe', '--runtime', 'win-x64',
         '--channel', $context.WindowsChannel, '--outputDir', $velopackRoot, '--delta', 'None', '--noInst'
     ) -FailureMessage 'Velopack packaging failed'
     $feed = Join-Path $velopackRoot 'releases.win-x64.json'
@@ -156,7 +156,7 @@ try {
         '-PortableZip', $context.WindowsZipPath
     ) -FailureMessage 'Packaged Windows host loopback/startup/shutdown smoke failed'
 
-    Write-Output "Built OurHome Windows x64 artifacts for $($context.Version) using Velopack $vpkVersion."
+    Write-Output "Built Homie Windows x64 artifacts for $($context.Version) using Velopack $vpkVersion."
     Write-Output "Portable ZIP: $($context.WindowsZipPath)"
     Write-Output "Portable ZIP size: $portableBytes bytes (limit $portableLimit bytes)."
     foreach ($row in $inventory) { Write-Output "ZIP component $($row.Component): $($row.CompressedBytes) compressed bytes." }

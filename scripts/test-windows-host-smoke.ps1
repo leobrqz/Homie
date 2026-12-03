@@ -166,7 +166,7 @@ $script:installRoot = Join-Path $resolvedTestRoot 'portable'
 $script:dataRoot = Join-Path $resolvedTestRoot 'user-data'
 $script:legacyTlsRoot = Join-Path $resolvedTestRoot 'legacy-tls-empty'
 $script:databasePath = Join-Path $script:dataRoot 'OurHomeData\ourhome.sqlite'
-$script:launcherPath = Join-Path $script:installRoot 'ourhome.exe'
+$script:launcherPath = $null
 $script:helperPath = Join-Path $resolvedTestRoot 'persistence-helper.mjs'
 $script:tokenPath = Join-Path $resolvedTestRoot 'synthetic-mobile-token.txt'
 $script:apiPort = Get-FreeLoopbackPort
@@ -226,6 +226,11 @@ try {
 '@
     [IO.File]::WriteAllText($script:helperPath, $helperSource, [Text.UTF8Encoding]::new($false))
     [IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $script:installRoot)
+    $script:launcherPath = @('Homie.exe', 'OurHome.exe') |
+        ForEach-Object { Join-Path $script:installRoot $_ } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+        Select-Object -First 1
+    if (-not $script:launcherPath) { throw 'Portable ZIP has no recognized Homie/legacy root launcher.' }
     New-Item -ItemType Directory -Path $script:dataRoot,$script:legacyTlsRoot -Force | Out-Null
     if (@(Get-ChildItem -LiteralPath $script:legacyTlsRoot -Force).Count -ne 0) { throw 'The isolated legacy TLS directory must be empty.' }
     $env:OURHOME_API_PORT = [string]$script:apiPort

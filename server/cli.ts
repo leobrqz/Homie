@@ -39,7 +39,7 @@ async function baseUrl(): Promise<string> {
 function isLoopbackHost(host: string): boolean { const value = host.replace(/^\[|\]$/g, ""); return value === "localhost" || value === "::1" || /^127(?:\.\d{1,3}){3}$/.test(value); }
 function validateLocalUrl(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== "http:" || !isLoopbackHost(url.hostname)) throw new Error("homie aceita apenas o host OurHome local.");
+  if (url.protocol !== "http:" || !isLoopbackHost(url.hostname)) throw new Error("homie aceita apenas o host Homie local.");
   return url.origin;
 }
 async function readConfig(): Promise<CliConfig> {
@@ -95,7 +95,7 @@ function printHelp(group?: string, selectedOperation?: string): void {
     return;
   }
   if (group === "mcp") { process.stdout.write("MCP: homie mcp serve [--member-id ID] inicia o transporte stdio; homie mcp doctor verifica a API local e o morador. Em clientes MCP no Windows, use command=cmd.exe e args=[/d,/c,homie.cmd,mcp,serve,--member-id,ID] (homie.cmd deve estar no Path). O perfil do cliente nao e alterado.\n"); return; }
-  process.stdout.write("OurHome homie - CLI local\n\nUso: homie <grupo> <operacao> [flags tipadas] [--data/--data-file/--data-base64 JSON] [opcoes]\n");
+  process.stdout.write("Homie - CLI local\n\nUso: homie <grupo> <operacao> [flags tipadas] [--data/--data-file/--data-base64 JSON] [opcoes]\n");
   process.stdout.write("homie status | homie auth [--member-id ID] | homie mcp serve|doctor | homie --version | homie help [grupo] [operacao]\n\n");
   process.stdout.write(`Grupos: ${GROUPS.join(", ")}\nExemplos: homie consultas buscar arroz --tipo item --pagina 1 --limite 20; homie estoque buscar arroz; homie compras shopping.create --busca Leite --idempotency-key leite-2026-12-02\n`);
   process.stdout.write("CSV: acrescente --csv para stdout ou --output caminho.csv. Dados: --data '<JSON>', --data-base64 BASE64, --data-file arquivo.json ou --data-file - (stdin UTF-8).\n");
@@ -189,8 +189,8 @@ function exitFor(status: number, data: unknown): number {
 }
 function offline(json: boolean, detail?: string): number {
   output(json
-    ? { connected: false, state: "offline", expectedUrl: process.env.OURHOME_API_URL ?? "http://127.0.0.1:3031", action: "Abra ourhome.exe e tente novamente.", detail }
-    : `OurHome está desligado ou não responde. Abra ourhome.exe e tente novamente. ${detail ?? "Host esperado em 127.0.0.1:3031."}`,
+    ? { connected: false, state: "offline", expectedUrl: process.env.OURHOME_API_URL ?? "http://127.0.0.1:3031", action: "Abra homie.exe e tente novamente.", detail }
+    : `Homie está desligado ou não responde. Abra homie.exe e tente novamente. ${detail ?? "Host esperado em 127.0.0.1:3031."}`,
   json);
   return EXIT.offline;
 }
@@ -212,7 +212,7 @@ async function run(): Promise<number> {
         const context = await request<{ setupRequired?: boolean; context?: { memberId?: string } }>(`${base}/api/local-context`);
         if (context.status >= 400) { output(context.data, options.json); return exitFor(context.status, context.data); }
         if (context.data.setupRequired || !context.data.context?.memberId) {
-          output({ connected: true, setupRequired: true, configure: "Configure a casa no OurHome antes de usar MCP." }, options.json);
+          output({ connected: true, setupRequired: true, configure: "Configure a casa no Homie antes de usar MCP." }, options.json);
           return EXIT.domain;
         }
         const members = await request<Array<{ id: string; name: string; archivedAt: string | null }>>(`${base}/api/members`, context.data.context.memberId);
@@ -237,7 +237,7 @@ async function run(): Promise<number> {
     try {
       const response = await request<{ setupRequired: boolean; context: Record<string, unknown> | null }>(`${base}/api/local-context`);
       if (response.status >= 400) { output(response.data, options.json); return exitFor(response.status, response.data); }
-      const state = { connected: true, state: response.data.setupRequired ? "setup_required" : "connected", url: base, context: response.data.context, next: response.data.setupRequired ? "Configure a casa pela interface do OurHome." : "Use homie help para listar operações." };
+      const state = { connected: true, state: response.data.setupRequired ? "setup_required" : "connected", url: base, context: response.data.context, next: response.data.setupRequired ? "Configure a casa pela interface do Homie." : "Use homie help para listar operações." };
       output(state, options.json);
       return EXIT.ok;
     } catch (error) { return offline(options.json, error instanceof Error ? error.message : String(error)); }
@@ -249,7 +249,7 @@ async function run(): Promise<number> {
     try {
       const context = await request<{ setupRequired?: boolean; context?: { memberId: string } }>(`${base}/api/local-context`);
       if (context.data.setupRequired || !context.data.context) {
-        output({ error: "setup_required", message: "Configure a casa pela interface do OurHome antes de selecionar um morador." }, options.json);
+        output({ error: "setup_required", message: "Configure a casa pela interface do Homie antes de selecionar um morador." }, options.json);
         return EXIT.domain;
       }
       const members = await request<Array<{ id: string; name: string; archivedAt: string | null }>>(`${base}/api/members`, context.data.context.memberId);

@@ -113,7 +113,7 @@ function Get-OurHomeReleaseContext {
         ManifestPath = Join-Path $root 'dist\android-update.json'
         WindowsPackageId = 'ourhome'
         WindowsChannel = 'win-x64'
-        WindowsZipPath = Join-Path $root 'dist\OurHome-Windows-x64.zip'
+        WindowsZipPath = Join-Path $root 'dist\Homie-Windows-x64.zip'
         WindowsPackagePath = Join-Path $root "dist\ourhome-$($version.Version)-win-x64-full.nupkg"
         WindowsFeedPath = Join-Path $root 'dist\releases.win-x64.json'
         ChecksumPath = Join-Path $root 'dist\SHA256SUMS.txt'
@@ -293,7 +293,7 @@ function Get-OurHomeReleasePayloadAssets {
     return @(
         [pscustomobject]@{ Name = 'ourhome-universal.apk'; Path = $Context.ApkPath },
         [pscustomobject]@{ Name = 'android-update.json'; Path = $Context.ManifestPath },
-        [pscustomobject]@{ Name = 'OurHome-Windows-x64.zip'; Path = $Context.WindowsZipPath },
+        [pscustomobject]@{ Name = 'Homie-Windows-x64.zip'; Path = $Context.WindowsZipPath },
         [pscustomobject]@{ Name = (Split-Path -Leaf $Context.WindowsPackagePath); Path = $Context.WindowsPackagePath },
         [pscustomobject]@{ Name = 'releases.win-x64.json'; Path = $Context.WindowsFeedPath }
     )
@@ -409,12 +409,12 @@ function Assert-OurHomeWindowsPortableZip {
         $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
         $zipBytes = (Get-Item -LiteralPath $ZipPath).Length
         if ($zipBytes -gt 60MB) { throw "Windows portable ZIP exceeds the 60 MiB limit ($zipBytes bytes)." }
-        if (@($names | Where-Object { $_ -ieq 'OurHome.exe' }).Count -ne 1 -or
+        if (@($names | Where-Object { $_ -ieq 'Homie.exe' -or $_ -ieq 'OurHome.exe' }).Count -ne 1 -or
             @($names | Where-Object { $_ -ieq 'Update.exe' }).Count -ne 1 -or
             @($names | Where-Object { $_ -ceq '.portable' }).Count -ne 1 -or
             @($names | Where-Object { $_ -match '^current/.+' }).Count -eq 0 -or
             @($names | Where-Object { $_ -match '^current/OurHome\.exe$' -or $_ -match '^current/ourhome\.exe$' }).Count -ne 1) {
-            throw 'Velopack portable ZIP must contain its marker, root launcher, Update.exe, and current/OurHome.exe.'
+            throw 'Velopack portable ZIP must contain its marker, Homie/legacy root launcher, Update.exe, and current/OurHome.exe.'
         }
         $requiredEntries = @(
             'current/Velopack.dll',
@@ -449,7 +449,8 @@ function Assert-OurHomeWindowsPortableZip {
         if ($badNames.Count -gt 0) { throw 'Velopack portable ZIP contains an unsafe entry path.' }
         if (@($names | Sort-Object -Unique).Count -ne $names.Count) { throw 'Velopack portable ZIP contains duplicate entry paths.' }
 
-        foreach ($entryName in @('OurHome.exe', 'current/OurHome.exe')) {
+        $rootLauncher = if (@($names | Where-Object { $_ -ceq 'Homie.exe' }).Count -eq 1) { 'Homie.exe' } else { 'OurHome.exe' }
+        foreach ($entryName in @($rootLauncher, 'current/OurHome.exe')) {
             $exeEntry = $archive.Entries | Where-Object { $_.FullName -ieq $entryName } | Select-Object -First 1
             $exeStream = $exeEntry.Open()
             try {

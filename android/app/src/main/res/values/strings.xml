@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">OurHome</string>
-    <string name="title_activity_main">OurHome</string>
+    <string name="app_name">Homie</string>
+    <string name="title_activity_main">Homie</string>
     <string name="package_name">com.ourhome.household</string>
     <string name="custom_url_scheme">com.ourhome.household</string>
 </resources>

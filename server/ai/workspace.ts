@@ -2,14 +2,14 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { HOME_ACTIONS, listHomeTools } from "./actions.js";
 
-const AGENTS = `# Orientação do agente OurHome
+const AGENTS = `# Orientação do agente Homie
 
 Antes de usar ferramentas, leia [INSTRUCTIONS.md](./INSTRUCTIONS.md). O arquivo detalha entidades, campos, unidades, ambiguidades, permissões e como conferir cada resultado.
 
-- Para consultar ou alterar dados domésticos, use exclusivamente as ferramentas dinâmicas tipadas do MCP do OurHome.
+- Para consultar ou alterar dados domésticos, use exclusivamente as ferramentas dinâmicas tipadas do MCP do Homie.
 - O host injeta estas instruções no App Server e exige \`environments: []\` em \`thread/start\` e em todos os \`turn/start\`; a confirmação efetiva deve continuar vazia em \`thread/settings/updated\`.
 - A configuração efetiva desativa shell, busca web, apps, plugins, hooks, subagentes, visualização de arquivos e MCPs herdados. O broker aceita somente \`item/tool/call\` para nomes do catálogo OurHome; qualquer outro pedido do App Server falha.
-- Não use ferramentas locais nem outras integrações. A sessão não recebe ambiente de execução e não expõe ferramentas genéricas de comando ou edição; as ações domésticas passam pelas autorizações e validações do OurHome.
+- Não use ferramentas locais nem outras integrações. A sessão não recebe ambiente de execução e não expõe ferramentas genéricas de comando ou edição; as ações domésticas passam pelas autorizações e validações do Homie.
 - Não crie, arquive, ajuste, cancele ou conclua registros sem solicitação clara do morador.
 - Antes de executar uma alteração, resolva nomes e unidades consultando os cadastros e o estado atual. Pergunte quando houver mais de uma correspondência plausível ou quando faltar uma quantidade necessária.
 - Após cada alteração, consulte novamente a entidade afetada e confirme o efeito persistido antes de responder.
@@ -20,11 +20,11 @@ Antes de usar ferramentas, leia [INSTRUCTIONS.md](./INSTRUCTIONS.md). O arquivo 
 function instructions(): string {
   const actionList = HOME_ACTIONS.map((entry) => `- \`${entry.name}\` — ${entry.description}`).join("\n");
   const schemas = listHomeTools().map((tool) => `### \`${tool.name}\`\n\nArgumentos aceitos:\n\n\`\`\`json\n${JSON.stringify(tool.inputSchema, null, 2)}\n\`\`\``).join("\n\n");
-  return `# Instruções do chat OurHome
+  return `# Instruções do chat Homie
 
 ## Escopo e autorização
 
-Esta conversa usa o Codex App Server instalado e autenticado pelo usuário, com o modelo gpt-6-luna, esforço max, aprovações internas never e sandbox interno danger-full-access. O host inicializa com \`experimentalApi: true\`, exige \`environments: []\` em \`thread/start\` e \`turn/start\`, e confere o valor efetivo em \`thread/settings/updated\`. O host inicia o Codex oficial com cwd em ai-chat e passa os valores efetivos por flags de processo; project_root_markers fica vazio para evitar escrita de trust no perfil pessoal. O cliente lê AGENTS.md e INSTRUCTIONS.md e injeta seu conteúdo nas instruções do thread. Sem ambientes, a sessão não pode chamar ferramentas de execução ou edição; apps, plugins, hooks, subagentes, visualização de arquivos, busca web e MCPs herdados também precisam estar desativados. O broker aceita somente chamadas tipadas do catálogo MCP do OurHome e qualquer divergência deixa o chat indisponível.
+Esta conversa usa o Codex App Server instalado e autenticado pelo usuário, com o modelo gpt-6-luna, esforço max, aprovações internas never e sandbox interno danger-full-access. O host inicializa com \`experimentalApi: true\`, exige \`environments: []\` em \`thread/start\` e \`turn/start\`, e confere o valor efetivo em \`thread/settings/updated\`. O host inicia o Codex oficial com cwd em ai-chat e passa os valores efetivos por flags de processo; project_root_markers fica vazio para evitar escrita de trust no perfil pessoal. O cliente lê AGENTS.md e INSTRUCTIONS.md e injeta seu conteúdo nas instruções do thread. Sem ambientes, a sessão não pode chamar ferramentas de execução ou edição; apps, plugins, hooks, subagentes, visualização de arquivos, busca web e MCPs herdados também precisam estar desativados. O broker aceita somente chamadas tipadas do catálogo MCP do Homie e qualquer divergência deixa o chat indisponível.
 
 O backend verifica o morador ativo, a casa, as referências, as regras de domínio e a chave de repetição em cada operação. Não solicite nem invente IDs: consulte o catálogo ou a entidade apropriada. As ferramentas não removem dados de negócio; alterações usam arquivamento, cancelamento, invalidação, dispensa ou reconciliação conforme a rota.
 

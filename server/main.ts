@@ -55,7 +55,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   let aiChatRoot: string | undefined;
   if (process.env.OURHOME_DESKTOP_LAUNCHER === "1") {
     const installRoot = process.env.OURHOME_VELOPACK_ROOT;
-    if (!installRoot) throw new Error("O launcher não informou a pasta portátil do OurHome para preparar o assistente.");
+    if (!installRoot) throw new Error("O launcher não informou a pasta portátil do Homie para preparar o assistente.");
     aiChatRoot = (await ensureAiChatRoot(installRoot)).root;
   }
   const databasePath = options.databasePath ?? process.env.OURHOME_DB ?? "ourhome.sqlite";
@@ -153,9 +153,9 @@ export function formatStartupError(error: unknown): string {
   const port = Number.isInteger(configuredPort) && configuredPort >= 1 && configuredPort <= 65535
     ? configuredPort
     : 3031;
-  if (code === "EADDRINUSE") return `A porta local ${port} já está em uso. Feche outra instância do OurHome e tente novamente.`;
+  if (code === "EADDRINUSE") return `A porta local ${port} já está em uso. Feche outra instância do Homie e tente novamente.`;
   if (code === "SQLITE_BUSY" || code === "SQLITE_CANTOPEN") return "Não foi possível abrir o banco de dados. Verifique se o arquivo está acessível e tente novamente.";
-  return error instanceof Error ? error.message : "Falha desconhecida ao iniciar o OurHome.";
+  return error instanceof Error ? error.message : "Falha desconhecida ao iniciar o Homie.";
 }
 
 if (isDirectExecution()) {
@@ -170,7 +170,7 @@ if (isDirectExecution()) {
       } catch (error) {
         const message = formatStartupError(error);
         writeControlError(message);
-        console.error(`OurHome startup failed: ${message}`);
+        console.error(`Homie startup failed: ${message}`);
         process.exitCode = 1;
         return;
       }
@@ -182,7 +182,7 @@ if (isDirectExecution()) {
     } catch (error) {
       const message = formatStartupError(error);
       if (launcherManaged) writeControlError(message);
-      console.error(`OurHome startup failed: ${message}`);
+      console.error(`Homie startup failed: ${message}`);
       process.exitCode = 1;
       return;
     }

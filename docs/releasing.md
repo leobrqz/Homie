@@ -1,4 +1,4 @@
-# Builds e releases do OurHome
+# Builds e releases do Homie
 
 Uma release estável integra o APK Android universal e o host desktop Windows x64. A versão SemVer estável em `package.json` define o `versionName` Android, a versão Velopack Windows e a tag `vMAJOR.MINOR.PATCH`. Os artefatos devem corresponder ao mesmo commit enviado de `main`.
 
@@ -34,14 +34,14 @@ Os ativos da release são:
 
 - `ourhome-universal.apk`
 - `android-update.json`
-- `OurHome-Windows-x64.zip`
+- `Homie-Windows-x64.zip`
 - `ourhome-<versão>-win-x64-full.nupkg`
 - `releases.win-x64.json`
 - `SHA256SUMS.txt`
 
-O contrato do manifesto Android exige `maxSdk: null`. O ZIP Windows deve conter o stub Velopack de raiz, `Update.exe`, o host x64 em `current/OurHome.exe`, runtime Node em `current/resources/runtime/node.exe`, UI, API, migrations e somente o grafo de dependencias de servidor.
+O contrato do manifesto Android exige `maxSdk: null`. O ZIP `Homie-Windows-x64.zip` deve conter o stub Velopack `Homie.exe` de raiz, `Update.exe`, o host x64 em `current/OurHome.exe`, runtime Node em `current/resources/runtime/node.exe`, UI, API, migrations e somente o grafo de dependencias de servidor. O PackageId `ourhome`, canal `win-x64`, APK `ourhome-universal.apk` e catalogo `android-update.json` permanecem fixos para continuidade de atualizacao das instalacoes anteriores.
 
-Na primeira inicialização que não encontrar uma identidade TLS no diretório novo, o host migra por endereço a identidade válida de `%LOCALAPPDATA%\OurHome\tls` para `%LOCALAPPDATA%\OurHomeData\tls`, preservando o fingerprint usado pelo Android. A migração confere a chave privada, o certificado, o SAN/IP e a validade temporal (`notBefore`/`notAfter`), grava o destino por substituição atômica e mantém a cópia legada. Uma identidade legada inválida ou expirada segue o fluxo normal de geração de certificado; uma nova identidade altera o fingerprint e exige parear novamente os aparelhos Android.
+Na primeira inicialização que não encontrar uma identidade TLS no diretório novo, o host migra por endereço a identidade válida de `%LOCALAPPDATA%\OurHome\tls` para `%LOCALAPPDATA%\OurHomeData\tls`, preservando o fingerprint usado pelo Android. A migração confere a chave privada, o certificado, o SAN/IP e a validade temporal (`notBefore`/`notAfter`), grava o destino por substituição atômica e mantém a cópia legada. Uma identidade legada inválida ou expirada segue o fluxo normal de geração de certificado; uma nova identidade altera o fingerprint e exige parear novamente os aparelhos Android. AppData, banco SQLite, certificados, mutexes, sinais e protocolo do host seguem os nomes legados para atualizar instalações existentes.
 
 ## Validação e publicação
 

@@ -14,5 +14,5 @@ export function readInstalledPackageVersion(moduleUrl: string): string {
     if (parent === directory) break;
     directory = parent;
   }
-  throw new Error("Nao foi possivel localizar a versao instalada do OurHome.");
+  throw new Error("Nao foi possivel localizar a versao instalada do Homie.");
 }

@@ -39,7 +39,7 @@ Assert-OurHomeVelopackAssets -Context $context
 $checksums = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -Context $context
 $apkHash = $checksums.Hashes['ourhome-universal.apk']
 $manifestHash = $checksums.Hashes['android-update.json']
-$title = "OurHome $($context.Tag)"
+$title = "Homie $($context.Tag)"
 
 if ($ValidateOnly -or -not $Publish) {
     Write-Output 'Release preflight passed; no GitHub or Git changes were made.'
@@ -49,7 +49,7 @@ if ($ValidateOnly -or -not $Publish) {
     Write-Output "APK SHA-256: $apkHash"
     Write-Output "Catalog SHA-256: $manifestHash"
     Write-Output "Windows package ID/channel: $($context.WindowsPackageId)/$($context.WindowsChannel)"
-    Write-Output "Windows ZIP SHA-256: $($checksums.Hashes['OurHome-Windows-x64.zip'])"
+    Write-Output "Windows ZIP SHA-256: $($checksums.Hashes['Homie-Windows-x64.zip'])"
     if ($ValidateOnly) { Write-Output 'Validation-only mode performs no Git or GitHub operations.' }
     else { Write-Output 'To create or resume a draft and publish it after verification, provide -Version and -NotesFile and re-run with -Publish.' }
     return
@@ -61,7 +61,16 @@ if (-not $PSCmdlet.ShouldProcess("GitHub release $($context.Tag)", 'Push tag, cr
 
 Assert-OurHomeReleaseSourceState -Context $context | Out-Null
 Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('auth', 'status') -FailureMessage 'GitHub CLI authentication is required'
-Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList @('repo', 'view', '--json', 'nameWithOwner') -FailureMessage 'GitHub repository could not be resolved'
+$originUrl = (& git -C $context.Root remote get-url origin 2>&1 | Out-String).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve the GitHub origin for publisher identity validation.' }
+$originMatch = [regex]::Match($originUrl, '^(?:https://github\.com/|git@github\.com:)([^/]+)/([^/]+?)(?:\.git)?$')
+if (-not $originMatch.Success) { throw 'Publisher origin must point to a GitHub repository.' }
+$repositorySlug = "$($originMatch.Groups[1].Value)/$($originMatch.Groups[2].Value)"
+$repositoryId = & gh api "repos/$repositorySlug" --jq .id 2>&1
+if ($LASTEXITCODE -ne 0) { throw "Unable to resolve GitHub repository ID for origin $repositorySlug." }
+if ([string]($repositoryId | Out-String).Trim() -ne '1466732757') {
+    throw "Refusing to publish from GitHub repository $repositorySlug with ID $repositoryId; expected repository ID 1466732757."
+}
 
 $priorOutput = & gh release list --limit 1 --exclude-drafts --exclude-pre-releases --json tagName 2>&1
 if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect the latest published GitHub release.' }
@@ -186,7 +195,7 @@ try {
     Invoke-OurHomeCommand -FilePath 'gh' -ArgumentList $downloadArguments -FailureMessage 'Unable to download draft assets for verification'
     $remoteApk = Join-Path $verificationRoot 'ourhome-universal.apk'
     $remoteManifest = Join-Path $verificationRoot 'android-update.json'
-    $remoteWindowsZip = Join-Path $verificationRoot 'OurHome-Windows-x64.zip'
+    $remoteWindowsZip = Join-Path $verificationRoot 'Homie-Windows-x64.zip'
     $remoteWindowsPackage = Join-Path $verificationRoot (Split-Path -Leaf $context.WindowsPackagePath)
     $remoteWindowsFeed = Join-Path $verificationRoot 'releases.win-x64.json'
     $remoteChecksums = Join-Path $verificationRoot 'SHA256SUMS.txt'

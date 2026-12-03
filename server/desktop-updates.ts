@@ -38,7 +38,7 @@ export function createDesktopUpdateController(
     locator,
   );
   if (manager.getAppId().toLowerCase() !== APP_ID || !manager.isPortable()) {
-    throw new Error("O atualizador requer o pacote portátil OurHome para Windows.");
+    throw new Error("O atualizador requer o pacote portátil Homie para Windows.");
   }
 
   let update: UpdateInfo | null = null;
@@ -219,6 +219,6 @@ function readLocator(): VelopackLocator {
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : "Ocorreu um erro ao atualizar o OurHome.";
+  return error instanceof Error ? error.message : "Ocorreu um erro ao atualizar o Homie.";
 }
 

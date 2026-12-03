@@ -132,7 +132,7 @@ describe("AndroidUpdateCard", () => {
     nativeUpdater.installUpdate.mockResolvedValue({ status: "permission_required" });
     render(<AndroidUpdateCard />);
     await userEvent.click(screen.getByRole("button", { name: "Instalar atualização" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/Permita que o OurHome instale aplicativos/);
+    expect((await screen.findByRole("status")).textContent).toMatch(/Permita que o Homie instale aplicativos/);
     expect(nativeUpdater.installUpdate).toHaveBeenCalledOnce();
   });
 

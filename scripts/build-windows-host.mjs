@@ -167,7 +167,7 @@ try {
     "setlocal",
     "set \"OURHOME_HOMIE_DIR=%~dp0\"",
     "if not exist \"%OURHOME_HOMIE_DIR%resources\\runtime\\node.exe\" (",
-    "  echo OurHome CLI package is incomplete. Reinstall the current portable package. 1>&2",
+    "  echo Homie CLI package is incomplete. Reinstall the current portable package. 1>&2",
     "  exit /b 6",
     ")",
     "\"%OURHOME_HOMIE_DIR%resources\\runtime\\node.exe\" \"%OURHOME_HOMIE_DIR%resources\\app\\dist\\server\\cli.js\" %*",
