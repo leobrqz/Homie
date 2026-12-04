@@ -86,10 +86,8 @@ describe("translation resources", () => {
     expect(Object.keys(localeResources)).toEqual([...SUPPORTED_LANGUAGES].sort());
     const en = i18n.store.data.en as Record<string, Record<string, string>>;
     const ptBR = i18n.store.data["pt-BR"] as Record<string, Record<string, string>>;
-    expect(Object.keys(localeResources)).toEqual([...SUPPORTED_LANGUAGES].sort());
     const loadedNamespaces = Object.keys(localeResources.en).sort();
     expect(loadedNamespaces).toEqual(Object.keys(localeResources["pt-BR"]).sort());
-    expect(Object.keys(localeResources.en.chat).sort()).toEqual(Object.keys(localeResources["pt-BR"].chat).sort());
     expect(loadedNamespaces).toEqual(finalNamespaces);
     for (const namespace of loadedNamespaces) {
       expect(Object.keys(en[namespace] ?? {}).sort()).toEqual(

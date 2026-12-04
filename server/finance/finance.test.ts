@@ -34,46 +34,48 @@ describe("finance recurrence materialization", () => {
     const legacy = new Database(filename);
     try {
       legacy.pragma("foreign_keys = ON");
-      legacy.exec(
-        "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
-      );
-      for (const [version, file] of [
-        [1, "001_core.sql"],
-        [2, "002_pantry.sql"],
-      ] as const) {
+      legacy.transaction(() => {
         legacy.exec(
-          readFileSync(join(process.cwd(), "server/migrations", file), "utf8"),
+          "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
         );
+        for (const [version, file] of [
+          [1, "001_core.sql"],
+          [2, "002_pantry.sql"],
+        ] as const) {
+          legacy.exec(
+            readFileSync(join(process.cwd(), "server/migrations", file), "utf8"),
+          );
+          legacy
+            .prepare(
+              "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+            )
+            .run(version, "2026-01-01T00:00:00.000Z");
+        }
         legacy
           .prepare(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+            "INSERT INTO households(id,name,timezone,created_at) VALUES('legacy-home','Casa','America/Sao_Paulo','2026-01-01T00:00:00Z')",
           )
-          .run(version, "2026-01-01T00:00:00.000Z");
-      }
-      legacy
-        .prepare(
-          "INSERT INTO households(id,name,timezone,created_at) VALUES('legacy-home','Casa','America/Sao_Paulo','2026-01-01T00:00:00Z')",
-        )
-        .run();
-      legacy
-        .prepare(
-          "INSERT INTO members(id,household_id,name,created_at) VALUES('legacy-member','legacy-home','Ana','2026-01-01T00:00:00Z')",
-        )
-        .run();
-      for (const [id, kind, name] of [
-        ["legacy-category", "category", "Limpeza"],
-        ["legacy-unit", "unit", "unidade"],
-      ])
+          .run();
         legacy
           .prepare(
-            "INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES(?,'legacy-home',?,?,?)",
+            "INSERT INTO members(id,household_id,name,created_at) VALUES('legacy-member','legacy-home','Ana','2026-01-01T00:00:00Z')",
           )
-          .run(id, kind, name, "2026-01-01T00:00:00Z");
-      legacy
-        .prepare(
-          "INSERT INTO pantry_items(id,household_id,name,category_id,unit_id,tracked,essential,occasional_zero_alert,created_at,created_by_member_id) VALUES('legacy-item','legacy-home','Detergente','legacy-category','legacy-unit',1,1,0,'2026-01-01T00:00:00Z','legacy-member')",
-        )
-        .run();
+          .run();
+        for (const [id, kind, name] of [
+          ["legacy-category", "category", "Limpeza"],
+          ["legacy-unit", "unit", "unidade"],
+        ])
+          legacy
+            .prepare(
+              "INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES(?,'legacy-home',?,?,?)",
+            )
+            .run(id, kind, name, "2026-01-01T00:00:00Z");
+        legacy
+          .prepare(
+            "INSERT INTO pantry_items(id,household_id,name,category_id,unit_id,tracked,essential,occasional_zero_alert,created_at,created_by_member_id) VALUES('legacy-item','legacy-home','Detergente','legacy-category','legacy-unit',1,1,0,'2026-01-01T00:00:00Z','legacy-member')",
+          )
+          .run();
+      }).exclusive();
     } finally {
       legacy.close();
     }
@@ -84,7 +86,6 @@ describe("finance recurrence materialization", () => {
       .pluck()
       .all();
     expect(versions).toEqual(Array.from({ length: migrationCount() }, (_, index) => index + 1));
-    expect(new Set(versions).size).toBe(versions.length);
     expect(
       db
         .prepare("SELECT id,name FROM pantry_items WHERE id='legacy-item'")

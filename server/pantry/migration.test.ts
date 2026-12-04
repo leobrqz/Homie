@@ -32,49 +32,51 @@ function createLegacyV5Fixture(
     "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
   );
 
-  for (const file of [
-    "001_core.sql",
-    "002_pantry.sql",
-    "003_audit.sql",
-    "004_tasks.sql",
-    "005_finance.sql",
-  ]) {
-    db.exec(readFileSync(resolve(process.cwd(), "server/migrations", file), "utf8"));
-    db.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES(?, ?)")
-      .run(Number(file.slice(0, 3)), "2024-01-01T00:00:00.000Z");
-  }
+  db.transaction(() => {
+    for (const file of [
+      "001_core.sql",
+      "002_pantry.sql",
+      "003_audit.sql",
+      "004_tasks.sql",
+      "005_finance.sql",
+    ]) {
+      db.exec(readFileSync(resolve(process.cwd(), "server/migrations", file), "utf8"));
+      db.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES(?, ?)")
+        .run(Number(file.slice(0, 3)), "2024-01-01T00:00:00.000Z");
+    }
 
-  // The legacy v5 database has cancelled_at but predates base_quantity.
-  db.exec("ALTER TABLE pantry_movements DROP COLUMN base_quantity");
-  db.prepare("INSERT INTO households(id,name,created_at) VALUES('h','Casa','2024-01-01')").run();
-  db.prepare("INSERT INTO members(id,household_id,name,created_at) VALUES('m','h','Ana','2024-01-01')").run();
-  db.prepare(
-    "INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES('cat','h','category','Alimentos','2024-01-01'),('kg','h','unit','kg','2024-01-01'),('pack','h','unit','pacote','2024-01-01'),('pm','h','payment_method','Cartão','2024-01-01')",
-  ).run();
-  db.prepare("UPDATE catalog_entries SET payment_mode='direct' WHERE id='pm'").run();
-  db.prepare(
-    "INSERT INTO pantry_items(id,household_id,name,category_id,unit_id,tracked,essential,occasional_zero_alert,created_at,created_by_member_id) VALUES('rice','h','Arroz','cat','kg',1,1,0,'2024-01-01','m')",
-  ).run();
-  db.prepare("INSERT INTO pantry_conversions(household_id,item_id,unit_id,factor) VALUES('h','rice','pack',2000000)").run();
-  db.prepare(
-    "INSERT INTO pantry_shopping(id,household_id,item_id,quantity,remaining_quantity,unit_id,priority,status,created_at,created_by_member_id) VALUES('shopping','h','rice',2000000,1750000,'pack','normal','open','2024-01-01','m')",
-  ).run();
-  db.prepare(
-    "INSERT INTO pantry_purchases(id,household_id,occurred_on,payment_method_id,idempotency_key,payload_hash,created_at,created_by_member_id) VALUES('purchase','h','2024-01-02','pm','purchase-key','payload','2024-01-02','m')",
-  ).run();
-  db.prepare(
-    "INSERT INTO pantry_purchase_lines(id,household_id,purchase_id,item_id,quantity,unit_id,shopping_id) VALUES('line','h','purchase','rice',250000,'pack','shopping')",
-  ).run();
-  db.prepare(
-    "INSERT INTO pantry_movements(id,household_id,item_id,kind,quantity,unit_id,occurred_on,member_id,created_at,created_by_member_id,purchase_id,cancelled_at) VALUES('base-movement','h','rice','in',1500000,'kg','2024-01-01','m','2024-01-01','m',NULL,NULL),('cancelled-movement','h','rice','consume',500000,'kg','2024-01-02','m','2024-01-02','m',NULL,'2024-01-03')",
-  ).run();
-  if (failure === "changed-conversion") {
-    // The movement was made while this factor was 2; only the current factor (3) remains.
-    db.prepare("UPDATE pantry_conversions SET factor=3000000 WHERE household_id='h' AND item_id='rice' AND unit_id='pack'").run();
+    // The legacy v5 database has cancelled_at but predates base_quantity.
+    db.exec("ALTER TABLE pantry_movements DROP COLUMN base_quantity");
+    db.prepare("INSERT INTO households(id,name,created_at) VALUES('h','Casa','2024-01-01')").run();
+    db.prepare("INSERT INTO members(id,household_id,name,created_at) VALUES('m','h','Ana','2024-01-01')").run();
     db.prepare(
-      "INSERT INTO pantry_movements(id,household_id,item_id,kind,quantity,unit_id,occurred_on,member_id,created_at,created_by_member_id) VALUES('converted-movement','h','rice','in',250000,'pack','2024-01-02','m','2024-01-02','m')",
+      "INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES('cat','h','category','Alimentos','2024-01-01'),('kg','h','unit','kg','2024-01-01'),('pack','h','unit','pacote','2024-01-01'),('pm','h','payment_method','Cartão','2024-01-01')",
     ).run();
-  }
+    db.prepare("UPDATE catalog_entries SET payment_mode='direct' WHERE id='pm'").run();
+    db.prepare(
+      "INSERT INTO pantry_items(id,household_id,name,category_id,unit_id,tracked,essential,occasional_zero_alert,created_at,created_by_member_id) VALUES('rice','h','Arroz','cat','kg',1,1,0,'2024-01-01','m')",
+    ).run();
+    db.prepare("INSERT INTO pantry_conversions(household_id,item_id,unit_id,factor) VALUES('h','rice','pack',2000000)").run();
+    db.prepare(
+      "INSERT INTO pantry_shopping(id,household_id,item_id,quantity,remaining_quantity,unit_id,priority,status,created_at,created_by_member_id) VALUES('shopping','h','rice',2000000,1750000,'pack','normal','open','2024-01-01','m')",
+    ).run();
+    db.prepare(
+      "INSERT INTO pantry_purchases(id,household_id,occurred_on,payment_method_id,idempotency_key,payload_hash,created_at,created_by_member_id) VALUES('purchase','h','2024-01-02','pm','purchase-key','payload','2024-01-02','m')",
+    ).run();
+    db.prepare(
+      "INSERT INTO pantry_purchase_lines(id,household_id,purchase_id,item_id,quantity,unit_id,shopping_id) VALUES('line','h','purchase','rice',250000,'pack','shopping')",
+    ).run();
+    db.prepare(
+      "INSERT INTO pantry_movements(id,household_id,item_id,kind,quantity,unit_id,occurred_on,member_id,created_at,created_by_member_id,purchase_id,cancelled_at) VALUES('base-movement','h','rice','in',1500000,'kg','2024-01-01','m','2024-01-01','m',NULL,NULL),('cancelled-movement','h','rice','consume',500000,'kg','2024-01-02','m','2024-01-02','m',NULL,'2024-01-03')",
+    ).run();
+    if (failure === "changed-conversion") {
+      // The movement was made while this factor was 2; only the current factor (3) remains.
+      db.prepare("UPDATE pantry_conversions SET factor=3000000 WHERE household_id='h' AND item_id='rice' AND unit_id='pack'").run();
+      db.prepare(
+        "INSERT INTO pantry_movements(id,household_id,item_id,kind,quantity,unit_id,occurred_on,member_id,created_at,created_by_member_id) VALUES('converted-movement','h','rice','in',250000,'pack','2024-01-02','m','2024-01-02','m')",
+      ).run();
+    }
+  }).exclusive();
   if (failure === "orphan") {
     db.pragma("foreign_keys = OFF");
     db.prepare(

@@ -15,14 +15,16 @@ describe("initial catalog seeding", () => {
     const filename = join(temporary, "old.sqlite");
     const db = new Database(filename);
     db.pragma("foreign_keys = ON");
-    db.exec("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
-    for (const file of readdirSync(resolve(process.cwd(), "server/migrations")).filter((name) => Number(name.slice(0, 3)) < 15).sort()) {
-      db.exec(readFileSync(resolve(process.cwd(), "server/migrations", file), "utf8"));
-      db.prepare("INSERT INTO schema_migrations(version,applied_at) VALUES(?,?)").run(Number(file.slice(0, 3)), "2026-01-01");
-    }
-    db.prepare("INSERT INTO households(id,name,timezone,created_at) VALUES('existing','Existing','America/Sao_Paulo','2026-01-01')").run();
-    db.prepare("INSERT INTO households(id,name,timezone,created_at) VALUES('empty','Empty','America/Sao_Paulo','2026-01-01')").run();
-    db.prepare("INSERT INTO catalog_entries(id,household_id,kind,name,archived_at,created_at) VALUES('custom','existing','category','Custom','2026-01-02','2026-01-01'),('archived','existing','unit','obsolete','2026-01-02','2026-01-01')").run();
+    db.transaction(() => {
+      db.exec("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
+      for (const file of readdirSync(resolve(process.cwd(), "server/migrations")).filter((name) => Number(name.slice(0, 3)) < 15).sort()) {
+        db.exec(readFileSync(resolve(process.cwd(), "server/migrations", file), "utf8"));
+        db.prepare("INSERT INTO schema_migrations(version,applied_at) VALUES(?,?)").run(Number(file.slice(0, 3)), "2026-01-01");
+      }
+      db.prepare("INSERT INTO households(id,name,timezone,created_at) VALUES('existing','Existing','America/Sao_Paulo','2026-01-01')").run();
+      db.prepare("INSERT INTO households(id,name,timezone,created_at) VALUES('empty','Empty','America/Sao_Paulo','2026-01-01')").run();
+      db.prepare("INSERT INTO catalog_entries(id,household_id,kind,name,archived_at,created_at) VALUES('custom','existing','category','Custom','2026-01-02','2026-01-01'),('archived','existing','unit','obsolete','2026-01-02','2026-01-01')").run();
+    }).exclusive();
     db.close();
 
     const migrated = openDatabase(filename);
@@ -32,7 +34,6 @@ describe("initial catalog seeding", () => {
       { kind: "unit", name: "obsolete", archived_at: "2026-01-02" },
     ]));
     expect(existing).toHaveLength(11);
-    expect(migrated.prepare("SELECT COUNT(*) count FROM catalog_entries WHERE household_id='empty'").get()).toEqual({ count: 18 });
     const count = migrated.prepare("SELECT COUNT(*) count FROM catalog_entries WHERE household_id='empty'").get() as { count: number };
     expect(count.count).toBe(18);
     migrated.close();

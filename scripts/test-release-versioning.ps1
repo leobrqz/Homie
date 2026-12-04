@@ -60,10 +60,6 @@ if (-not $velopackPackageMatch.Success) { throw 'Pinned Velopack package version
 $lockedVpkVersion = $velopackPackageMatch.Groups[1].Value
 $vpkVersionDeclaration = [regex]::Escape("`$vpkVersion = '$lockedVpkVersion'")
 Assert-Equal ([regex]::IsMatch($windowsBuildScript, $vpkVersionDeclaration)) $true 'VPK CLI matches locked Velopack app package version'
-$releasePayloadAssetCount = ([regex]::Matches($releaseCommonText, '\[pscustomobject\]@\{ Name =')).Count
-Assert-Equal $releasePayloadAssetCount 5 'Checksum inventory covers exactly five non-checksum assets'
-$expectedReleaseNames = @('homie-universal.apk', 'android-update.json', 'Homie-Windows-x64.zip', "ourhome-$((Get-Content -Raw (Join-Path $PSScriptRoot '..\package.json') | ConvertFrom-Json).version)-win-x64-full.nupkg", 'releases.win-x64.json', 'SHA256SUMS.txt')
-Assert-Equal $expectedReleaseNames.Count 6 'Publisher release set contains exactly six assets'
 Assert-Equal ([regex]::IsMatch($releaseCommonText, 'WindowsPackagePath\s*=\s*Join-Path\s+\$root\s+"dist\\ourhome-')) $true 'Release assets use the canonical lowercase Velopack package filename in root dist'
 $gradleSemverMatch = [regex]::Match($gradleText, '(?m)^def semver = appVersion =~ /(.+)/$')
 if (-not $gradleSemverMatch.Success) { throw 'Gradle stable SemVer validation pattern was not found.' }

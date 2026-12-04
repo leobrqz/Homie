@@ -38,7 +38,7 @@ describe("QuickShoppingCapture interactions", () => {
       name: "Nome do item",
     }) as HTMLInputElement;
 
-    await user.type(input, "Café");
+    await user.type(input, "  Café  ");
     await user.keyboard("{Enter}");
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());

@@ -24,6 +24,7 @@
 - Use cadastros editáveis para as opções de domínio. Derive seletores, filtros e agrupamentos desses cadastros e mantenha vínculos por identificadores estáveis.
 - Valide dados nas fronteiras e mantenha migrações versionadas. Preserve dados existentes, garanta consistência nas operações que afetam vários registros e trate reenvios e concorrência nos fluxos que possam duplicar efeitos.
 - Trabalhe com diligência até concluir o escopo. Investigue falhas até a causa, implemente correções sustentáveis e rejeite gambiarras e validações superficiais.
+- Priorize testes que verifiquem comportamento e efeitos observáveis. Em casos negativos, confira a causa da falha. Consolide verificações duplicadas e use os artefatos produzidos para verificar os contratos de release.
 - Execute builds e testes no checkout compartilhado atual; não crie worktrees ou clones para essas tarefas sem pedido explícito. Preserve os processos `npm run dev` do usuário: não os inicie, pare ou reinicie em nome dele.
 - Mantenha a interface profissional, limpa e acessível, com a clareza do Linear como referência e identidade visual própria. A navegação de Configurações usa grupos claros, ícones de dimensões consistentes alinhados aos rótulos, estado ativo e foco visível, também em telas estreitas. Inclua textos e estados que apoiem a navegação, a decisão ou a execução de uma tarefa. Elimine ornamentos gratuitos, textos genéricos e mensagens de infraestrutura como `Servidor ligado`.
 

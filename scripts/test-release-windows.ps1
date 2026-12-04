@@ -11,7 +11,6 @@ $desktopControlSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\serv
 $desktopControlTests = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\server\desktop-control.test.ts'))
 $desktopMainSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\server\main.ts'))
 $packageManifest = Get-Content -Raw (Join-Path $PSScriptRoot '..\package.json') | ConvertFrom-Json
-$updatesSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\server\desktop-updates.ts'))
 function Assert-Equal {
     param($Actual, $Expected, [string]$Message)
     if ($Actual -ne $Expected) { throw "$Message. Expected '$Expected', received '$Actual'." }
@@ -19,11 +18,15 @@ function Assert-Equal {
 }
 
 function Assert-Throws {
-    param([scriptblock]$Action, [string]$Message)
-    $threw = $false
-    try { & $Action } catch { $threw = $true }
-    if (-not $threw) { throw "$Message. Expected validation to reject the input." }
-    $script:checks++
+    param([scriptblock]$Action, [string]$Message, [string]$ExpectedMessage)
+    try { & $Action } catch {
+        if ($ExpectedMessage -and -not $_.Exception.Message.Contains($ExpectedMessage)) {
+            throw "$Message. Expected error containing '$ExpectedMessage', received '$($_.Exception.Message)'."
+        }
+        $script:checks++
+        return
+    }
+    throw "$Message. Expected validation to reject the input."
 }
 
 function New-TestPeBytes {
@@ -73,7 +76,6 @@ function Add-MinimalWindowsPayloadFiles {
 }
 
 Assert-Equal ([regex]::IsMatch($windowsBuildSource, "--noInst")) $true 'Release Velopack build disables installer output'
-Assert-Equal ([regex]::IsMatch($windowsBuildSource, '\$\(\$context\.WindowsPackageId\)-\$\(\$context\.WindowsChannel\)-Portable\.zip')) $true 'Release build expects the channel-specific Portable ZIP name'
 Assert-Equal ([regex]::IsMatch($windowsBuildSource, "'--packTitle', 'Homie'.*'--mainExe', 'OurHome.exe'", [Text.RegularExpressions.RegexOptions]::Singleline)) $true 'Velopack uses Homie title while preserving current executable identity'
 Assert-Equal ([regex]::IsMatch($hostSmokeSource, "'Homie\.exe', 'OurHome\.exe'")) $true 'Packaged host smoke launches new Homie and legacy OurHome portable stubs'
 Assert-Equal ([regex]::IsMatch([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-release.ps1')), 'Homie') -and [regex]::IsMatch($hostBuildSource, 'Homie CLI package is incomplete')) $true 'Build and CLI package diagnostics use current Homie branding'
@@ -85,8 +87,6 @@ Assert-Equal ($null -eq $packageManifest.devDependencies.electron -and $null -eq
 Assert-Equal ([regex]::IsMatch($hostBuildSource, '"fastify".*"@fastify/static".*"@fastify/multipart".*"better-sqlite3".*"selfsigned".*"zod".*"velopack"', [Text.RegularExpressions.RegexOptions]::Singleline)) $true 'Windows package copies the server-only production dependency closure'
 Assert-Equal ([regex]::IsMatch($hostBuildSource, 'velopack_nodeffi_win_x64_msvc\.node')) $true 'Windows package retains the x64 Velopack native binding'
 Assert-Equal ([regex]::IsMatch($hostBuildSource, 'deps.*sqlite3.*sqlite3', [Text.RegularExpressions.RegexOptions]::Singleline)) $true 'Windows package prunes unused SQLite amalgamation sources'
-Assert-Equal ([regex]::IsMatch($windowsBuildSource, 'portableBytes\s+-gt\s+\$portableLimit') -and [regex]::IsMatch($windowsBuildSource, '\$portableLimit\s*=\s*60MB')) $true 'Release build enforces the compressed 60 MiB portable ZIP limit'
-Assert-Equal ([regex]::IsMatch($windowsBuildSource, 'CompressedLength') -and [regex]::IsMatch($windowsBuildSource, 'ZIP component')) $true 'Release build reports compressed ZIP component inventory'
 Assert-Equal ([regex]::IsMatch($windowsBuildSource, 'test-windows-host-smoke\.ps1') -and [regex]::IsMatch($hostSmokeSource, 'OURHOME_TEST_INSTANCE_SUFFIX') -and [regex]::IsMatch($hostSmokeSource, 'OURHOME_NO_BROWSER')) $true 'Windows release runs a separate, no-browser isolated packaged-host smoke'
 Assert-Equal ([regex]::IsMatch($hostSmokeSource, '192\.168\.253\.254') -and [regex]::IsMatch($hostSmokeSource, 'fingerprint') -and [regex]::IsMatch($hostSmokeSource, 'mobile device')) $true 'Windows smoke validates synthetic TLS and mobile-pairing persistence without opening a LAN listener'
 Assert-Equal ([regex]::IsMatch($launcherSource, 'CreateOurHomeIcon') -and [regex]::IsMatch($launcherSource, 'NotifyIcon')) $true 'Native launcher uses a branded tray icon'
@@ -96,7 +96,6 @@ Assert-Equal ([regex]::IsMatch($desktopControlSource, 'coordinateDesktopApply') 
 Assert-Equal ([regex]::IsMatch($launcherSource, 'Velopack\.VelopackApp\.Build\(\)') -and [regex]::IsMatch($launcherSource, 'SetAutoApplyOnStartup\(false\).*Run\(\)', [Text.RegularExpressions.RegexOptions]::Singleline)) $true 'Native host handles Velopack lifecycle hooks without automatic update application'
 Assert-Equal ([regex]::IsMatch($launcherSource, '_server\.WaitForExit\(\);[\s\S]*WriteLog\("Node server exited with code " \+ _server\.ExitCode') -and [regex]::IsMatch($launcherSource, 'HasExited && !_exiting && !_applying && !_applyRequested && !_restarting && !_childExitNotified[\s\S]*Node server exited unexpectedly with code')) $true 'Launcher logs only verified stop and unexpected exit codes from the active process'
 Assert-Equal ([regex]::IsMatch($hostSmokeSource, "\$devices = @\(Invoke-OurHomeSmokeApi -Method GET -Path '/api/mobile/devices'\)") -and [regex]::IsMatch($hostSmokeSource, 'Node server acknowledged STOPPED') -and [regex]::IsMatch($hostSmokeSource, 'Node server exited with code 0')) $true 'Packaged smoke checks mobile-list persistence and clean STOP acknowledgement'
-Assert-Equal ([regex]::IsMatch($updatesSource, 'request\.headers\.origin') -and [regex]::IsMatch($updatesSource, 'x-ourhome-desktop-action') -and [regex]::IsMatch($updatesSource, 'startsWith\("x-forwarded-"\)')) $true 'Updater endpoints enforce same-origin Host and CSRF checks'
 
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
 $testRoot = Join-Path $tempRoot ("ourhome-windows-release-test-" + [guid]::NewGuid().ToString('N'))
@@ -117,7 +116,7 @@ try {
     [IO.File]::WriteAllBytes($exe, (New-TestPeBytes))
     Assert-Equal (Get-OurHomePeMachine -Path $exe) 0x8664 'PE x64 machine parsing'
     [IO.File]::WriteAllBytes($exe, (New-TestPeBytes -Machine 0x014C))
-    Assert-Throws { Assert-OurHomeWindowsPayload -PayloadDirectory $resolvedTestRoot | Out-Null } 'x86 Windows host rejected'
+    Assert-Throws { Assert-OurHomeWindowsPayload -PayloadDirectory $resolvedTestRoot | Out-Null } 'x86 Windows host rejected' 'must target x64 (AMD64)'
     [IO.File]::WriteAllBytes($exe, (New-TestPeBytes))
     Add-MinimalWindowsPayloadFiles -Root $resolvedTestRoot
     Assert-Equal (Assert-OurHomeWindowsPayload -PayloadDirectory $resolvedTestRoot) $exe 'Root Windows executable validation'
@@ -149,16 +148,11 @@ try {
     Assert-OurHomeWindowsPortableZip -ZipPath $zipPath
 
     $unsafeZip = Join-Path $resolvedTestRoot 'unsafe.zip'
-    $zip = [IO.Compression.ZipFile]::Open($unsafeZip, [IO.Compression.ZipArchiveMode]::Create)
-    try {
-        Add-TestZipEntry $zip '.portable' ([byte[]]@(1))
-        Add-TestZipEntry $zip 'ourhome.exe' (New-TestPeBytes)
-        Add-TestZipEntry $zip 'update.exe' ([byte[]]@(1))
-        Add-TestZipEntry $zip 'current/app.exe' ([byte[]]@(1))
-        Add-TestZipEntry $zip '../escape.txt' ([byte[]]@(1))
-    }
+    Copy-Item -LiteralPath $zipPath -Destination $unsafeZip
+    $zip = [IO.Compression.ZipFile]::Open($unsafeZip, [IO.Compression.ZipArchiveMode]::Update)
+    try { Add-TestZipEntry $zip '../escape.txt' ([byte[]]@(1)) }
     finally { $zip.Dispose() }
-    Assert-Throws { Assert-OurHomeWindowsPortableZip -ZipPath $unsafeZip } 'ZIP path traversal rejected'
+    Assert-Throws { Assert-OurHomeWindowsPortableZip -ZipPath $unsafeZip } 'ZIP path traversal rejected' 'unsafe entry path'
 
     $packagePath = Join-Path $resolvedTestRoot "ourhome-$version-win-x64-full.nupkg"
     $zip = [IO.Compression.ZipFile]::Open($packagePath, [IO.Compression.ZipArchiveMode]::Create)
@@ -189,11 +183,11 @@ try {
     Assert-OurHomeVelopackAssets -Context $zipContext
     $feed.Assets[0].PackageId = 'another-app'
     $feed | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $feedPath -Encoding utf8
-    Assert-Throws { Assert-OurHomeVelopackAssets -Context $zipContext } 'Velopack package ID mismatch rejected'
+    Assert-Throws { Assert-OurHomeVelopackAssets -Context $zipContext } 'Velopack package ID mismatch rejected' 'feed entry does not match'
     $feed.Assets[0].PackageId = $packageId
     $feed.Assets += $feed.Assets[0]
     $feed | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $feedPath -Encoding utf8
-    Assert-Throws { Assert-OurHomeVelopackAssets -Context $zipContext } 'Multiple Velopack package entries rejected'
+    Assert-Throws { Assert-OurHomeVelopackAssets -Context $zipContext } 'Multiple Velopack package entries rejected' 'exactly one full package'
     $feed.Assets = @($feed.Assets[0])
     $feed | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $feedPath -Encoding utf8
 
@@ -224,7 +218,7 @@ try {
         WindowsFeedPath = $feedPath
     }
     Assert-Equal ((Get-Item -LiteralPath $oversizedCandidateZip).Length -gt 60MB) $true 'Oversized candidate ZIP fixture exceeds the current portable size limit'
-    Assert-Throws { Assert-OurHomeVelopackAssets -Context $oversizedContext } 'Candidate ZIP over 60 MiB remains rejected'
+    Assert-Throws { Assert-OurHomeVelopackAssets -Context $oversizedContext } 'Candidate ZIP over 60 MiB remains rejected' 'exceeds the 60 MiB limit'
 
     $context = [pscustomobject]@{
         Version = $version
@@ -238,15 +232,19 @@ try {
         WindowsFeedPath = $feedPath
         ChecksumPath = Join-Path $resolvedTestRoot 'SHA256SUMS.txt'
     }
+    $releaseAssetNames = @(Get-OurHomeReleasePayloadAssets -Context $context | ForEach-Object { $_.Name })
+    $expectedReleaseAssetNames = @('homie-universal.apk', 'android-update.json', 'Homie-Windows-x64.zip', 'ourhome-0.1.4-win-x64-full.nupkg', 'releases.win-x64.json')
+    Assert-Equal (($releaseAssetNames | Sort-Object) -join ',') (($expectedReleaseAssetNames | Sort-Object) -join ',') 'Release payload inventory resolves to Android and Windows assets'
     [IO.File]::WriteAllBytes($context.ApkPath, [byte[]]@(9, 8, 7))
     [IO.File]::WriteAllText($context.ManifestPath, '{}')
     $feed.Assets = @($feed.Assets[0])
     $feed | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $feedPath -Encoding utf8
     Write-OurHomeReleaseChecksums -Context $context
-    $checksums = Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -Context $context
-    Assert-Equal $checksums.Hashes.Count 5 'Release checksum inventory covers Android and all Windows payloads'
-    Add-Content -LiteralPath $context.ChecksumPath -Value ('0' * 64 + '  unexpected.bin')
-    Assert-Throws { Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -Context $context } 'Unexpected checksum inventory entry rejected'
+    Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -Context $context | Out-Null
+    $checksumLines = @(Get-Content -LiteralPath $context.ChecksumPath)
+    $checksumLines[0] = ('0' * 64 + '  unexpected.bin')
+    Set-Content -LiteralPath $context.ChecksumPath -Value $checksumLines
+    Assert-Throws { Assert-OurHomeSha256File -ChecksumPath $context.ChecksumPath -Context $context } 'Unexpected checksum inventory entry rejected' 'unexpected or duplicate asset name'
 }
 finally {
     if (Test-Path -LiteralPath $resolvedTestRoot) {

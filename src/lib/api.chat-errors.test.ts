@@ -22,9 +22,10 @@ describe("chat API errors", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
       error: { code: "codex_usage_limit", message: "Codex failed", retryAt: "later" },
     }), { status: 503, headers: { "Content-Type": "application/json" } })));
-    let thrown: (Error & { retryAt?: string }) | undefined;
-    try { await api("/ai/chats/chat-a/messages", { method: "POST", body: { content: "oi", idempotencyKey: "stable-key-123" } }); }
-    catch (error) { thrown = error as Error & { retryAt?: string }; }
-    expect(thrown?.retryAt).toBeUndefined();
+    const thrown = await api("/ai/chats/chat-a/messages", { method: "POST", body: { content: "oi", idempotencyKey: "stable-key-123" } })
+      .then(() => undefined, (error: Error & { code?: string; retryAt?: string }) => error);
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).toMatchObject({ code: "codex_usage_limit" });
+    expect((thrown as Error & { retryAt?: string }).retryAt).toBeUndefined();
   });
 });
