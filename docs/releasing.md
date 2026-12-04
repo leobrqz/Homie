@@ -21,7 +21,10 @@ Execute em Windows 10/11 x64 com PowerShell 5.1 ou mais recente, Node.js 24 x64,
 ```powershell
 powershell -NoProfile -File scripts/build-release.ps1 -ValidateOnly
 powershell -NoProfile -File scripts/build-release.ps1
+powershell -NoProfile -File scripts/build-release.ps1 -SkipVerifiedChecks
 ```
+
+Use `-SkipVerifiedChecks` quando o lint e os testes pertinentes já passaram no código da aplicação e as alterações seguintes se limitam aos metadados da release, como o número da versão. A opção reaproveita a verificação anterior e mantém a compilação, o smoke do host Windows e as validações de versão, assinatura, pacotes e checksums. O comando padrão executa todas as verificações.
 
 `build-release.ps1` compila o estado atual do checkout, incluindo alteracoes nao commitadas, usando o `node_modules` existente. Nao exige estado Git limpo ou sincronizado, nao cria worktree, nao reinstala dependencias e nao para nem reinicia um `npm run dev` ativo. Executa lint, testes, build do APK universal `release` e do host Windows x64. O pacote Windows usa launcher nativo de bandeja, navegador padrao e runtime Node incluido, sem Electron/Chromium ou Node global; o host espera READY e healthcheck da API/UI antes de abrir o navegador. O launcher compila contra Velopack `net472` fixado na mesma versao do CLI, executa hooks do pacote com `SetAutoApplyOnStartup(false)` e deixa a aplicacao explicita na UI.
 

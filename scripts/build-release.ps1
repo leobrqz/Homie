@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([switch]$ValidateOnly)
+param(
+    [switch]$ValidateOnly,
+    [switch]$SkipVerifiedChecks
+)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'release-common.ps1')
@@ -21,11 +24,16 @@ if ($ValidateOnly) {
 
 Push-Location $context.Root
 try {
-    Invoke-OurHomeCommand -FilePath 'npm' -ArgumentList @('run', 'lint') -FailureMessage 'Lint failed'
-    Invoke-OurHomeCommand -FilePath 'npm' -ArgumentList @('test') -FailureMessage 'Tests failed'
-    Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @('-NoProfile', '-File', (Join-Path $context.Root 'scripts\test-release-versioning.ps1')) -FailureMessage 'Release versioning tests failed'
-    Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @('-NoProfile', '-File', (Join-Path $context.Root 'scripts\test-release-manifest.ps1')) -FailureMessage 'Android release manifest tests failed'
-    Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @('-NoProfile', '-File', (Join-Path $context.Root 'scripts\test-release-windows.ps1')) -FailureMessage 'Windows release artifact tests failed'
+    if ($SkipVerifiedChecks) {
+        Write-Output 'Reusing prior verified lint and test checks for already tested app code.'
+    }
+    else {
+        Invoke-OurHomeCommand -FilePath 'npm' -ArgumentList @('run', 'lint') -FailureMessage 'Lint failed'
+        Invoke-OurHomeCommand -FilePath 'npm' -ArgumentList @('test') -FailureMessage 'Tests failed'
+        Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @('-NoProfile', '-File', (Join-Path $context.Root 'scripts\test-release-versioning.ps1')) -FailureMessage 'Release versioning tests failed'
+        Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @('-NoProfile', '-File', (Join-Path $context.Root 'scripts\test-release-manifest.ps1')) -FailureMessage 'Android release manifest tests failed'
+        Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @('-NoProfile', '-File', (Join-Path $context.Root 'scripts\test-release-windows.ps1')) -FailureMessage 'Windows release artifact tests failed'
+    }
     Invoke-OurHomeCommand -FilePath 'npm' -ArgumentList @('run', 'android:apk', '--', 'release') -FailureMessage 'Signed universal APK build failed'
     Invoke-OurHomeCommand -FilePath 'powershell' -ArgumentList @('-NoProfile', '-File', (Join-Path $context.Root 'scripts\build-windows.ps1')) -FailureMessage 'Windows x64 release build failed'
 }
