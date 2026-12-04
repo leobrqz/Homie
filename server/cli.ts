@@ -75,7 +75,7 @@ function actionOperation(group: string, name: string): string {
 function groupActions(group: string) {
   return HOME_ACTIONS.filter((entry) => entry.group === group ||
     (group === "estoque" && entry.name === "records.search") ||
-    (group === "despesas" && entry.name.startsWith("finance.charges.")));
+    (group === "despesas" && (entry.name.startsWith("finance.charges.") || entry.name.startsWith("finance.cash-entries."))));
 }
 function printHelp(group?: string, selectedOperation?: string): void {
   if (group && GROUP_ALIASES[group]) {

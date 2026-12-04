@@ -12,6 +12,7 @@ export function getHistoryTypeLabels(t: Translate): Record<HistoryType, string> 
     payment: t("history.type.payment"),
     charge: t("history.type.charge"),
     audit: t("history.type.audit"),
+    cash: t("history.type.cash"),
   };
 }
 
@@ -99,6 +100,7 @@ const contextualStatusKeys: Partial<Record<HistoryType, Record<string, string>>>
     resolution_reverted: "history.status.resolutionReverted",
     values_updated: "history.status.valuesUpdated",
   },
+  cash: { in: "activity.cash.in", out: "activity.cash.out" },
 };
 
 export function historyStatusLabel(

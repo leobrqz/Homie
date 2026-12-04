@@ -8,6 +8,7 @@ export const historyTypes = [
   "movement",
   "activity",
   "payment",
+  "cash",
   "charge",
   "audit",
 ] as const;
@@ -23,6 +24,9 @@ export const personRoles = [
 ] as const;
 export type PersonRole = (typeof personRoles)[number];
 export const historyQuerySchema = z.object({
+  activityScope: z.enum(["all", "money", "food", "house"]).optional(),
+  moneyDirection: z.enum(["in", "out"]).optional(),
+  recordId: z.string().trim().min(1).max(100).optional(),
   from: civilDateSchema.optional(),
   to: civilDateSchema.optional(),
   createdFrom: civilDateSchema.optional(),

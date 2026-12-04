@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { tr } from "../../i18n";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, House } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type { LocalContextResponse } from "../../../shared/core";
 import { api, setActiveMemberId, type ApiError } from "../../lib/api";
 import { Button } from "../../components/ui/Button";
@@ -12,7 +12,7 @@ import { readSavedLanguage } from "../../i18n";
 
 export function Brand() {
   useTranslation();
-  return <div className="brand"><span className="brand-mark"><House size={19} strokeWidth={2.2} /></span><span>{tr("setup.ourhome", "setup")}</span></div>;
+  return <div className="brand"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path fillRule="evenodd" d="M5 21V10a7 7 0 0 1 14 0v11H5zm5 0V10a2 2 0 0 1 4 0v11h-4z" /></svg></span><span>{tr("setup.ourhome", "setup")}</span></div>;
 }
 
 export function LocalSetup() {

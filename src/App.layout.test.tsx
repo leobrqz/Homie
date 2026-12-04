@@ -152,11 +152,21 @@ describe("LocalAppLayout navigation rail", () => {
     const user = userEvent.setup();
     setup();
 
-    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    await user.click(screen.getByRole("button", { name: "Menu" }));
     const sidebar = document.querySelector(".sidebar");
     expect(sidebar?.classList.contains("sidebar-open")).toBe(true);
     expect(screen.queryByRole("button", { name: "Recolher menu lateral" })).toBeNull();
     await user.click(screen.getByRole("link", { name: "Visão geral" }));
     expect(sidebar?.classList.contains("sidebar-open")).toBe(false);
+  });
+
+  it("returns focus to the footer menu button when Escape closes the mobile menu", async () => {
+    mobileViewport = true;
+    const user = userEvent.setup();
+    setup();
+    const footerMenu = screen.getByRole("button", { name: "Menu" });
+    await user.click(footerMenu);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(footerMenu));
   });
 });

@@ -11,10 +11,29 @@ import {
   chargeSeriesInput,
   invoiceLineInput,
   paymentInput,
+  cashEntryInput,
+  type CashEntryDto,
   type ChargeDto,
 } from "../../shared/finance.js";
 
 const now = () => new Date().toISOString();
+function cashEntryDto(row: Record<string, unknown>): CashEntryDto {
+  return {
+    id: String(row.id),
+    direction: row.direction as "in" | "out",
+    title: String(row.title),
+    amountCents: Number(row.amount_cents),
+    occurredOn: String(row.occurred_on),
+    memberId: row.member_id as string | null,
+    categoryId: row.category_id as string | null,
+    paymentMethodId: row.payment_method_id as string | null,
+    createdAt: String(row.created_at),
+    createdByMemberId: String(row.created_by_member_id),
+    voidedAt: row.voided_at as string | null,
+    voidedByMemberId: row.voided_by_member_id as string | null,
+    voidReason: row.void_reason as string | null,
+  };
+}
 type ChargeRow = {
   id: string;
   title: string;
@@ -284,6 +303,146 @@ export function registerFinanceRoutes(
   app: FastifyInstance,
   context: RouteContext,
 ) {
+  app.get("/api/finance/summary", async (request) => {
+    const s = context.requireActor(request);
+    const { month } = parse(
+      z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }),
+      request.query,
+    );
+    const start = `${month}-01`;
+    const end = `${month}-31`;
+    const directPurchases = context.db
+      .prepare(
+        "SELECT COALESCE(SUM(total_cents),0) n FROM pantry_purchases WHERE household_id=? AND cancelled_at IS NULL AND (payment_mode='direct' OR payment_mode IS NULL) AND paid_on BETWEEN ? AND ?",
+      )
+      .get(s.householdId, start, end) as { n: number };
+    const paid = context.db
+      .prepare(
+        "SELECT COALESCE(SUM(p.amount_cents),0) n FROM finance_payments p JOIN finance_charges c ON c.id=p.charge_id AND c.household_id=p.household_id WHERE p.household_id=? AND p.voided_at IS NULL AND p.occurred_on BETWEEN ? AND ? AND (p.payment_mode IS NULL OR p.payment_mode!='invoice')",
+      )
+      .get(s.householdId, start, end) as { n: number };
+    const entries = context.db
+      .prepare(
+        "SELECT direction,COALESCE(SUM(amount_cents),0) n FROM finance_cash_entries WHERE household_id=? AND voided_at IS NULL AND occurred_on BETWEEN ? AND ? GROUP BY direction",
+      )
+      .all(s.householdId, start, end) as { direction: string; n: number }[];
+    const cashOut = entries.find((x) => x.direction === "out")?.n ?? 0;
+    const receivedCents = entries.find((x) => x.direction === "in")?.n ?? 0;
+    return { month, paidCents: directPurchases.n + paid.n + cashOut, receivedCents };
+  });
+  app.post("/api/finance/cash-entries", async (request, reply) => {
+    const s = context.requireActor(request);
+    const key = request.headers["idempotency-key"];
+    if (typeof key !== "string" || key.length < 8 || key.length > 200)
+      throw new ApiError(
+        400,
+        "idempotency_key_required",
+        "Informe uma chave de idempotência válida",
+      );
+    const d = parse(cashEntryInput, request.body);
+    const hash = createHash("sha256").update(JSON.stringify(d)).digest("hex");
+    const at = now();
+    const result = context.db.transaction(() => {
+      const old = context.db
+        .prepare(
+          "SELECT * FROM finance_cash_entries WHERE household_id=? AND idempotency_key=?",
+        )
+        .get(s.householdId, key) as Record<string, unknown> | undefined;
+      if (old) {
+        if (old.payload_hash !== hash)
+          throw new ApiError(
+            409,
+            "idempotency_conflict",
+            "A chave já foi usada com outros dados",
+          );
+        return { row: old, created: false };
+      }
+      member(context, s.householdId, d.memberId);
+      ref(context, s.householdId, d.categoryId, "category");
+      ref(context, s.householdId, d.paymentMethodId, "payment_method");
+      if (d.paymentMethodId) {
+        const method = context.db
+          .prepare(
+            "SELECT payment_mode FROM catalog_entries WHERE id=? AND household_id=? AND kind='payment_method'",
+          )
+          .get(d.paymentMethodId, s.householdId) as
+          | { payment_mode: string | null }
+          | undefined;
+        if (method?.payment_mode === "invoice")
+          throw new ApiError(
+            400,
+            "cash_entry_requires_direct_method",
+            "Use um meio de pagamento direto para um movimento avulso.",
+          );
+      }
+      const id = randomUUID();
+      context.db
+        .prepare(
+          "INSERT INTO finance_cash_entries(id,household_id,direction,title,amount_cents,occurred_on,member_id,category_id,payment_method_id,idempotency_key,payload_hash,created_at,created_by_member_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        )
+        .run(
+          id,
+          s.householdId,
+          d.direction,
+          d.title,
+          d.amountCents,
+          d.occurredOn,
+          d.memberId ?? null,
+          d.categoryId ?? null,
+          d.paymentMethodId ?? null,
+          key,
+          hash,
+          at,
+          s.memberId,
+        );
+      return {
+        row: context.db
+          .prepare("SELECT * FROM finance_cash_entries WHERE id=?")
+          .get(id) as Record<string, unknown>,
+        created: true,
+      };
+    }).immediate();
+    if (result.created) reply.code(201);
+    return cashEntryDto(result.row);
+  });
+  app.post("/api/finance/cash-entries/:id/void", async (request) => {
+    const s = context.requireActor(request);
+    const { id } = request.params as { id: string };
+    const d = parse(
+      z.object({ reason: z.string().trim().min(1).max(500) }),
+      request.body,
+    );
+    const at = now();
+    return context.db.transaction(() => {
+      const row = context.db
+        .prepare(
+          "SELECT * FROM finance_cash_entries WHERE id=? AND household_id=?",
+        )
+        .get(id, s.householdId) as Record<string, unknown> | undefined;
+      if (!row)
+        throw new ApiError(
+          404,
+          "not_found",
+          "Registro financeiro não encontrado",
+        );
+      if (row.voided_at)
+        throw new ApiError(409, "already_voided", "Registro já invalidado");
+      context.db
+        .prepare(
+          "UPDATE finance_cash_entries SET voided_at=?,voided_by_member_id=?,void_reason=? WHERE id=? AND household_id=? AND voided_at IS NULL",
+        )
+        .run(at, s.memberId, d.reason, id, s.householdId);
+      writeAudit(context.db, {
+        householdId: s.householdId,
+        targetKind: "finance_cash_entry",
+        targetId: id,
+        action: "voided",
+        memberId: s.memberId,
+        reason: d.reason,
+      });
+      return { id, voidedAt: at };
+    }).immediate();
+  });
   app.get("/api/finance", async (request) => {
     const s = context.requireActor(request);
     const through = addDays(todayInTimezone(s.timezone), 45).slice(0, 7);

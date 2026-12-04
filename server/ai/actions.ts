@@ -7,7 +7,7 @@ import {
   shoppingInput, shoppingPatchInput, shortageInput,
 } from "../../shared/pantry.js";
 import { activityInputSchema, routineInputSchema, taskInputSchema } from "../../shared/tasks.js";
-import { chargeInput, chargePatchInput, chargeSeriesInput, invoiceLineInput, paymentInput } from "../../shared/finance.js";
+import { chargeInput, chargePatchInput, chargeSeriesInput, invoiceLineInput, paymentInput, cashEntryInput } from "../../shared/finance.js";
 import { fieldDefinitionInput, fieldPatchInput, fieldScopeSchema, fieldValueSchema } from "../../shared/fields.js";
 import { historyQuerySchema, reportQuerySchema, viewInputSchema } from "../../shared/insights.js";
 import { recordDetailResultSchema, recordGetParamsSchema, recordsSearchQuerySchema, recordsSearchResultSchema } from "../../shared/records.js";
@@ -124,6 +124,9 @@ const actions: HomeAction[] = [
 
   action("agenda.read", "agenda", "Lê tarefas, rotinas, atividades, cobranças e pagamentos para compor a agenda da casa.", empty, () => [{ method: "GET", url: "/api/tasks" }, { method: "GET", url: "/api/finance" }], false),
   query("finance.read", "contas", "Lê séries, cobranças, pagamentos e linhas de fatura.", "/api/finance"),
+  query("finance.summary", "contas", "Resume saídas pagas e entradas recebidas no mês informado (YYYY-MM).", "/api/finance/summary", z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })),
+  action("finance.cash-entries.create", "despesas", "Registra entrada ou saída manual não vinculada a uma cobrança; a chave de idempotência evita duplicação.", z.object({ idempotencyKey:id, ...cashEntryInput.shape }), value => [{ method:"POST",url:"/api/finance/cash-entries",body:omit(value,"idempotencyKey"),headers:{"idempotency-key":String(value.idempotencyKey)} }]),
+  action("finance.cash-entries.void", "despesas", "Invalida uma entrada ou saída manual com motivo e trilha de auditoria.", z.object({ id, reason: z.string().trim().min(1).max(500) }), value => [{ method: "POST", url: `/api/finance/cash-entries/${urlId(value)}/void`, body: { reason: value.reason } }]),
   query("finance.history", "contas", "Lista cobranças e pagamentos no histórico compartilhado.", "/api/history", historyInput),
   fixed("finance.series.create", "contas", "Cria série de conta ou fatura com recorrência e responsável.", "POST", "/api/finance/series", chargeSeriesInput),
   byId("finance.series.update", "contas", "Atualiza calendário ou valores previstos da série.", "PATCH", "/api/finance/series", withId(chargeSeriesPatch)),

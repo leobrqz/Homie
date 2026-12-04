@@ -24,6 +24,7 @@ const codeKeys: Record<string, string> = {
   invalid_category: "errors.invalidReference",
   invalid_reference: "errors.invalidReference",
   invalid_method: "errors.invalidReference",
+  cash_entry_requires_direct_method: "errors.cashEntryDirectMethod",
   invalid_installment: "errors.invalidInput",
   insufficient_stock: "errors.insufficientStock",
   invalid_shortage: "errors.invalidReference",

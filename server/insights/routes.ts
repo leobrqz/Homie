@@ -66,6 +66,7 @@ interface MovementDbRow {
   member_id: string | null;
   base_quantity: number;
   unit_id: string;
+  purchase_id: string | null;
 }
 interface ActivityDbRow {
   id: string;
@@ -137,10 +138,11 @@ interface SavedViewDbRow {
   updated_at: string;
 }
 function queryJson(request: FastifyRequest): unknown {
-  const raw = (request.query as { q?: string }).q;
-  if (!raw) return {};
+  const query = request.query as Record<string, unknown>;
+  const raw = query.q;
+  if (!raw || typeof raw !== "string") return query;
   try {
-    return JSON.parse(raw);
+    return { ...JSON.parse(raw) as Record<string, unknown>, ...Object.fromEntries(Object.entries(query).filter(([key]) => key !== "q")) };
   } catch {
     return fail("O filtro precisa ser um JSON válido.");
   }
@@ -189,6 +191,7 @@ const historyTypeLabels: Record<HistoryRow["type"], string> = {
   activity: "Atividade",
   payment: "Pagamento",
   charge: "Conta",
+  cash: "Movimento manual",
   audit: "Correção",
 };
 const personRoleLabels: Record<
@@ -228,6 +231,7 @@ const statusLabels: Partial<
     charge: "Conta da fatura",
     external: "Lançamento da fatura",
   },
+  cash: { in: "Entrada", out: "Saída", voided: "Invalidada" },
   audit: {
     cancelled: "Cancelada",
     replaced: "Substituída",
@@ -408,6 +412,7 @@ function historyRows(
   ctx: RouteContext,
   h: string,
   timezone: string,
+  activityView = false,
 ): HistoryRow[] {
   const db = ctx.db;
   const rows: HistoryRow[] = [];
@@ -587,6 +592,7 @@ function historyRows(
     .prepare("SELECT * FROM pantry_movements WHERE household_id=?")
     .all(h) as MovementDbRow[];
   for (const x of movements) {
+    if (activityView && x.purchase_id) continue;
     const item = db
       .prepare(
         "SELECT name,category_id FROM pantry_items WHERE id=? AND household_id=?",
@@ -719,7 +725,31 @@ function historyRows(
   const charges = db
     .prepare("SELECT * FROM finance_charges WHERE household_id=?")
     .all(h) as ChargeDbRow[];
-  for (const x of charges)
+  for (const x of charges) {
+    const paidCents = (
+      db
+        .prepare(
+          "SELECT COALESCE(SUM(amount_cents),0) amount FROM finance_payments WHERE household_id=? AND charge_id=? AND voided_at IS NULL",
+        )
+        .get(h, x.id) as { amount: number }
+    ).amount;
+    const hasZeroPayment =
+      x.billed_cents === 0 &&
+      !!db
+        .prepare(
+          "SELECT 1 FROM finance_payments WHERE household_id=? AND charge_id=? AND amount_cents=0 AND voided_at IS NULL LIMIT 1",
+        )
+        .get(h, x.id);
+    const status = x.waived_at
+      ? "waived"
+      : hasZeroPayment ||
+          (paidCents > 0 &&
+            x.billed_cents !== null &&
+            paidCents >= x.billed_cents)
+        ? "paid"
+        : paidCents > 0
+          ? "partial"
+          : "open";
     add(
       {
         id: x.id,
@@ -742,11 +772,12 @@ function historyRows(
         instrumentName: label(ctx, h, "catalog_entries", x.instrument_id),
         amountCents: x.billed_cents,
         amountComplete: x.billed_cents !== null,
-        status: x.waived_at ? "waived" : "open",
+        status,
         source: { id: x.id, path: route("/contas", { id: x.id }) },
       },
       "charge",
     );
+  }
   const invoiceLines = db
     .prepare(
       "SELECT l.*,c.competence,c.instrument_id FROM finance_invoice_lines l JOIN finance_charges c ON c.id=l.charge_id AND c.household_id=l.household_id WHERE l.household_id=? AND l.kind IN ('charge','external')",
@@ -780,6 +811,52 @@ function historyRows(
       },
       "charge",
       x.charge_id,
+    );
+  const cashEntries = db
+    .prepare("SELECT * FROM finance_cash_entries WHERE household_id=?")
+    .all(h) as Array<{
+    id: string;
+    direction: "in" | "out";
+    title: string;
+    amount_cents: number;
+    occurred_on: string;
+    member_id: string | null;
+    category_id: string | null;
+    payment_method_id: string | null;
+    created_at: string;
+    created_by_member_id: string;
+    voided_at: string | null;
+  }>;
+  for (const x of cashEntries)
+    add(
+      {
+        id: x.id,
+        type: "cash",
+        title: x.title,
+        occurredOn: x.occurred_on,
+        createdAt: x.created_at,
+        createdByMemberId: x.created_by_member_id,
+        createdByName: label(ctx, h, "members", x.created_by_member_id),
+        personId: x.member_id,
+        personName: label(ctx, h, "members", x.member_id),
+        personRole: x.member_id ? "executor" : null,
+        categoryId: x.category_id,
+        categoryName: label(ctx, h, "catalog_entries", x.category_id),
+        storeId: null,
+        storeName: null,
+        paymentMethodId: x.payment_method_id,
+        paymentMethodName: label(ctx, h, "catalog_entries", x.payment_method_id),
+        instrumentId: null,
+        instrumentName: null,
+        amountCents: x.amount_cents,
+        amountComplete: true,
+        status: x.voided_at ? "voided" : x.direction,
+        source: {
+          id: x.id,
+          path: route("/historico", { registro: x.id }),
+        },
+      },
+      "charge",
     );
   const audits = db
     .prepare("SELECT * FROM household_audit WHERE household_id=?")
@@ -873,7 +950,49 @@ function filtered(
     definitions.set(f.fieldId, definition);
   }
   const types = q.type ? new Set(q.type) : null;
-  const rows = historyRows(ctx, h, timezone).filter((r) => {
+  const activityView = q.activityScope !== undefined || q.moneyDirection !== undefined;
+  const rows = historyRows(ctx, h, timezone, activityView).filter((r) => {
+    if (activityView && r.type === "audit") return false;
+    if (
+      q.recordId &&
+      r.id !== q.recordId &&
+      !(r.type === "cash" && r.source.id === q.recordId)
+    )
+      return false;
+    const isCashIn = r.type === "cash" && r.status === "in";
+    const isCashOut = r.type === "cash" && r.status === "out";
+    const isPurchaseOut =
+      r.type === "purchase" &&
+      r.status !== "cancelled" &&
+      r.status !== "invoice" &&
+      r.paidOn !== null;
+    const isPaymentOut =
+      r.type === "payment" &&
+      r.status !== "voided" &&
+      r.status !== "invoice";
+    const isMoneyOut = isCashOut || isPurchaseOut || isPaymentOut;
+    const isMoneyRecord =
+      isCashIn ||
+      isMoneyOut ||
+      r.type === "purchase" ||
+      (r.type === "payment" && r.status !== "voided") ||
+      (r.type === "charge" &&
+        ["open", "partial", "paid", "charge", "external"].includes(
+          r.status ?? "",
+        ));
+    if (q.moneyDirection === "in" && !isCashIn) return false;
+    if (q.moneyDirection === "out" && !isMoneyOut) return false;
+    if (q.activityScope === "money" && !isMoneyRecord) return false;
+    if (
+      q.activityScope === "food" &&
+      !["purchase", "shortage", "movement"].includes(r.type)
+    )
+      return false;
+    if (
+      q.activityScope === "house" &&
+      !["activity", "charge", "cash"].includes(r.type)
+    )
+      return false;
     const day = cashDate && r.type === "purchase" ? r.paidOn : r.occurredOn;
     const created = civil(r.createdAt, timezone);
     if (types && !types.has(r.type)) return false;
@@ -1221,6 +1340,7 @@ function report(
       );
     }
     if (q.metric === "cashflow") {
+      if (r.type === "cash") return r.status === "in" || r.status === "out";
       if (r.type === "purchase")
         return (
           r.status !== "cancelled" &&

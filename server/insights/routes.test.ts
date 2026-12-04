@@ -21,8 +21,53 @@ describe("insight report dates and allocation", () => {
 
   afterEach(() => {
     db.exec(
-      "DELETE FROM household_audit; DELETE FROM custom_field_values; DELETE FROM custom_fields; DELETE FROM task_activities; DELETE FROM tasks; DELETE FROM task_routines; DELETE FROM pantry_shortages; DELETE FROM pantry_movements; DELETE FROM finance_payments; DELETE FROM finance_invoice_lines; DELETE FROM finance_charges; DELETE FROM pantry_purchase_lines; DELETE FROM pantry_purchases; DELETE FROM pantry_items; DELETE FROM catalog_entries; DELETE FROM members; DELETE FROM households;",
+      "DELETE FROM household_audit; DELETE FROM finance_cash_entries; DELETE FROM custom_field_values; DELETE FROM custom_fields; DELETE FROM task_activities; DELETE FROM tasks; DELETE FROM task_routines; DELETE FROM pantry_shortages; DELETE FROM pantry_movements; DELETE FROM finance_payments; DELETE FROM finance_invoice_lines; DELETE FROM finance_charges; DELETE FROM pantry_purchase_lines; DELETE FROM pantry_purchases; DELETE FROM pantry_items; DELETE FROM catalog_entries; DELETE FROM members; DELETE FROM households;",
     );
+  });
+
+  it("lists manual cash entries in filtered money history before pagination", async () => {
+    const at="2026-01-01T00:00:00.000Z";
+    db.prepare("INSERT INTO households(id,name,timezone,created_at) VALUES('h','Casa','America/Sao_Paulo',?)").run(at);
+    db.prepare("INSERT INTO members(id,household_id,name,created_at) VALUES('m','h','Ana',?)").run(at);
+    db.prepare("INSERT INTO finance_cash_entries(id,household_id,direction,title,amount_cents,occurred_on,idempotency_key,payload_hash,created_at,created_by_member_id) VALUES('cash-in','h','in','Reembolso',1200,'2026-01-01','cash-in-key','hash',?,'m'),('cash-out','h','out','Taxi',500,'2026-01-02','cash-out-key','hash',?,'m')").run(at,at);
+    const response=await app.inject({method:"GET",url:`/api/history?q=${encodeURIComponent(JSON.stringify({activityScope:"money",moneyDirection:"in",pageSize:1}))}`});
+    expect(response.statusCode).toBe(200);
+    expect(response.json().total).toBe(1);
+    expect(response.json().rows[0]).toMatchObject({type:"cash",status:"in",amountCents:1200,source:{path:"/historico?registro=cash-in"}});
+    const detail=await app.inject({method:"GET",url:`/api/history?q=${encodeURIComponent(JSON.stringify({recordId:"cash-in",pageSize:1}))}`});
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().total).toBe(1);
+    expect(detail.json().rows[0]).toMatchObject({id:"cash-in",type:"cash"});
+  });
+
+  it("shows only effective money directions and omits purchase stock side effects from activity", async () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    db.prepare("INSERT INTO households(id,name,timezone,created_at) VALUES('h','Casa','America/Sao_Paulo',?)").run(at);
+    db.prepare("INSERT INTO members(id,household_id,name,created_at) VALUES('m','h','Ana',?)").run(at);
+    db.prepare("INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES('food-category','h','category','Alimentos',?),('food-unit','h','unit','unidade',?)").run(at,at);
+    db.prepare("INSERT INTO pantry_items(id,household_id,name,category_id,unit_id,tracked,essential,occasional_zero_alert,created_at,created_by_member_id) VALUES('food-item','h','Arroz','food-category','food-unit',1,0,0,?,'m')").run(at);
+    db.prepare("INSERT INTO pantry_purchases(id,household_id,occurred_on,total_cents,paid_on,idempotency_key,payload_hash,created_at,created_by_member_id,payment_mode) VALUES('direct-purchase','h','2026-01-01',700,'2026-01-02','direct-purchase-key','hash',?,'m','direct'),('invoice-purchase','h','2026-01-01',900,'2026-01-02','invoice-purchase-key','hash',?,'m','invoice')").run(at,at);
+    db.prepare("INSERT INTO pantry_movements(id,household_id,item_id,kind,quantity,base_quantity,unit_id,occurred_on,created_at,created_by_member_id,purchase_id) VALUES('auto-stock','h','food-item','in',1,1,'food-unit','2026-01-01',?,'m','direct-purchase'),('manual-stock','h','food-item','in',2,2,'food-unit','2026-01-01',?,'m',NULL)").run(at,at);
+    db.prepare("INSERT INTO finance_charges(id,household_id,title,kind,competence,due_on,billed_cents,alert_days,created_at,created_by_member_id) VALUES('direct-charge','h','Conta quitada','bill','2026-01','2026-01-31',200,3,?,'m')").run(at);
+    db.prepare("INSERT INTO finance_payments(id,household_id,charge_id,amount_cents,occurred_on,payment_mode,idempotency_key,payload_hash,created_at,created_by_member_id) VALUES('direct-payment','h','direct-charge',200,'2026-01-02','direct','direct-payment-key','hash',?,'m')").run(at);
+    db.prepare("INSERT INTO finance_cash_entries(id,household_id,direction,title,amount_cents,occurred_on,idempotency_key,payload_hash,created_at,created_by_member_id) VALUES('cash-in','h','in','Reembolso',100,'2026-01-02','direction-in-key','hash',?,'m'),('cash-out','h','out','Estacionamento',50,'2026-01-02','direction-out-key','hash',?,'m')").run(at,at);
+    const query = (filters: Record<string, unknown>) => `/api/history?q=${encodeURIComponent(JSON.stringify(filters))}`;
+    const out = await app.inject({ method:"GET", url:query({ activityScope:"money", moneyDirection:"out", pageSize:100 }) });
+    const outRows = out.json().rows as Array<{ id:string }>;
+    expect(outRows.map(row=>row.id).sort()).toEqual(["cash-out","direct-payment","direct-purchase"]);
+    expect(outRows.map(row=>row.id)).not.toContain("direct-charge");
+    const money = await app.inject({ method:"GET", url:query({ activityScope:"money", pageSize:100 }) });
+    const moneyRows = money.json().rows as Array<{ id:string; status:string|null }>;
+    expect(moneyRows.find(row=>row.id==="direct-charge")?.status).toBe("paid");
+    expect(moneyRows.map(row=>row.id)).toContain("invoice-purchase");
+    const incoming = await app.inject({ method:"GET", url:query({ activityScope:"money", moneyDirection:"in", pageSize:100 }) });
+    expect((incoming.json().rows as Array<{ id:string }>).map(row=>row.id)).toEqual(["cash-in"]);
+    const food = await app.inject({ method:"GET", url:query({ activityScope:"food", pageSize:100 }) });
+    const foodIds = (food.json().rows as Array<{ id:string }>).map(row=>row.id);
+    expect(foodIds).toContain("direct-purchase");
+    expect(foodIds).toContain("invoice-purchase");
+    expect(foodIds).toContain("manual-stock");
+    expect(foodIds).not.toContain("auto-stock");
   });
 
   it("exposes nullable audit reasons in history", async () => {

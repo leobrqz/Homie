@@ -1,4 +1,7 @@
 {
+  "register.movementPickerHint": "Selecione um item do estoque para continuar.",
+  "Selecione": "Selecione",
+  "Continuar": "Continuar",
   "Entrada registrada no estoque.": "Entrada registrada no estoque.",
   "Consumo registrado.": "Consumo registrado.",
   "Perda registrada.": "Perda registrada.",

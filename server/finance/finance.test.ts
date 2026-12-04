@@ -168,6 +168,27 @@ describe("finance recurrence materialization", () => {
     app = Fastify();
     registerFinanceRoutes(app, ctx);
     await app.ready();
+    db.prepare("INSERT INTO pantry_purchases(id,household_id,occurred_on,payer_member_id,total_cents,paid_on,payment_method_id,instrument_id,notes,idempotency_key,payload_hash,created_at,created_by_member_id,payment_mode) VALUES('cash-purchase','h','2025-12-31','m',1000,'2026-01-01','method','card',NULL,'cash-purchase-key','h','2026-01-01T00:00:00Z','m','direct'),('cancelled-purchase','h','2026-01-05','m',900,'2026-01-05','method','card',NULL,'cancelled-key','h','2026-01-05T00:00:00Z','m','direct')").run();
+    db.prepare("UPDATE pantry_purchases SET cancelled_at='2026-01-06T00:00:00Z' WHERE id='cancelled-purchase'").run();
+    db.prepare("INSERT INTO finance_payments(id,household_id,charge_id,amount_cents,occurred_on,payment_method_id,instrument_id,payment_mode,idempotency_key,payload_hash,created_at,created_by_member_id) VALUES('direct-invoice-payment','h','f1',1000,'2026-01-02','method','card','direct','direct-invoice-key','hash','2026-01-02T00:00:00Z','m'),('later-payment','h','f1',500,'2026-02-01','method','card','direct','later-key','hash','2026-02-01T00:00:00Z','m')").run();
+    const summary = await app.inject({ method:"GET",url:"/api/finance/summary?month=2026-01" });
+    expect(summary.json()).toEqual({month:"2026-01",paidCents:2000,receivedCents:0});
+    db.prepare("INSERT INTO catalog_entries(id,household_id,kind,name,payment_mode,created_at) VALUES('cash-method','h','payment_method','Pix','direct','2026-01-01T00:00:00Z')").run();
+    db.prepare("INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES('cash-category','h','category','Outros','2026-01-01T00:00:00Z')").run();
+    const invoiceMethod=await app.inject({method:"POST",url:"/api/finance/cash-entries",headers:{"idempotency-key":"cash-invoice-0001"},payload:{direction:"out",title:"Cartão",amountCents:400,occurredOn:"2026-01-31",paymentMethodId:"method"}});
+    expect(invoiceMethod.statusCode).toBe(400);
+    expect(invoiceMethod.json().code).toBe("cash_entry_requires_direct_method");
+    const cashPayload={direction:"in",title:"Reembolso",amountCents:1500,occurredOn:"2026-01-31",memberId:"m",paymentMethodId:"cash-method",categoryId:"cash-category"};
+    const cash=await app.inject({method:"POST",url:"/api/finance/cash-entries",headers:{"idempotency-key":"cash-retry-0001"},payload:cashPayload});
+    expect(cash.statusCode).toBe(201);
+    db.prepare("UPDATE catalog_entries SET archived_at='2026-01-31T00:00:00Z' WHERE id IN ('cash-method','cash-category')").run();
+    const replay=await app.inject({method:"POST",url:"/api/finance/cash-entries",headers:{"idempotency-key":"cash-retry-0001"},payload:cashPayload});
+    expect(replay.statusCode).toBe(200); expect(replay.json().id).toBe(cash.json().id);
+    expect((await app.inject({method:"GET",url:"/api/finance/summary?month=2026-01"})).json().receivedCents).toBe(1500);
+    const voided=await app.inject({method:"POST",url:`/api/finance/cash-entries/${cash.json().id}/void`,payload:{reason:"Lançado por engano"}});
+    expect(voided.statusCode).toBe(200);
+    expect((await app.inject({method:"GET",url:"/api/finance/summary?month=2026-01"})).json().receivedCents).toBe(0);
+    db.exec("DELETE FROM finance_payments WHERE id IN ('direct-invoice-payment','later-payment'); DELETE FROM pantry_purchases WHERE id IN ('cash-purchase','cancelled-purchase')");
     const allocation = (chargeId: string, installmentNumber: number) =>
       app!.inject({
         method: "POST",

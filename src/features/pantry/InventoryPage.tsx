@@ -115,6 +115,15 @@ export function PantryInventoryPage() {
   const [movementKind, setMovementKind] = useState<
     "in" | "consume" | "loss" | "adjustment"
   >("in");
+  const [registerMovementKind, setRegisterMovementKind] = useState<"consume" | "loss" | null>(null);
+  const [registerMovementItemId, setRegisterMovementItemId] = useState("");
+  useEffect(() => {
+    const action = params.get("action");
+    if (action !== "consume" && action !== "loss") return;
+    setRegisterMovementKind(action);
+    setRegisterMovementItemId("");
+    setParams((current) => { current.delete("action"); return current; }, { replace: true });
+  }, [params, setParams]);
   const save = useMutation({
     mutationFn: ({ id, body }: { id?: string; body: unknown }) =>
       api<PantryItem>(id ? `/api/pantry/items/${id}` : "/api/pantry/items", {
@@ -252,6 +261,7 @@ export function PantryInventoryPage() {
     >
       <PantryNav current="estoque" />
       {notice && <StateMessage>{notice}</StateMessage>}
+      {registerMovementKind && <div className="register-backdrop" role="presentation"><section className="register-sheet" role="dialog" aria-modal="true" aria-labelledby="movement-picker-title"><header className="register-heading"><h2 id="movement-picker-title">{registerMovementKind === "consume" ? t("Consumo") : t("Perda")}</h2><button className="icon-button" onClick={() => setRegisterMovementKind(null)} aria-label={t("Fechar")}>×</button></header><p>{t("register.movementPickerHint")}</p><label className="field"><span className="field-label">{t("Item")}</span><Select autoFocus value={registerMovementItemId} onChange={(event) => setRegisterMovementItemId(event.target.value)}><option value="">{t("Selecione")}</option>{(data?.items ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label><div className="register-form-footer"><Button variant="secondary" onClick={() => setRegisterMovementKind(null)}>{t("Cancelar")}</Button><Button disabled={!registerMovementItemId} onClick={() => { const item = data?.items.find((row) => row.id === registerMovementItemId); if (item) { setMovementKind(registerMovementKind); setMovementItem(item); setRegisterMovementKind(null); } }}>{t("Continuar")}</Button></div></section></div>}
       <ErrorMessage error={query.error} />
       <ErrorMessage error={save.error} />
       <ErrorMessage error={move.error} />

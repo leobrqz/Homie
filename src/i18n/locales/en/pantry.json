@@ -1,4 +1,7 @@
 {
+  "register.movementPickerHint": "Select a pantry item to continue.",
+  "Selecione": "Select",
+  "Continuar": "Continue",
   "Entrada registrada no estoque.": "Stock entry recorded.",
   "Consumo registrado.": "Usage recorded.",
   "Perda registrada.": "Loss recorded.",

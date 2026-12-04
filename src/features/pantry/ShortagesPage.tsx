@@ -35,6 +35,11 @@ export function ShortagesPage() {
   const [adding, setAdding] = useState<Shortage | null>(null);
   const [shortageItemId, setShortageItemId] = useState("");
   const [shortageDescription, setShortageDescription] = useState("");
+  useEffect(() => {
+    if (params.get("action") !== "registrar") return;
+    openShortageForm();
+    setParams((current) => { current.delete("action"); return current; }, { replace: true });
+  }, [params, setParams]);
   const [addingUnitId, setAddingUnitId] = useState("");
   const [suggestionQuantities, setSuggestionQuantities] = useState<
     Record<string, string>

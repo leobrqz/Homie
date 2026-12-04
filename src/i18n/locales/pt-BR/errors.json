@@ -1,4 +1,5 @@
 {
+  "errors.cashEntryDirectMethod": "Esse registro exige um meio de pagamento direto. Compras no cartão devem ser registradas pelo fluxo de compra.",
   "errors.generic": "Não foi possível concluir esta ação. Tente novamente.",
   "errors.requestFailed": "Não foi possível conectar ao aplicativo local. Confira se ele está disponível e tente novamente.",
   "errors.invalidInput": "Algumas informações são inválidas. Revise os campos e tente novamente.",

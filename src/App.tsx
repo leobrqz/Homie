@@ -4,6 +4,7 @@ import { Link, Outlet, Route, Routes, useLocation } from "react-router";
 import { createPortal } from "react-dom";
 import {
   ArrowRight,
+  Plus,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronLeft,
@@ -70,6 +71,7 @@ const HistoryPage = lazy(() =>
     default: module.HistoryPage,
   })),
 );
+const ActivityPage = lazy(() => import("./features/activity/ActivityPage").then(({ ActivityPage }) => ({ default: ActivityPage })));
 const ReportsPage = lazy(() =>
   import("./features/insights").then((module) => ({
     default: module.ReportsPage,
@@ -78,6 +80,7 @@ const ReportsPage = lazy(() =>
 const ChatPage = lazy(() =>
   import("./features/chat/ChatPage").then((module) => ({ default: module.ChatPage })),
 );
+const RegisterSheet = lazy(() => import("./features/register/RegisterSheet").then((m) => ({ default: m.RegisterSheet })));
 
 function App() {
   const { t, i18n } = useTranslation();
@@ -185,7 +188,8 @@ export function ConnectedApp() {
             <Route path="compras" element={<ShoppingPage />} />
             <Route path="tarefas" element={<TasksPage />} />
             <Route path="contas" element={<FinancePage />} />
-            <Route path="historico" element={<HistoryPage />} />
+            <Route path="historico" element={<ActivityPage />} />
+            <Route path="historico/avancado" element={<HistoryPage />} />
             <Route path="relatorios" element={<ReportsPage />} />
             <Route path="assistente" element={<ChatPage />} />
             <Route path="agenda" element={<AgendaPage />} />
@@ -215,7 +219,18 @@ export function LocalAppLayout({
     () => getActiveMemberId() ?? context.memberId,
   );
   const location = useLocation();
+  const [registerOpen, setRegisterOpen] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("registrar") !== "1") return;
+    setRegisterOpen(true);
+    const params = new URLSearchParams(location.search);
+    params.delete("registrar");
+    const next = `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`;
+    window.history.replaceState(window.history.state, "", next);
+  }, [location.pathname, location.search, location.hash]);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileFooterMenuRef = useRef<HTMLButtonElement>(null);
+  const menuReturnFocusRef = useRef<"header" | "footer">("header");
   const firstNavRef = useRef<HTMLAnchorElement>(null);
   const compactMemberTriggerRef = useRef<HTMLButtonElement>(null);
   const compactMemberSelectRef = useRef<HTMLSelectElement>(null);
@@ -236,7 +251,7 @@ export function LocalAppLayout({
   useEffect(() => {
     if (!mobileOpen) return;
 
-    const trigger = menuTriggerRef.current;
+    const returnFocus = menuReturnFocusRef.current === "footer" ? mobileFooterMenuRef.current : menuTriggerRef.current;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMobileOpen(false);
     };
@@ -244,7 +259,7 @@ export function LocalAppLayout({
     requestAnimationFrame(() => firstNavRef.current?.focus());
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      trigger?.focus();
+      returnFocus?.focus();
     };
   }, [mobileOpen]);
 
@@ -469,6 +484,7 @@ export function LocalAppLayout({
             {t("navigation.settings")}
           </NavLink>
         </nav>
+        {!isMobile && <button className="sidebar-register" onClick={() => setRegisterOpen(true)}><Plus size={18} />{t("register.title")}</button>}
         <div className="sidebar-bottom">
           {compactDesktop ? <div className="profile-line compact-profile-line">
             <button
@@ -577,22 +593,18 @@ export function LocalAppLayout({
       )}
       <div className={`main-column${location.pathname === "/assistente" ? " main-column-chat" : ""}`}>
         <header className="mobile-header">
-          <button
-            ref={menuTriggerRef}
-            className="icon-button"
-            aria-label={t("action.openMenu")}
-            aria-expanded={mobileOpen}
-            aria-controls="primary-navigation"
-            onClick={() => setMobileOpen(true)}
-          >
-            <Menu size={20} />
-          </button>
           <Brand />
         </header>
         <main className={`page${location.pathname === "/assistente" ? " page-chat" : ""}`}>
           <Outlet context={{ activeMemberId }} />
         </main>
       </div>
+      <nav className="mobile-bottom-nav" aria-label={t("navigation.label")}>
+        <Link to="/" aria-current={location.pathname === "/" ? "page" : undefined}><Home size={20}/><span>{t("navigation.homeShort")}</span></Link>
+        <button className="mobile-register" onClick={() => setRegisterOpen(true)}><span><Plus size={20}/></span>{t("register.title")}</button>
+        <button ref={mobileFooterMenuRef} onClick={() => { menuReturnFocusRef.current = "footer"; setMobileOpen(true); }} aria-expanded={mobileOpen}><Menu size={20}/><span>{t("navigation.menuShort")}</span></button>
+      </nav>
+      {registerOpen && <Suspense fallback={null}><RegisterSheet members={members.filter((m) => !m.archivedAt)} activeMemberId={activeMemberId} onClose={() => setRegisterOpen(false)} /></Suspense>}
     </div>
   );
 }
