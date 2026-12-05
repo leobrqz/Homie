@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WindowsUpdateSnapshot } from "../src/features/updates/windows-update-contract.js";
 import { ApiError } from "./core/errors.js";
 
-const REPOSITORY = "https://github.com/leobrqz/OurHome";
+const RELEASE_FEED = "https://github.com/leobrqz/Homie/releases/latest/download/";
 const APP_ID = "ourhome";
 const require = createRequire(import.meta.url);
 
@@ -33,7 +33,7 @@ export function createDesktopUpdateController(
   const locator = readLocator();
   const velopack = requireVelopack();
   const manager = new velopack.UpdateManager(
-    new velopack.GithubSource(REPOSITORY, undefined, false),
+    new velopack.HttpSource(RELEASE_FEED),
     undefined,
     locator,
   );
@@ -186,7 +186,7 @@ export function registerDesktopUpdateRoutes(
 }
 
 type VelopackModule = {
-  GithubSource: new (repository: string, token?: string, prerelease?: boolean) => unknown;
+  HttpSource: new (url: string) => unknown;
   UpdateManager: new (source: unknown, options: undefined, locator: VelopackLocator) => {
     getAppId(): string;
     getCurrentVersion(): string;

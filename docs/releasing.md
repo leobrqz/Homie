@@ -8,7 +8,7 @@ Não é necessária chave privada nem certificado de assinatura externo. O APK `
 
 O publicador verifica continuidade do fingerprint SHA-256 Android. Na primeira publicação, informe `OURHOME_ANDROID_SIGNER_SHA256` com o fingerprint confiável; esse valor é uma referência pública de integridade, não uma chave de assinatura. Não regenere o `debug.keystore` nem o inclua no Git, logs, notas ou artefatos.
 
-O host consulta releases estaveis com PackageId `ourhome` e canal `win-x64` usando a biblioteca Velopack incluida. As atualizacoes sao coordenadas entre o launcher da bandeja e o processo Node para que a API/SQLite fechem antes do apply e a versao atual reinicie.
+O host consulta o feed Velopack estatico em `https://github.com/leobrqz/Homie/releases/latest/download/` com PackageId `ourhome` e canal `win-x64`, usando a biblioteca Velopack incluida. As atualizacoes sao coordenadas entre o launcher da bandeja e o processo Node para que a API/SQLite fechem antes do apply e a versao atual reinicie.
 
 ## Versionamento
 
@@ -59,4 +59,4 @@ powershell -NoProfile -File scripts/publish-release.ps1 -Publish -Version '<vers
 
 Use `-Publish` somente quando a publicação for explicitamente solicitada. O publicador exige `main` limpo e sincronizado, valida autenticação GitHub, cria ou retoma um draft e envia os seis ativos. Antes de publicar, baixa os ativos do draft e compara pacote, metadados, certificados, feed e bytes com os artefatos locais validados. Em caso de divergência, interrompe e deixa o draft sem publicar. Tags e releases publicadas são imutáveis.
 
-O Android e o host Windows consultam somente releases estáveis. O Android valida manifesto, versão, SDK, ABI, tamanho, SHA-256 e certificado. O Windows usa o GitHub como fonte Velopack estável para `ourhome`/`win-x64`; o usuário confirma download e reinício para instalar. A identidade do pacote e o canal devem permanecer fixos para que os hosts existentes continuem recebendo atualizações.
+O Android e o host Windows consultam somente releases estáveis. O Android valida manifesto, versão, SDK, ABI, tamanho, SHA-256 e certificado. O Windows usa o feed Velopack estático publicado na release estável para `ourhome`/`win-x64`; o usuário confirma download e reinício para instalar. A identidade do pacote e o canal devem permanecer fixos para que os hosts existentes continuem recebendo atualizações.
