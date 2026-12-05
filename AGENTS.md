@@ -35,7 +35,8 @@
 - O launcher Windows registra automaticamente a pasta `current` do pacote no Path do usuário, de forma idempotente, sem admin, preservando entradas existentes e notificando processos Windows. Falhas devem ser registradas sem impedir a API; valide Path/registro usando armazenamento de teste, sem alterar o Path persistente real.
 
 - Preserve a configuração de rede do computador durante desenvolvimento, revisão e validação: não altere, reinicie, desative ou inspecione Tailscale, adaptadores, rotas, firewall ou serviços de rede. O código trata endereços Tailscale somente como dados fornecidos pela API do sistema e mantém o listener limitado ao endereço explicitamente escolhido.
-- Para o Homie, valide o APK exclusivamente em aparelho Android físico pareado na rede privada selecionada. Execute testes automatizados do aplicativo e da API e verifique layout em viewport web de celular. Execute testes de rede no host Windows isolado. Quando o aparelho estiver indisponível, registre a validação física pendente. Emulador Android fica fora da implementação e da validação.
+- Use o Playwright local em modo headless, com uma sessão separada do navegador, para validar o layout, a navegação e os formulários do Homie em desktop e em viewport móvel. Capture screenshots para registrar problemas de interface e use dados de teste nos fluxos com gravação. Mantenha os testes automatizados do aplicativo e da API e execute testes de rede no host Windows isolado.
+- **Não use emulador Android no Homie.** Valide o APK e as integrações nativas, como câmera, pareamento por QR, descoberta na rede e atualização do APK, exclusivamente em um Android físico pareado na rede privada selecionada. Quando o aparelho estiver indisponível, avance com as verificações web e de API e registre a validação física pendente.
 
 ## Versionamento e releases
 
