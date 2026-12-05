@@ -15,6 +15,7 @@
   <a href="#android">Android</a> &nbsp;·&nbsp;
   <a href="#homie-cli">Homie CLI</a> &nbsp;·&nbsp;
   <a href="#build-and-develop">Build</a> &nbsp;·&nbsp;
+  <a href="https://homie.sourceforge.io/">Project website</a> &nbsp;·&nbsp;
   <a href="#repository">Repository</a>
 </p>
 
