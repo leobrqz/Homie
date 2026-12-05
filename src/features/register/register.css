@@ -1,0 +1,41 @@
+.quick-register-sheet .register-heading .icon-button {
+  width: 44px;
+  height: 44px;
+}
+.quick-register-sheet .register-options {
+  gap: 0;
+}
+.quick-register-sheet .register-options button {
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.quick-register-sheet .register-options button:last-child {
+  border-bottom: 0;
+}
+.quick-register-sheet .register-options span {
+  min-width: 0;
+}
+.quick-register-sheet .register-options strong,
+.quick-register-sheet .register-options small {
+  overflow-wrap: anywhere;
+}
+.quick-register-sheet .register-back {
+  min-height: 44px;
+}
+.quick-register-sheet .register-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.quick-register-sheet .register-form-grid label,
+.quick-register-sheet .register-form-grid input,
+.quick-register-sheet .register-form-grid select,
+.quick-register-sheet .register-input-icon {
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .quick-register-sheet .register-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quick-register-sheet .register-form-grid label:nth-child(2) {
+    grid-column: auto;
+  }
+}

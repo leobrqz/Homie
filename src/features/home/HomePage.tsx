@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -25,6 +25,10 @@ import {
   visibleActivityAmountCents,
   type ActivityScope,
 } from "../activity/activity-query";
+import {
+  activityTitle,
+  formatActivityRegistration,
+} from "../activity/activity-display";
 import { historyStatusLabel } from "../insights/history-labels";
 import "./home.css";
 
@@ -59,13 +63,24 @@ export function HomePage() {
       ? rawScope
       : "all";
   const [showPaymentHelp, setShowPaymentHelp] = useState(false);
+  const paymentHelpRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!showPaymentHelp) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setShowPaymentHelp(false);
+      if (event.key !== "Escape") return;
+      setShowPaymentHelp(false);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!paymentHelpRef.current?.contains(event.target as Node | null)) {
+        setShowPaymentHelp(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
   }, [showPaymentHelp]);
   useEffect(() => {
     if (!monthParam || isMonthValue(monthParam)) return;
@@ -107,6 +122,10 @@ export function HomePage() {
   const hasKnownDue = openCharges.some(
     (row) => row.expectedCents != null || row.billedCents != null,
   );
+  const showIncome =
+    summary.isLoading ||
+    summary.isError ||
+    (summary.data?.receivedCents ?? 0) > 0;
   const pendingShopping =
     pantry.data?.shopping.filter((row) => row.status === "open") ?? [];
   const openShortages =
@@ -190,6 +209,7 @@ export function HomePage() {
             <div className="extract-card-label">
               {t("home:finance.paid")}
               <button
+                ref={paymentHelpRef}
                 type="button"
                 className="extract-help"
                 aria-label={t("home:finance.helpLabel")}
@@ -198,17 +218,22 @@ export function HomePage() {
                 aria-describedby={
                   showPaymentHelp ? "extract-payment-help" : undefined
                 }
-                title={t("home:finance.help")}
-                onPointerEnter={() => setShowPaymentHelp(true)}
+                onPointerEnter={(event) => {
+                  if (event.pointerType !== "touch") setShowPaymentHelp(true);
+                }}
                 onPointerLeave={(event) => {
-                  if (!event.currentTarget.matches(":focus"))
+                  if (
+                    event.pointerType !== "touch" &&
+                    !event.currentTarget.matches(":focus")
+                  ) {
                     setShowPaymentHelp(false);
+                  }
                 }}
                 onFocus={() => setShowPaymentHelp(true)}
                 onBlur={() => setShowPaymentHelp(false)}
                 onClick={() => setShowPaymentHelp(true)}
               >
-                <Info size={17} />
+                <Info size={18} aria-hidden="true" />
               </button>
             </div>
             {summary.isLoading ? (
@@ -237,14 +262,16 @@ export function HomePage() {
               </p>
             )}
             <div className="extract-card-stats">
-              <div>
-                <span>{t("home:finance.income")}</span>
-                <strong>
-                  {summary.isLoading || summary.isError
-                    ? "—"
-                    : formatMoney(summary.data?.receivedCents ?? 0)}
-                </strong>
-              </div>
+              {showIncome && (
+                <div>
+                  <span>{t("home:finance.income")}</span>
+                  <strong>
+                    {summary.isLoading || summary.isError
+                      ? "—"
+                      : formatMoney(summary.data?.receivedCents ?? 0)}
+                  </strong>
+                </div>
+              )}
               <div>
                 <span>{t("home:finance.due")}</span>
                 <strong>
@@ -287,46 +314,6 @@ export function HomePage() {
               <ArrowRight size={16} />
             </Link>
           )}
-          <section
-            className="home-mobile-next"
-            aria-labelledby="home-mobile-next-title"
-          >
-            <div className="home-section-heading">
-              <h2 id="home-mobile-next-title">{t("home:upcoming.title")}</h2>
-              <Link to="/agenda">
-                {t("home:upcoming.agenda")} <ArrowRight size={14} />
-              </Link>
-            </div>
-            <div className="home-next-list">
-              {nextDays
-                .slice(0, 1)
-                .map(({ id, title, detail, to, icon: Icon }) => (
-                  <Link key={id} to={to}>
-                    <span className="home-small-icon">
-                      <Icon size={16} />
-                    </span>
-                    <span>
-                      <strong>{title}</strong>
-                      <small>{detail}</small>
-                    </span>
-                    <ArrowRight size={15} />
-                  </Link>
-                ))}
-              {!nextDays.length && (tasks.isLoading || pantry.isLoading) && (
-                <p role="status">{upcomingFeedback}</p>
-              )}
-              {!nextDays.length && (tasks.isError || pantry.isError) && (
-                <button className="home-upcoming-retry" onClick={retryUpcoming}>
-                  {t("common:action.retry")}
-                </button>
-              )}
-              {!nextDays.length &&
-                !tasks.isLoading &&
-                !pantry.isLoading &&
-                !tasks.isError &&
-                !pantry.isError && <p>{upcomingFeedback}</p>}
-            </div>
-          </section>
           <section
             className="home-activity"
             aria-labelledby="home-activity-title"
@@ -373,8 +360,50 @@ export function HomePage() {
               <ActivityRows
                 rows={(activity.data?.rows ?? []).slice(0, 5)}
                 month={month}
+                activityScope={activityScope}
+                timezone={timezone}
               />
             )}
+          </section>
+          <section
+            className="home-mobile-next"
+            aria-labelledby="home-mobile-next-title"
+          >
+            <div className="home-section-heading">
+              <h2 id="home-mobile-next-title">{t("home:upcoming.title")}</h2>
+              <Link to="/agenda">
+                {t("home:upcoming.agenda")} <ArrowRight size={14} />
+              </Link>
+            </div>
+            <div className="home-next-list">
+              {nextDays
+                .slice(0, 1)
+                .map(({ id, title, detail, to, icon: Icon }) => (
+                  <Link key={id} to={to}>
+                    <span className="home-small-icon">
+                      <Icon size={16} />
+                    </span>
+                    <span>
+                      <strong>{title}</strong>
+                      <small>{detail}</small>
+                    </span>
+                    <ArrowRight size={15} />
+                  </Link>
+                ))}
+              {!nextDays.length && (tasks.isLoading || pantry.isLoading) && (
+                <p role="status">{upcomingFeedback}</p>
+              )}
+              {!nextDays.length && (tasks.isError || pantry.isError) && (
+                <button className="home-upcoming-retry" onClick={retryUpcoming}>
+                  {t("common:action.retry")}
+                </button>
+              )}
+              {!nextDays.length &&
+                !tasks.isLoading &&
+                !pantry.isLoading &&
+                !tasks.isError &&
+                !pantry.isError && <p>{upcomingFeedback}</p>}
+            </div>
           </section>
         </div>
         <aside className="home-next-column">
@@ -431,7 +460,17 @@ export function HomePage() {
   );
 }
 
-function ActivityRows({ rows, month }: { rows: HistoryRow[]; month: string }) {
+function ActivityRows({
+  rows,
+  month,
+  activityScope,
+  timezone,
+}: {
+  rows: HistoryRow[];
+  month: string;
+  activityScope: ActivityScope;
+  timezone: string;
+}) {
   const { t } = useTranslation("insights");
   const groups = new Map<string, HistoryRow[]>();
   rows.forEach((row) => {
@@ -451,8 +490,11 @@ function ActivityRows({ rows, month }: { rows: HistoryRow[]; month: string }) {
           </h3>
           {entries.map((row) => {
             const amount = visibleActivityAmountCents(row);
-            const title =
-              row.type === "movement" ? row.title.split(": ")[0] : row.title;
+            const title = activityTitle(
+              row,
+              t("history.type.purchase"),
+              t("history.type.payment"),
+            );
             const label = row.status
               ? historyStatusLabel(row.type, row.status, t)
               : t(`history.type.${row.type}`);
@@ -462,15 +504,19 @@ function ActivityRows({ rows, month }: { rows: HistoryRow[]; month: string }) {
               row.type === "movement" && row.quantity
                 ? `${row.quantity} ${row.unitName ?? ""}`
                 : "",
-              row.occurredOn && row.createdAt.slice(0, 10) !== row.occurredOn
+              row.occurredOn
                 ? t("activity.registered", {
-                    date: formatDay(row.createdAt.slice(0, 10), getAppLocale()),
+                    date: formatActivityRegistration(row, timezone),
                   })
                 : "",
             ]
               .filter(Boolean)
               .join(" · ");
-            const target = new URLSearchParams({ registro: row.id, month });
+            const target = new URLSearchParams({
+              registro: row.id,
+              month,
+              ...(activityScope === "all" ? {} : { scope: activityScope }),
+            });
             return (
               <Link
                 key={`${row.type}:${row.id}`}

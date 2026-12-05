@@ -43,6 +43,7 @@ import { Field, Input, Select } from "../../components/ui/Field";
 import { HistoryReason } from "./HistoryReason";
 import {
   getHistoryStatusFilterLabels,
+  historyTitle,
   historyStatusLabel,
   getHistoryTypeLabels,
   localizeHistoryCsv,
@@ -865,7 +866,9 @@ export function HistoryPage() {
                       <Link
                         className="insight-open"
                         to={row.source.path}
-                        aria-label={t("history.openRecord", { title: row.title })}
+                        aria-label={t("history.openRecord", {
+                          title: historyTitle(row, t("history.type.payment")),
+                        })}
                       >
                         <Eye size={15} />
                         {t("Detalhe")}</Link>
@@ -900,6 +903,7 @@ export function HistoryPage() {
   );
 }
 function cell(row: HistoryRow, col: string, fields: CustomFieldDefinition[], t: Translate) {
+  if (col === "title") return historyTitle(row, t("history.type.payment"));
   const field = fields.find((item) => item.id === col);
   if (field) return formatFieldValue(row.fields[col], field, t);
   const value = (row as unknown as Record<string, unknown>)[col];
@@ -1402,7 +1406,7 @@ export function ReportsPage() {
                           return row ? (
                             <li key={id}>
                               <Link to={row.source.path}>
-                                {row.title} ·{" "}
+                                {historyTitle(row, t("history.type.payment"))} ·{" "}
                                 {dateLabel(row.occurredOn ?? row.paidOn, t)} ·{" "}
                                 {row.amountCents === null
                                   ? t("value.unavailable")

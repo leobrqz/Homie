@@ -1,7 +1,24 @@
-import type { HistoryType } from "../../../shared/insights";
+import type { HistoryRow, HistoryType } from "../../../shared/insights";
 import type { TFunction } from "i18next";
 
 export type Translate = TFunction<"insights">;
+
+const generatedPaymentPrefix = "Pagamento: ";
+
+export function historyTitle(
+  row: Pick<HistoryRow, "type" | "title" | "status" | "personRole">,
+  paymentLabel: string,
+) {
+  const isPayment =
+    row.type === "payment" ||
+    (row.type === "audit" &&
+      row.status === "voided" &&
+      row.personRole === "payer");
+  if (!isPayment || !row.title.startsWith(generatedPaymentPrefix)) {
+    return row.title;
+  }
+  return `${paymentLabel}: ${row.title.slice(generatedPaymentPrefix.length)}`;
+}
 
 export function getHistoryTypeLabels(t: Translate): Record<HistoryType, string> {
   return {

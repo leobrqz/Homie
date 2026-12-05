@@ -18,7 +18,7 @@ import type { HistoryRow, HistoryType } from "../../../shared/insights";
 import { todayInTimezone } from "../../../shared/dates";
 import { getAppLocale } from "../../i18n";
 import { api } from "../../lib/api";
-import { formatCurrency } from "../../lib/format";
+import { formatCurrency, formatDate } from "../../lib/format";
 import { HistoryReason } from "../insights/HistoryReason";
 import { historyStatusLabel } from "../insights/history-labels";
 import { financeSummaryKey } from "../home/data";
@@ -28,6 +28,7 @@ import {
   type ActivityScope,
   visibleActivityAmountCents,
 } from "./activity-query";
+import { activityTitle, formatActivityRegistration } from "./activity-display";
 import "./activity.css";
 
 type ActivityRow = Omit<HistoryRow, "type"> & { type: HistoryType | "cash" };
@@ -38,7 +39,19 @@ type ActivityResponse = {
   pageSize?: number;
 };
 type Summary = { month: string; paidCents: number; receivedCents: number };
+type ActivityLocationState = {
+  savedRegistration?: unknown;
+  activityDetail?: boolean;
+};
+type ActivityScrollPosition = {
+  locationKey: string;
+  recordId: string;
+  windowTop: number;
+  containerTop: number;
+  dialogTop: number;
+};
 const moneyValue = (cents: number) => formatCurrency(cents / 100);
+let originScrollPosition: ActivityScrollPosition | null = null;
 
 export function ActivityPage() {
   const { t } = useTranslation(["insights", "home", "common"]);
@@ -61,13 +74,14 @@ export function ActivityPage() {
   );
   const localContext = useLocalContext();
   const returnFocus = useRef<HTMLElement | null>(null);
+  const previousSelectedId = useRef<string | null>(null);
   const dialogCloseRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const selectedId = params.get("registro");
+  const locationState = location.state as ActivityLocationState | null;
   const savedRegistration =
-    typeof (location.state as { savedRegistration?: unknown } | null)
-      ?.savedRegistration === "string"
-      ? (location.state as { savedRegistration: string }).savedRegistration
+    typeof locationState?.savedRegistration === "string"
+      ? locationState.savedRegistration
       : null;
   useEffect(() => {
     if (!savedRegistration) return;
@@ -108,9 +122,9 @@ export function ActivityPage() {
     ),
     retry: false,
   });
-  const dateToday = todayInTimezone(
-    localContext.data?.context?.timezone ?? "America/Sao_Paulo",
-  );
+  const timezone =
+    localContext.data?.context?.timezone ?? "America/Sao_Paulo";
+  const dateToday = todayInTimezone(timezone);
   const monthParam = params.get("month");
   const month =
     monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)
@@ -133,6 +147,42 @@ export function ActivityPage() {
     });
     return [...map];
   }, [feed.data?.rows]);
+  useEffect(() => {
+    if (!feed.data || !selected) return;
+    const position = originScrollPosition;
+    if (
+      position?.locationKey !== location.key ||
+      position.recordId !== selected.id
+    ) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (originScrollPosition !== position) return;
+      window.scrollTo(0, position.windowTop);
+      const container = document.querySelector<HTMLElement>(".main-column");
+      if (container) container.scrollTop = position.containerTop;
+      const dialog = document.querySelector<HTMLElement>(".activity-dialog");
+      if (dialog) dialog.scrollTop = position.dialogTop;
+      const origin = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-activity-origin]"),
+      ).find((item) => item.dataset.activityOrigin === position.recordId);
+      origin?.focus({ preventScroll: true });
+      originScrollPosition = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [feed.data, location.key, selected]);
+  function rememberOriginPosition() {
+    if (!selectedId) return;
+    originScrollPosition = {
+      locationKey: location.key,
+      recordId: selectedId,
+      windowTop: window.scrollY,
+      containerTop:
+        document.querySelector<HTMLElement>(".main-column")?.scrollTop ?? 0,
+      dialogTop:
+        document.querySelector<HTMLElement>(".activity-dialog")?.scrollTop ?? 0,
+    };
+  }
   function changeFilter(patch: {
     scope?: ActivityScope;
     direction?: "in" | "out" | null;
@@ -150,6 +200,14 @@ export function ActivityPage() {
     }
     setParams(next, { replace: patch.search !== undefined });
   }
+  function clearFilters() {
+    const next = new URLSearchParams(params);
+    next.delete("q");
+    next.delete("scope");
+    next.delete("direction");
+    next.delete("page");
+    setParams(next);
+  }
   function changePage(value: number) {
     const next = new URLSearchParams(params);
     if (value <= 1) next.delete("page");
@@ -160,25 +218,47 @@ export function ActivityPage() {
     returnFocus.current = target;
     const next = new URLSearchParams(params);
     next.set("registro", row.id);
-    setParams(next);
+    setParams(next, {
+      replace: Boolean(selectedId),
+      state: selectedId
+        ? locationState
+        : { ...locationState, activityDetail: true },
+    });
   }
   const closeDetail = useCallback(() => {
+    if (locationState?.activityDetail) {
+      navigate(-1);
+      return;
+    }
     const next = new URLSearchParams(params);
     next.delete("registro");
-    setParams(next);
-    requestAnimationFrame(() => {
-      if (returnFocus.current?.isConnected) returnFocus.current.focus();
-      else {
-        const row = Array.from(
-          document.querySelectorAll<HTMLElement>("[data-activity-id]"),
-        ).find((item) => item.dataset.activityId === selectedId);
-        (row ?? searchRef.current)?.focus();
-      }
+    setParams(next, { replace: true, state: null });
+  }, [locationState, navigate, params, setParams]);
+  useEffect(() => {
+    const closedId = previousSelectedId.current;
+    previousSelectedId.current = selectedId;
+    if (!closedId || selectedId) return;
+    const frame = requestAnimationFrame(() => {
+      const remembered = returnFocus.current;
+      const row = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-activity-id]"),
+      ).find((item) => item.dataset.activityId === closedId);
+      const target = remembered?.isConnected
+        ? remembered
+        : (row ?? searchRef.current);
+      target?.focus();
+      returnFocus.current = null;
     });
-  }, [params, selectedId, setParams]);
+    return () => cancelAnimationFrame(frame);
+  }, [selectedId]);
   useEffect(() => {
     if (!selectedId) return;
-    if (isMobile) requestAnimationFrame(() => dialogCloseRef.current?.focus());
+    const returningToOrigin =
+      originScrollPosition?.locationKey === location.key &&
+      originScrollPosition.recordId === selectedId;
+    if (isMobile && !returningToOrigin) {
+      requestAnimationFrame(() => dialogCloseRef.current?.focus());
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeDetail();
       if (event.key === "Tab" && isMobile) {
@@ -205,7 +285,7 @@ export function ActivityPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, closeDetail, isMobile]);
+  }, [selectedId, closeDetail, isMobile, location.key]);
   const header = (
     <header className="activity-heading">
       <h1>{t("activity.title")}</h1>
@@ -307,10 +387,20 @@ export function ActivityPage() {
       )}
     </>
   );
+  const hasActiveFilters = Boolean(
+    search || scope !== "all" || direction || page > 1,
+  );
+  const detailStatus = selected
+    ? null
+    : selectedLookup.isError
+      ? "error"
+      : selectedLookup.isSuccess
+        ? "missing"
+        : "loading";
   const totalPages = Math.max(1, Math.ceil((feed.data?.total ?? 0) / 100));
   const list = (
     <div className="activity-list-column">
-      {savedNotice && (
+      {savedNotice && !(isMobile && selectedId) && (
         <p className="activity-saved" role="status">
           {savedNotice}
         </p>
@@ -332,7 +422,16 @@ export function ActivityPage() {
         <div className="activity-state">
           <Search size={20} />
           <strong>{t("activity.empty")}</strong>
-          <p>{search ? t("activity.emptySearch") : t("activity.emptyHelp")}</p>
+          <p>
+            {hasActiveFilters
+              ? t("activity.emptyFiltered")
+              : t("activity.emptyHelp")}
+          </p>
+          {hasActiveFilters && (
+            <button type="button" onClick={clearFilters}>
+              {t("activity.clearFilters")}
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -349,6 +448,7 @@ export function ActivityPage() {
                     key={`${row.type}:${row.id}`}
                     row={row}
                     selected={row.id === selectedId}
+                    timezone={timezone}
                     onSelect={(event) => choose(row, event.currentTarget)}
                   />
                 ))}
@@ -383,17 +483,30 @@ export function ActivityPage() {
   );
   return (
     <div
-      className={`content-wrap activity-page${selected ? " has-detail" : ""}`}
+      className={`content-wrap activity-page${selectedId ? " has-detail" : ""}`}
     >
       {header}
       {summaryBar}
       <div className="activity-content">
         {list}
-        {selected && !isMobile && (
-          <ActivityDetail row={selected} close={closeDetail} />
-        )}
+        {selectedId && !isMobile &&
+          (selected ? (
+            <ActivityDetail
+              row={selected}
+              close={closeDetail}
+              onOrigin={rememberOriginPosition}
+              timezone={timezone}
+            />
+          ) : (
+            <ActivityDetailState
+              status={detailStatus ?? "loading"}
+              close={closeDetail}
+              retry={() => void selectedLookup.refetch()}
+              retryBusy={selectedLookup.isFetching}
+            />
+          ))}
       </div>
-      {selected && isMobile && (
+      {selectedId && isMobile && (
         <div
           className="activity-dialog-backdrop"
           onMouseDown={(event) => {
@@ -410,13 +523,34 @@ export function ActivityPage() {
               ref={dialogCloseRef}
               className="activity-close"
               type="button"
-              aria-label={t("activity.close")}
+              aria-label={t("activity.back")}
               onClick={closeDetail}
             >
               <ArrowLeft size={18} />
               {t("activity.back")}
             </button>
-            <ActivityDetail row={selected} close={closeDetail} dialog />
+            {savedNotice && (
+              <p className="activity-saved" role="status">
+                {savedNotice}
+              </p>
+            )}
+            {selected ? (
+              <ActivityDetail
+                row={selected}
+                close={closeDetail}
+                onOrigin={rememberOriginPosition}
+                timezone={timezone}
+                dialog
+              />
+            ) : (
+              <ActivityDetailState
+                status={detailStatus ?? "loading"}
+                close={closeDetail}
+                retry={() => void selectedLookup.refetch()}
+                retryBusy={selectedLookup.isFetching}
+                dialog
+              />
+            )}
           </section>
         </div>
       )}
@@ -435,10 +569,12 @@ export function ActivityPage() {
 function ActivityLine({
   row,
   selected,
+  timezone,
   onSelect,
 }: {
   row: ActivityRow;
   selected: boolean;
+  timezone: string;
   onSelect: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { t } = useTranslation("insights");
@@ -459,15 +595,21 @@ function ActivityLine({
         <RowIcon type={row.type} />
       </span>
       <span className="activity-row-text">
-        <strong>{displayTitle(row)}</strong>
+        <strong>
+          {activityTitle(
+            row,
+            t("history.type.purchase"),
+            t("history.type.payment"),
+          )}
+        </strong>
         <small>
           {label}
           {person ? ` · ${person}` : ""}
           {row.type === "movement" && row.quantity
             ? ` · ${row.quantity} ${row.unitName ?? ""}`
             : ""}
-          {row.occurredOn && row.createdAt.slice(0, 10) !== row.occurredOn
-            ? ` · ${t("activity.registered", { date: dateLabel(row.createdAt.slice(0, 10)) })}`
+          {row.occurredOn
+            ? ` · ${t("activity.registered", { date: formatActivityRegistration(row, timezone) })}`
             : ""}
         </small>
       </span>
@@ -485,22 +627,19 @@ function ActivityLine({
       ) : null}
     </button>
   );
-  function dateLabel(value: string) {
-    return new Intl.DateTimeFormat(getAppLocale(), {
-      day: "numeric",
-      month: "short",
-      timeZone: "UTC",
-    }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
-  }
 }
 
 function ActivityDetail({
   row,
   close,
+  onOrigin,
+  timezone,
   dialog = false,
 }: {
   row: ActivityRow;
   close: () => void;
+  onOrigin: () => void;
+  timezone: string;
   dialog?: boolean;
 }) {
   const { t } = useTranslation("insights");
@@ -531,7 +670,11 @@ function ActivityDetail({
           : t(`history.type.${row.type}`)}
       </span>
       <h2 id={dialog ? "activity-dialog-title" : "activity-detail-title"}>
-        {displayTitle(row)}
+        {activityTitle(
+          row,
+          t("history.type.purchase"),
+          t("history.type.payment"),
+        )}
       </h2>
       {amount != null && (
         <strong
@@ -562,10 +705,11 @@ function ActivityDetail({
             {t("activity.recorded")}
           </dt>
           <dd>
-            {new Intl.DateTimeFormat(getAppLocale(), {
-              dateStyle: "medium",
-              timeStyle: "short",
-            }).format(new Date(row.createdAt))}
+            {formatDate(
+              row.createdAt,
+              { dateStyle: "medium", timeStyle: "short" },
+              timezone,
+            )}
           </dd>
         </div>
         {(row.personName ?? row.payerName ?? row.createdByName) && (
@@ -599,20 +743,83 @@ function ActivityDetail({
           {t("activity.cashOrigin")}
         </span>
       ) : (
-        <Link className="activity-origin" to={row.source.path}>
+        <Link
+          className="activity-origin"
+          data-activity-origin={row.id}
+          to={row.source.path}
+          onClick={onOrigin}
+        >
           {t("activity.openOrigin")} <ArrowRight size={15} />
         </Link>
       )}
     </aside>
   );
 }
+
+function ActivityDetailState({
+  status,
+  close,
+  retry,
+  retryBusy,
+  dialog = false,
+}: {
+  status: "loading" | "error" | "missing";
+  close: () => void;
+  retry: () => void;
+  retryBusy: boolean;
+  dialog?: boolean;
+}) {
+  const { t } = useTranslation(["insights", "common"]);
+  const titleId = dialog ? "activity-dialog-title" : "activity-detail-title";
+  return (
+    <aside
+      className={`activity-detail${dialog ? " activity-detail-dialog" : ""}`}
+      aria-labelledby={titleId}
+    >
+      {!dialog && (
+        <button
+          type="button"
+          className="activity-close"
+          onClick={close}
+          aria-label={t("activity.close")}
+        >
+          <X size={17} />
+        </button>
+      )}
+      <div
+        className="activity-detail-status"
+        role={status === "error" ? "alert" : "status"}
+        aria-busy={status === "loading" || retryBusy}
+      >
+        {status !== "loading" && <CircleAlert size={20} />}
+        <h2 id={titleId}>
+          {status === "loading"
+            ? t("activity.detailLoading")
+            : status === "error"
+              ? t("activity.detailError")
+              : t("activity.detailNotFound")}
+        </h2>
+        {status !== "loading" && (
+          <p>
+            {status === "error"
+              ? t("activity.detailErrorHelp")
+              : t("activity.detailNotFoundHelp")}
+          </p>
+        )}
+        {status === "error" && (
+          <button type="button" disabled={retryBusy} onClick={retry}>
+            {t("common:action.retry")}
+          </button>
+        )}
+      </div>
+    </aside>
+  );
+}
+
 function RowIcon({ type }: { type: ActivityRow["type"] }) {
   if (["purchase", "shortage", "movement"].includes(type))
     return <ShoppingBasket size={17} />;
   if (["payment", "charge", "cash"].includes(type))
     return <CalendarDays size={17} />;
   return <Sparkles size={17} />;
-}
-function displayTitle(row: ActivityRow) {
-  return row.type === "movement" ? row.title.split(": ")[0] : row.title;
 }

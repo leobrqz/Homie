@@ -20,6 +20,7 @@ import { todayInTimezone } from "../../lib/format";
 import { useCatalog, useLocalContext } from "../local-context/hooks";
 import { Button } from "../../components/ui/Button";
 import { parseCashAmountCents } from "./parse-money";
+import "./register.css";
 
 type Member = { id: string; name: string };
 type Direction = "in" | "out";
@@ -101,7 +102,7 @@ export function RegisterSheet({
   }, [dateEdited, timezone]);
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!direction) return;
+    if (busyRef.current || !direction) return;
     const amountCents = parseCashAmountCents(amount);
     if (!title.trim() || amountCents == null) {
       setError(t("register.validation"));
@@ -152,13 +153,13 @@ export function RegisterSheet({
   };
   return (
     <div
-      className="register-backdrop"
+      className="register-backdrop quick-register-backdrop"
       onMouseDown={(event) => {
         if (!busy && event.target === event.currentTarget) onClose();
       }}
     >
       <section
-        className="register-sheet"
+        className="register-sheet quick-register-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="register-heading"
@@ -167,8 +168,9 @@ export function RegisterSheet({
           <h2 id="register-heading">{t("register.title")}</h2>
           <button
             ref={closeRef}
+            type="button"
             className="icon-button"
-            aria-label={t("action.closeMenu")}
+            aria-label={t("register.close")}
             disabled={busy}
             onClick={onClose}
           >
@@ -178,10 +180,8 @@ export function RegisterSheet({
         {!direction ? (
           <div className="register-options">
             <button
-              onClick={() => {
-                setDirection("out");
-                setTitle("");
-              }}
+              type="button"
+              onClick={() => setDirection("out")}
             >
               <ShoppingBasket size={20} />
               <span>
@@ -190,10 +190,8 @@ export function RegisterSheet({
               </span>
             </button>
             <button
-              onClick={() => {
-                setDirection("in");
-                setTitle("");
-              }}
+              type="button"
+              onClick={() => setDirection("in")}
             >
               <ArrowDownLeft size={20} />
               <span>
@@ -202,6 +200,7 @@ export function RegisterSheet({
               </span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 navigate("/compras?action=nova");
@@ -214,6 +213,7 @@ export function RegisterSheet({
               </span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 navigate("/estoque?action=consume");
@@ -226,6 +226,7 @@ export function RegisterSheet({
               </span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 navigate("/estoque?action=loss");
@@ -238,6 +239,7 @@ export function RegisterSheet({
               </span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 navigate("/faltas?action=registrar");
@@ -250,6 +252,7 @@ export function RegisterSheet({
               </span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 navigate("/tarefas?action=novo");
@@ -262,6 +265,7 @@ export function RegisterSheet({
               </span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 navigate("/tarefas?action=atividade");
@@ -274,9 +278,10 @@ export function RegisterSheet({
               </span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
-                navigate("/contas?status=abertas");
+                navigate("/contas?action=nova&status=abertas");
               }}
             >
               <Wallet size={20} />

@@ -40,6 +40,82 @@ describe("insight report dates and allocation", () => {
     expect(detail.json().rows[0]).toMatchObject({id:"cash-in",type:"cash"});
   });
 
+  it("uses a single ad hoc purchase line description in history search and detail", async () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    db.prepare(
+      "INSERT INTO households(id,name,timezone,created_at) VALUES('h','Casa','America/Sao_Paulo',?)",
+    ).run(at);
+    db.prepare(
+      "INSERT INTO members(id,household_id,name,created_at) VALUES('m','h','Ana',?)",
+    ).run(at);
+    db.prepare(
+      "INSERT INTO catalog_entries(id,household_id,kind,name,created_at) VALUES('unit','h','unit','unidade',?)",
+    ).run(at);
+    db.prepare(
+      "INSERT INTO pantry_items(id,household_id,name,unit_id,tracked,essential,occasional_zero_alert,created_at,created_by_member_id) VALUES('item','h','Arroz','unit',1,0,0,?,'m')",
+    ).run(at);
+    const addPurchase = db.prepare(
+      "INSERT INTO pantry_purchases(id,household_id,occurred_on,total_cents,paid_on,idempotency_key,payload_hash,created_at,created_by_member_id,payment_mode) VALUES(?, 'h', '2026-01-01', ?, '2026-01-01', ?, 'hash', ?, 'm', 'direct')",
+    );
+    addPurchase.run("purchase-ad-hoc", 1250, "purchase-ad-hoc-key", at);
+    addPurchase.run("purchase-item", 800, "purchase-item-key", at);
+    addPurchase.run("purchase-fallback", 300, "purchase-fallback-key", at);
+    const addLine = db.prepare(
+      "INSERT INTO pantry_purchase_lines(id,household_id,purchase_id,item_id,description,quantity,line_cents) VALUES(?, 'h', ?, ?, ?, 1000000, ?)",
+    );
+    addLine.run("line-ad-hoc", "purchase-ad-hoc", null, "Feira da praça", 1250);
+    addLine.run("line-item", "purchase-item", "item", null, 800);
+    addLine.run("line-fallback", "purchase-fallback", null, null, 300);
+
+    const history = await app.inject({ method: "GET", url: "/api/history" });
+    expect(history.statusCode).toBe(200);
+    expect(history.json().total).toBe(3);
+    const rows = history.json().rows as Array<Record<string, unknown>>;
+    expect(rows.find((row) => row.id === "purchase-ad-hoc")).toMatchObject({
+      type: "purchase",
+      title: "Feira da praça",
+      amountCents: 1250,
+      itemId: null,
+      source: { id: "purchase-ad-hoc", path: "/compras?id=purchase-ad-hoc" },
+    });
+    expect(rows.find((row) => row.id === "purchase-item")).toMatchObject({
+      title: "Arroz",
+      amountCents: 800,
+      itemId: "item",
+    });
+    expect(rows.find((row) => row.id === "purchase-fallback")).toMatchObject({
+      title: "Compra",
+      amountCents: 300,
+    });
+
+    const search = await app.inject({
+      method: "GET",
+      url: `/api/history?q=${encodeURIComponent(
+        JSON.stringify({ q: "Feira da praça", type: ["purchase"] }),
+      )}`,
+    });
+    expect(search.statusCode).toBe(200);
+    expect(search.json().total).toBe(1);
+    expect(search.json().rows).toHaveLength(1);
+    expect(search.json().rows[0]).toMatchObject({
+      id: "purchase-ad-hoc",
+      title: "Feira da praça",
+    });
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/history?q=${encodeURIComponent(
+        JSON.stringify({ recordId: "purchase-ad-hoc", type: ["purchase"] }),
+      )}`,
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().total).toBe(1);
+    expect(detail.json().rows[0]).toMatchObject({
+      id: "purchase-ad-hoc",
+      title: "Feira da praça",
+    });
+  });
+
   it("shows only effective money directions and omits purchase stock side effects from activity", async () => {
     const at = "2026-01-01T00:00:00.000Z";
     db.prepare("INSERT INTO households(id,name,timezone,created_at) VALUES('h','Casa','America/Sao_Paulo',?)").run(at);

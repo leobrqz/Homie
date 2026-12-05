@@ -463,7 +463,7 @@ function historyRows(
     const total = p.total_cents;
     const sum = db
       .prepare(
-        "SELECT SUM(line_cents) n,COUNT(*) c,COUNT(line_cents) priced,COUNT(DISTINCT item_id) itemCount,MIN(item_id) itemId,COUNT(DISTINCT i.category_id) categoryCount,MIN(i.category_id) categoryId,SUM(base_quantity) baseQuantity,MIN(base_unit_id) baseUnitId,COUNT(DISTINCT base_unit_id) baseUnitCount FROM pantry_purchase_lines l LEFT JOIN pantry_items i ON i.id=l.item_id AND i.household_id=l.household_id WHERE l.household_id=? AND l.purchase_id=?",
+        "SELECT SUM(line_cents) n,COUNT(*) c,COUNT(line_cents) priced,COUNT(DISTINCT item_id) itemCount,MIN(item_id) itemId,MIN(l.description) description,COUNT(DISTINCT i.category_id) categoryCount,MIN(i.category_id) categoryId,SUM(base_quantity) baseQuantity,MIN(base_unit_id) baseUnitId,COUNT(DISTINCT base_unit_id) baseUnitCount FROM pantry_purchase_lines l LEFT JOIN pantry_items i ON i.id=l.item_id AND i.household_id=l.household_id WHERE l.household_id=? AND l.purchase_id=?",
       )
       .get(h, p.id) as {
       n: number | null;
@@ -471,6 +471,7 @@ function historyRows(
       priced: number;
       itemCount: number;
       itemId: string | null;
+      description: string | null;
       categoryCount: number;
       categoryId: string | null;
       baseQuantity: number | null;
@@ -487,7 +488,9 @@ function historyRows(
         title:
           sum.itemCount === 1
             ? (label(ctx, h, "pantry_items", sum.itemId) ?? "Compra")
-            : "Compra",
+            : sum.c === 1 && sum.itemCount === 0 && sum.description
+              ? sum.description
+              : "Compra",
         occurredOn: p.occurred_on,
         paidOn: p.paid_on,
         createdAt: p.created_at,
