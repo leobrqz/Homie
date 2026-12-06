@@ -89,6 +89,11 @@ export function ShoppingPage() {
   const [storeId, setStoreId] = useState("");
   const [paymentMethodId, setPaymentMethodId] = useState("");
   const [instrumentId, setInstrumentId] = useState("");
+  const purchaseFormRef = useRef<HTMLFormElement>(null);
+  const purchaseTitleRef = useRef<HTMLHeadingElement>(null);
+  const purchaseTriggerRef = useRef<HTMLElement | null>(null);
+  const purchaseWasOpen = useRef(false);
+  const [focusLineKey, setFocusLineKey] = useState<string | null>(null);
   const shoppingHistory = useQuery({
     queryKey: ["pantry-shopping-history"],
     queryFn: () => api<Shopping[]>("/api/pantry/shopping/history"),
@@ -99,6 +104,36 @@ export function ShoppingPage() {
       api<import("./types").Shortage[]>("/api/pantry/shortages/history"),
     enabled: Boolean(editingPurchase),
   });
+  useEffect(() => {
+    const wasOpen = purchaseWasOpen.current;
+    purchaseWasOpen.current = purchaseOpen;
+    if (!wasOpen && purchaseOpen) {
+      const isMobile =
+        window.matchMedia?.("(max-width: 720px)").matches ??
+        window.innerWidth <= 720;
+      if (isMobile) purchaseFormRef.current?.scrollIntoView?.({ block: "start" });
+      purchaseTitleRef.current?.focus({ preventScroll: true });
+    }
+    if (wasOpen && !purchaseOpen) {
+      const trigger = purchaseTriggerRef.current;
+      if (trigger?.isConnected) {
+        trigger.focus({ preventScroll: true });
+        trigger.scrollIntoView?.({ block: "nearest" });
+      } else {
+        document
+          .querySelector<HTMLButtonElement>(".pantry-toolbar > .button-primary")
+          ?.focus({ preventScroll: true });
+      }
+    }
+  }, [purchaseOpen]);
+  useEffect(() => {
+    if (!focusLineKey) return;
+    const selector = '.pantry-purchase-line[data-purchase-line="' + focusLineKey + '"] select';
+    const select = document.querySelector<HTMLSelectElement>(selector);
+    select?.focus({ preventScroll: true });
+    select?.scrollIntoView?.({ block: "nearest" });
+    setFocusLineKey(null);
+  }, [focusLineKey, lines]);
   useEffect(() => {
     if (params.get("action") === "nova" && !purchaseOpen) {
       openDirectPurchase();
@@ -112,13 +147,14 @@ export function ShoppingPage() {
     }
   }, [params, purchaseOpen, setParams]);
   useEffect(() => {
+    if (purchaseOpen) return;
     const id = params.get("id");
     if (id && data?.purchases.some((p) => p.id === id)) {
       document
         .getElementById(`purchase-${id}`)
         ?.scrollIntoView({ block: "center" });
     }
-  }, [params, data?.purchases]);
+  }, [params, data?.purchases, purchaseOpen]);
   const idem = useRef<{ signature: string; key: string } | null>(null);
   const items = data?.items ?? [];
   const openRows = data?.shopping ?? [];
@@ -236,6 +272,10 @@ export function ShoppingPage() {
     [data?.shortages],
   );
   function openSelectedPurchase() {
+    purchaseTriggerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     const chosen = openRows.filter((row) => selectedIds.includes(row.id));
     setEditingPurchase(null);
     setStoreId("");
@@ -260,6 +300,10 @@ export function ShoppingPage() {
     setListForm(false);
   }
   function openDirectPurchase() {
+    purchaseTriggerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     setLines([blankLine()]);
     setEditingPurchase(null);
     setStoreId("");
@@ -269,6 +313,10 @@ export function ShoppingPage() {
     setListForm(false);
   }
   function editPurchase(row: Purchase) {
+    purchaseTriggerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     setEditingPurchase(row);
     setStoreId(row.storeId ?? "");
     setPaymentMethodId(row.paymentMethodId ?? "");
@@ -641,12 +689,13 @@ export function ShoppingPage() {
       )}
       {purchaseOpen && (
         <form
+          ref={purchaseFormRef}
           className="pantry-form pantry-purchase-form"
           onSubmit={submitPurchase}
         >
           <div className="pantry-form-title">
             <div>
-              <h2>
+              <h2 ref={purchaseTitleRef} tabIndex={-1}>
                 {t(editingPurchase ? "shopping.purchase.title.edit" : "shopping.purchase.title.create")}
               </h2>
               <p>
@@ -655,7 +704,7 @@ export function ShoppingPage() {
                   : t("shopping.purchase.description.create")}
               </p>
             </div>
-            <Button variant="quiet" onClick={() => setPurchaseOpen(false)}>
+            <Button type="button" variant="quiet" onClick={() => setPurchaseOpen(false)}>
               {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
@@ -727,71 +776,94 @@ export function ShoppingPage() {
                 {t("Vincule ao catálogo para atualizar o estoque automaticamente.")}</p>
             </div>
             <Button
+              type="button"
               variant="secondary"
-              onClick={() => setLines((rows) => [...rows, blankLine()])}
+              onClick={() => {
+                const line = blankLine();
+                setLines((rows) => [...rows, line]);
+                setFocusLineKey(line.key);
+              }}
             >
               <Plus size={14} />
               {t("Adicionar item")}</Button>
           </div>
           <div className="pantry-purchase-lines">
             {lines.map((line, index) => (
-              <div className="pantry-purchase-line" key={line.key}>
+              <div
+                className="pantry-purchase-line"
+                data-purchase-line={line.key}
+                key={line.key}
+              >
                 <span className="pantry-line-number">{index + 1}</span>
-                <Field label={t("Item")}>
-                  <Select
-                    value={line.itemId}
-                    onChange={(event) => onItemChange(line, event.target.value)}
-                  >
-                    <option value="">{t("Descrição avulsa")}</option>
-                    {items.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                {!line.itemId && (
-                  <Field label={t("Descrição")}>
-                    <Input
-                      value={line.description}
-                      onChange={(e) =>
-                        updateLine(line.key, { description: e.target.value })
-                      }
-                      placeholder={t("Ex.: pão francês")}
-                      required
-                    />
-                  </Field>
-                )}
-                <Field label={t("Quantidade")}>
-                  <Input
-                    type="number"
-                    min="0.000001"
-                    step="0.000001"
-                    value={line.quantity}
-                    onChange={(e) =>
-                      updateLine(line.key, { quantity: e.target.value })
-                    }
-                    required
-                  />
-                </Field>
-                <CatalogOptionField kind="unit" label={t("shopping.form.unit")} value={line.unitId} onChange={(unitId) => updateLine(line.key, { unitId })} emptyLabel={t("shopping.form.noUnit")} allowedIds={unitsForItem(line.itemId).map((unit) => unit.id)} allowCreate={!line.itemId} />
-                <Field label={t("Valor do item")}>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={line.lineValue}
-                    onChange={(e) =>
-                      updateLine(line.key, { lineValue: e.target.value })
-                    }
-                    placeholder={t("Opcional")}
-                  />
-                </Field>
-                {line.shoppingId && (
-                  <span className="pantry-linked-label">
-                    {t("Abate da pendência selecionada")}</span>
-                )}
+                <div className="pantry-purchase-line-fields">
+                  <div className="pantry-purchase-line-item">
+                    <Field label={t("Item")}>
+                      <Select
+                        value={line.itemId}
+                        onChange={(event) => onItemChange(line, event.target.value)}
+                      >
+                        <option value="">{t("Descrição avulsa")}</option>
+                        {items.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  </div>
+                  {!line.itemId && (
+                    <div className="pantry-purchase-line-description">
+                      <Field label={t("Descrição")}>
+                        <Input
+                          value={line.description}
+                          onChange={(e) =>
+                            updateLine(line.key, { description: e.target.value })
+                          }
+                          placeholder={t("Ex.: pão francês")}
+                          required
+                        />
+                      </Field>
+                    </div>
+                  )}
+                  <div className="pantry-purchase-line-quantity">
+                    <Field label={t("Quantidade")}>
+                      <Input
+                        type="number"
+                        min="0.000001"
+                        step="0.000001"
+                        value={line.quantity}
+                        onChange={(e) =>
+                          updateLine(line.key, { quantity: e.target.value })
+                        }
+                        required
+                      />
+                    </Field>
+                  </div>
+                  <div className="pantry-purchase-line-unit">
+                    <CatalogOptionField kind="unit" label={t("shopping.form.unit")} value={line.unitId} onChange={(unitId) => updateLine(line.key, { unitId })} emptyLabel={t("shopping.form.noUnit")} allowedIds={unitsForItem(line.itemId).map((unit) => unit.id)} allowCreate={!line.itemId} />
+                  </div>
+                  <div className="pantry-purchase-line-value">
+                    <Field label={t("Valor do item")}>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={line.lineValue}
+                        onChange={(e) =>
+                          updateLine(line.key, { lineValue: e.target.value })
+                        }
+                        placeholder={t("Opcional")}
+                      />
+                    </Field>
+                  </div>
+                  {line.shoppingId && (
+                    <span className="pantry-linked-label">
+                      {t("Abate da pendência selecionada")}
+                    </span>
+                  )}
+                </div>
                 <Button
+                  type="button"
                   variant="quiet"
                   onClick={() =>
                     setLines((rows) =>

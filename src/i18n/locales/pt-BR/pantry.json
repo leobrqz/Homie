@@ -331,6 +331,7 @@
   "shopping.purchase.payerNotProvided": "Pagador não informado",
   "shopping.purchase.empty.body": "Confirme uma compra a partir da lista ou registre uma compra direta para começar o histórico.",
   "inventory.form.save": "Salvar item",
+  "inventory.form.nameLimitHint": "Até 160 caracteres.",
   "inventory.form.addToStock": "Adicionar ao estoque",
   "inventory.form.create": "Cadastrar item",
   "inventory.movement.countedBalance": "Saldo contado",

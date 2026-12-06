@@ -1,6 +1,7 @@
 {
   "errors.cashEntryDirectMethod": "This record requires a direct payment method. Card purchases must use the purchase flow.",
   "errors.generic": "We could not complete this action. Please try again.",
+  "errors.validationError": "Review the form: some values are not in an accepted format.",
   "errors.requestFailed": "Could not connect to the local app. Check that it is available and try again.",
   "errors.invalidInput": "Some information is invalid. Review the fields and try again.",
   "errors.notFound": "This record is no longer available. Refresh and try again.",

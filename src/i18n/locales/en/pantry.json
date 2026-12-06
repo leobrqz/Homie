@@ -331,6 +331,7 @@
   "shopping.purchase.payerNotProvided": "Payer not provided",
   "shopping.purchase.empty.body": "Confirm a purchase from the list or record a direct purchase to start the purchase history.",
   "inventory.form.save": "Save item",
+  "inventory.form.nameLimitHint": "Up to 160 characters.",
   "inventory.form.addToStock": "Add to stock",
   "inventory.form.create": "Add item",
   "inventory.movement.countedBalance": "Counted balance",

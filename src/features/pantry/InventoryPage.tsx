@@ -180,6 +180,14 @@ export function PantryInventoryPage() {
       await client.invalidateQueries({ queryKey: pantryKey });
     },
   });
+  useEffect(() => {
+    const message =
+      (save.error &&
+        document.querySelector<HTMLElement>(".pantry-item-form [role=alert]")) ||
+      (move.error &&
+        document.querySelector<HTMLElement>(".pantry-movement-form [role=alert]"));
+    message?.scrollIntoView?.({ block: "center" });
+  }, [save.error, move.error]);
   const items = useMemo(
     () =>
       (data?.items ?? []).filter((item) =>
@@ -212,7 +220,7 @@ export function PantryInventoryPage() {
       name: String(form.get("name")).trim(),
       categoryId: categoryId || null,
       tagIds,
-      locationId,
+      locationId: locationId || null,
       notes: String(form.get("notes")) || null,
       tracked,
       essential: tracked
@@ -263,8 +271,6 @@ export function PantryInventoryPage() {
       {notice && <StateMessage>{notice}</StateMessage>}
       {registerMovementKind && <div className="register-backdrop" role="presentation"><section className="register-sheet" role="dialog" aria-modal="true" aria-labelledby="movement-picker-title"><header className="register-heading"><h2 id="movement-picker-title">{registerMovementKind === "consume" ? t("Consumo") : t("Perda")}</h2><button className="icon-button" onClick={() => setRegisterMovementKind(null)} aria-label={t("Fechar")}>×</button></header><p>{t("register.movementPickerHint")}</p><label className="field"><span className="field-label">{t("Item")}</span><Select autoFocus value={registerMovementItemId} onChange={(event) => setRegisterMovementItemId(event.target.value)}><option value="">{t("Selecione")}</option>{(data?.items ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label><div className="register-form-footer"><Button variant="secondary" onClick={() => setRegisterMovementKind(null)}>{t("Cancelar")}</Button><Button disabled={!registerMovementItemId} onClick={() => { const item = data?.items.find((row) => row.id === registerMovementItemId); if (item) { setMovementKind(registerMovementKind); setMovementItem(item); setRegisterMovementKind(null); } }}>{t("Continuar")}</Button></div></section></div>}
       <ErrorMessage error={query.error} />
-      <ErrorMessage error={save.error} />
-      <ErrorMessage error={move.error} />
       <ErrorMessage error={cancelMovement.error ?? replaceMovement.error} />
       <QuickCatalogLinks />
       {(showForm || editing) && (
@@ -290,10 +296,12 @@ export function PantryInventoryPage() {
               {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
-            <Field label={t("Nome")}>
+            <Field label={t("Nome")} hint={t("inventory.form.nameLimitHint")}>
               <Input
                 name="name"
                 defaultValue={editing?.name}
+                maxLength={160}
+                aria-description={t("inventory.form.nameLimitHint")}
                 required
                 autoFocus
                 placeholder={t("Ex.: Arroz")}
@@ -413,6 +421,7 @@ export function PantryInventoryPage() {
               </Field>
             </div>
           </details>
+          <ErrorMessage error={save.error} />
           <Button type="submit" busy={save.isPending}>
             {t(editing ? "inventory.form.save" : tracked ? "inventory.form.addToStock" : "inventory.form.create")}
           </Button>
@@ -514,6 +523,7 @@ export function PantryInventoryPage() {
               <Input name="notes" required={movementKind === "adjustment"} />
             </Field>
           </div>
+          <ErrorMessage error={move.error} />
           <Button type="submit" busy={move.isPending}>
             {t("Registrar movimento")}</Button>
         </form>

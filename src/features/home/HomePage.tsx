@@ -375,6 +375,16 @@ export function HomePage() {
                 {t("home:upcoming.agenda")} <ArrowRight size={14} />
               </Link>
             </div>
+            <div className="home-next-links">
+              <Link to="/faltas">
+                <Package size={16} />
+                {t("home:shortages", { count: openShortages.length })}
+              </Link>
+              <Link to="/compras">
+                <ShoppingBasket size={16} />
+                {t("home:shopping", { count: pendingShopping.length })}
+              </Link>
+            </div>
             <div className="home-next-list">
               {nextDays
                 .slice(0, 1)

@@ -108,6 +108,22 @@ describe("RegisterSheet", () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it("shows a localized API cause and preserves the draft", async () => {
+    api.mockRejectedValue(Object.assign(new Error("invalid actor"), { code: "invalid_actor" }));
+    const close = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><RegisterSheet members={[{ id: "m1", name: "Ana" }]} activeMemberId="m1" onClose={close} /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: /entrada avulsa/i }));
+    fireEvent.change(screen.getByLabelText("Descrição"), { target: { value: "Conta de água" } });
+    fireEvent.change(screen.getByLabelText("Valor (R$)"), { target: { value: "75,00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar registro" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Escolha um morador ativo da casa.");
+    expect((screen.getByLabelText("Descrição") as HTMLInputElement).value).toBe("Conta de água");
+    expect((screen.getByLabelText("Valor (R$)") as HTMLInputElement).value).toBe("75,00");
+    expect(close).not.toHaveBeenCalled();
+  });
+
   it.each([
     [/registrar compra/i, "/compras?action=nova|null"],
     [/registrar consumo/i, "/estoque?action=consume|null"],

@@ -2,6 +2,7 @@ import i18n from "./index";
 
 const codeKeys: Record<string, string> = {
   invalid_input: "errors.invalidInput",
+  validation_error: "errors.validationError",
   request_failed: "errors.requestFailed",
   invalid_query: "errors.invalidInput",
   not_found: "errors.notFound",
@@ -21,6 +22,7 @@ const codeKeys: Record<string, string> = {
   origin_denied: "errors.generic",
   desktop_origin_denied: "errors.generic",
   invalid_member: "errors.invalidMember",
+  invalid_actor: "errors.invalidMember",
   invalid_category: "errors.invalidReference",
   invalid_reference: "errors.invalidReference",
   invalid_method: "errors.invalidReference",

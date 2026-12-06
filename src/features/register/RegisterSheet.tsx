@@ -14,7 +14,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import type { CashEntryDto, CashEntryInput } from "../../../shared/finance";
-import { localizedErrorMessage } from "../../i18n/errors";
+import { apiErrorMessage } from "../../i18n/errors";
 import { getAppLocale } from "../../i18n";
 import { todayInTimezone } from "../../lib/format";
 import { useCatalog, useLocalContext } from "../local-context/hooks";
@@ -140,12 +140,9 @@ export function RegisterSheet({
         state: { savedRegistration: result.id },
       });
     } catch (cause) {
-      setError(
-        (cause as { code?: string })?.code ===
-          "cash_entry_requires_direct_method"
-          ? localizedErrorMessage(cause)
-          : t("register.error"),
-      );
+      const code = (cause as { code?: unknown } | null)?.code;
+      const message = typeof code === "string" ? apiErrorMessage(code) : "";
+      setError(message && message !== apiErrorMessage(undefined) ? message : t("register.error"));
     } finally {
       busyRef.current = false;
       setBusy(false);
