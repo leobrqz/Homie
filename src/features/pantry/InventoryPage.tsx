@@ -296,17 +296,20 @@ export function PantryInventoryPage() {
               {t("Fechar")}</Button>
           </div>
           <div className="pantry-form-grid">
-            <Field label={t("Nome")} hint={t("inventory.form.nameLimitHint")}>
+            <div className="field">
+              <label className="field-label" htmlFor="pantry-item-name">{t("Nome")}</label>
               <Input
+                id="pantry-item-name"
                 name="name"
                 defaultValue={editing?.name}
                 maxLength={160}
-                aria-description={t("inventory.form.nameLimitHint")}
+                aria-describedby="pantry-item-name-hint"
                 required
                 autoFocus
                 placeholder={t("Ex.: Arroz")}
               />
-            </Field>
+              <span id="pantry-item-name-hint" className="field-hint">{t("inventory.form.nameLimitHint")}</span>
+            </div>
             <CatalogOptionField kind="category" fieldName="categoryId" label={t("Categoria")} value={categoryId} onChange={setCategoryId} emptyLabel={t("Sem categoria")} includeArchived={editing?.categoryId ? catalog.find((row) => row.id === editing.categoryId) : undefined} />
             {tracked && (
               <CatalogOptionField kind="unit" fieldName="unitId" required label={t("Unidade de controle")} value={unitId} onChange={setUnitId} emptyLabel={t("Escolha uma unidade")} includeArchived={currentUnit?.archivedAt ? currentUnit : undefined} allowCreate={!editingHasMovements} />

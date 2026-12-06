@@ -154,7 +154,10 @@ describe("PantryInventoryPage item setup", () => {
   it("creates a catalog item using only its name", async () => {
     const { user, fetchMock } = setup();
     await user.click(screen.getByRole("button", { name: "Novo item" }));
-    await user.type(screen.getByRole("textbox", { name: "Nome" }), "Arroz");
+    const nameInput = screen.getByRole("textbox", { name: "Nome" });
+    expect(nameInput.getAttribute("aria-describedby")).toBe("pantry-item-name-hint");
+    expect(screen.getByText("Até 160 caracteres.")).toBeTruthy();
+    await user.type(nameInput, "Arroz");
     expect(screen.queryByLabelText("Unidade de controle")).toBeNull();
     expect((screen.getByLabelText("Categoria") as HTMLSelectElement).required).toBe(false);
     expect(screen.getAllByRole("button", { name: "Cadastrar item" })).toHaveLength(2);
@@ -172,6 +175,7 @@ describe("PantryInventoryPage item setup", () => {
       name: "Arroz",
       categoryId: null,
       tagIds: [],
+      locationId: null,
       unitId: null,
       tracked: false,
       essential: false,
